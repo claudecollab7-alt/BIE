@@ -9,6 +9,7 @@ isAdmin();
 
 // 2026-10-13 approve / reject for approvers in Task Settings (PURCHASE_ORDER A) - was admin
 // 2026-10-15 revoke button for Revokers (PURCHASE_ORDER R) once approved - back to draft
+// 2026-12-01 note of the PO transfers that changed this PO, under the PO note
 // 2026-11-11 Created by / on from created_by / created_dtm (modify_by is now the last change); no date shown when the row has none
 //ini_set('display_errors', '1');ini_set('display_startup_errors', '1');error_reporting(E_ALL);
 
@@ -396,6 +397,25 @@ if (isset($_REQUEST['po_id'])) {
                                         <div class="form-group">
                                         <label><b>Purchase Order Note: </b></label>
                                         <?php echo $obj->po_remarks; ?> 
+                                        <?php
+                                        // 2026-12-01 PO transfers that changed this PO (po_transfer.php)
+                                        try {
+                                            $pt = $conn->prepare("SELECT t.pt_refno, t.pt_date, t.from_po_id, t.to_po_id, t.pt_notes, f.po_refno AS from_refno, o.po_refno AS to_refno,
+                                                                    (SELECT COUNT(*) FROM tbl_po_transfer_details d WHERE d.pt_id = t.pt_id) AS n
+                                                                  FROM tbl_po_transfer t
+                                                                  LEFT JOIN tbl_purchase_order f ON f.po_id = t.from_po_id
+                                                                  LEFT JOIN tbl_purchase_order o ON o.po_id = t.to_po_id
+                                                                  WHERE t.pt_status = 1 AND (t.from_po_id = :p1 OR t.to_po_id = :p2) ORDER BY t.pt_id");
+                                            $pt->execute(array(':p1' => (int)$obj->po_id, ':p2' => (int)$obj->po_id));
+                                            foreach ($pt->fetchAll(PDO::FETCH_OBJ) as $t) {
+                                                $way = ($t->from_po_id == $obj->po_id) ? $t->n . ' item(s) moved to ' . $t->to_refno : $t->n . ' item(s) received from ' . $t->from_refno;
+                                                echo '<br><small><b>Revised by PO transfer ' . htmlspecialchars($t->pt_refno) . '</b> on ' . date('d-m-Y', strtotime($t->pt_date)) . ': '
+                                                    . htmlspecialchars($way) . ' - ' . htmlspecialchars($t->pt_notes) . '</small>';
+                                            }
+                                        } catch (Exception $e) {
+                                            // table not there yet (db/post_upload_011226_po_transfer.sql not run)
+                                        }
+                                        ?>
                                         </div>
                                     </div>
                                 </div>  

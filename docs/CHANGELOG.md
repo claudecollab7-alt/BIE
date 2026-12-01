@@ -8,6 +8,29 @@ dated one-liner near the top, just above the commented-out `ini_set` lines. Deta
 
 ---
 
+## 2026-12-01 - PO Transfer screen (Purchase > PO Transfer)
+
+Moves PO lines from one PO to another existing PO, like the Stock Adjustment screen: pick the From PO and the To PO
+(suppliers shown read-only), type the qty to move per line and, if needed, the price / discount for the target line,
+watch the target PO table and both PO values change, enter notes, Transfer. Logged as PT/0001/BIE/<branch>/<finyr>.
+
+- **Who**: PO approvers of the branch (Task Settings: Purchase Order - Approver). Both POs of the user's branch.
+- **What can move**: only the qty not yet received (ordered less accepted in saved GRNs); received qty stays with its
+  GRN. Any stage except rejected; approved POs stay approved. Refused while a draft GRN is open on either PO.
+- **Supplier**: the target can be another supplier, but only for items whose supplier list (or current supplier)
+  has the target supplier, or that are already on the target PO; same unit needed when the item is already there.
+- **Target line**: the item's line takes the qty and the price / discount given (whole line); else a new line with the
+  source line's PO Prepare link, unit and GST. Old POs (2023-24) keep the rate in cost price with price 0 - that rate
+  is used for them.
+- **After**: line values recalculated, both PO values = sum of lines, GRN status recalculated (a received target
+  reopens for GRN; a source with nothing pending is complete; a PO emptied by a transfer stays with value 0). The PO
+  print shows "Revised by PO transfer PT/... : n item(s) moved to / received from ... - notes". GRN entry, PO report,
+  PO item status and the PO list read the changed lines.
+- Files: `po_transfer.php` (new), `po_print.php`, **`db/post_upload_011226_po_transfer.sql`** (tables
+  `tbl_po_transfer`, `tbl_po_transfer_details` with created / modified triggers, menu, Task Settings note).
+
+---
+
 ## 2026-11-24 - Item missing / blank on the DC
 
 **Cause:** the DC page and the printed documents read an item's name, code and HSN only for an **active** item
