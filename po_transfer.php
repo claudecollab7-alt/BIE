@@ -2,11 +2,14 @@
 // 2026-12-01 new screen - PO Transfer: move the not-yet-received qty of PO lines to another existing PO of the branch
 //            (any stage except rejected), target price / discount can be set; PO approvers only; logged in tbl_po_transfer
 //            old POs (2023-24) keep the rate in cost_price with price 0 - that rate is used for them
+// 2026-12-09 saving sends the transfer for approval (Task Settings PO_TRANSFER V); nothing changes on the POs until it is
+//            approved on po_transfer_view.php; a draft (revoked back) opens here with ?pt_id= to be corrected and sent again
 
 ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/po_transfer.php");	// 2026-12-09 rules and moves
 
 isAdmin();
 
@@ -18,88 +21,8 @@ $dbconn = new dbhandler();
 // error_reporting(E_ALL);
 
 $branch_id = (int)$_SESSION['_user_branch'];
-$can_transfer = fnTaskCan('PURCHASE_ORDER', 'A', $branch_id);
-
-// status text of a PO for the dropdowns / headers
-function fnPtStatus($po_status, $grn_status)
-{
-	$s = array(0 => 'Draft', 1 => 'In Verification', 2 => 'Verification Rejected', 3 => 'In Approval', 4 => 'Approval Rejected', 5 => 'Approved');
-	$g = array(0 => 'no GRN', 1 => 'part received', 2 => 'received');
-	return (isset($s[$po_status]) ? $s[$po_status] : '') . ', ' . (isset($g[$grn_status]) ? $g[$grn_status] : '');
-}
-
-// lines of a PO with item details; received (accepted in saved GRNs) is shared out over the item's lines in order,
-// so each line knows what of it is still pending and can move
-function fnPtLines($conn, $po_id)
-{
-	$st = $conn->prepare("SELECT d.*, i.item_purchase_code, i.item_desciption, i.supp_id AS item_supp_ids, i.current_supp_id
-						  FROM tbl_purchase_order_details d LEFT JOIN tbl_item_details i ON i.item_id = d.item_id
-						  WHERE d.po_id = :p ORDER BY d.details_id");
-	$st->execute(array(':p' => (int)$po_id));
-	$lines = $st->fetchAll(PDO::FETCH_OBJ);
-	$acc = array();
-	$st = $conn->prepare("SELECT gd.grn_item_id, SUM(gd.grn_accepted_qty) AS q FROM tbl_grn g JOIN tbl_grn_details gd ON gd.grn_id = g.grn_id
-						  WHERE g.po_id = :p AND g.grn_status = 2 AND g.grn_cancel_status <> 1 GROUP BY gd.grn_item_id");
-	$st->execute(array(':p' => (int)$po_id));
-	foreach ($st->fetchAll(PDO::FETCH_OBJ) as $r) {
-		$acc[$r->grn_item_id] = (float)$r->q;
-	}
-	foreach ($lines as $l) {
-		$left = isset($acc[$l->item_id]) ? $acc[$l->item_id] : 0;
-		$l->received = round(min((float)$l->po_qty, max($left, 0)), 3);
-		$l->pending = round((float)$l->po_qty - $l->received, 3);
-		$acc[$l->item_id] = $left - $l->received;
-	}
-	return $lines;
-}
-
-// does the supplier supply the item (item master supplier list or current supplier)
-function fnPtSupplies($line, $supp_id)
-{
-	$ids = array_map('trim', explode(',', (string)$line->item_supp_ids));
-	return in_array((string)(int)$supp_id, $ids, true) || (int)$line->current_supp_id == (int)$supp_id;
-}
-
-// price and discount a line really has: old POs (2023-24) kept the rate in cost_price with item_price 0
-function fnPtPrice($l)
-{
-	return ((float)$l->item_price > 0) ? array((float)$l->item_price, (float)$l->discount_per) : array((float)$l->cost_price, 0.0);
-}
-
-// values of a line for qty / price / discount; tax and the GST split are scaled from the template line, so each PO
-// keeps the way its lines were stored (PO Prepare lines keep tax inside the net value, direct PO lines store it)
-function fnPtValues($tpl, $qty, $price, $disc)
-{
-	$cost = round($price * (1 - $disc / 100), 2);
-	$pv = round($qty * $cost, 2);
-	$net = round($pv * (1 + (float)$tpl->vat / 100), 2);
-	$ratio = ((float)$tpl->po_value > 0) ? $pv / (float)$tpl->po_value : null;
-	$scale = function ($v) use ($ratio, $net, $pv) {
-		return $ratio !== null ? round((float)$v * $ratio, 2) : ((float)$v != 0 ? round($net - $pv, 2) : 0);
-	};
-	return array(
-		':po_qty' => $qty, ':item_price' => $price, ':discount_per' => $disc, ':cost_price' => $cost,
-		':discount_val' => ((float)$tpl->discount_val != 0 ? round(($price - $cost) * $qty, 2) : 0),
-		':cgst_val' => $scale($tpl->cgst_val), ':sgst_val' => $scale($tpl->sgst_val), ':igst_val' => $scale($tpl->igst_val),
-		':po_value' => $pv, ':tax_value' => $scale($tpl->tax_value), ':net_value' => $net
-	);
-}
-
-// PO value = its lines' net values; GRN status from what is still pending (no lines left = nothing pending)
-function fnPtPoTotals($conn, $po_id)
-{
-	$value = (float)$conn->query("SELECT IFNULL(SUM(net_value), 0) FROM tbl_purchase_order_details WHERE po_id = " . (int)$po_id)->fetchColumn();
-	$lines = fnPtLines($conn, $po_id);
-	$has_grn = (int)$conn->query("SELECT COUNT(*) FROM tbl_grn WHERE po_id = " . (int)$po_id . " AND grn_status = 2 AND grn_cancel_status <> 1")->fetchColumn();
-	$pend = 0;
-	foreach ($lines as $l) {
-		$pend += $l->pending;
-	}
-	$grn_status = count($lines) == 0 ? 2 : ($has_grn == 0 ? 0 : ($pend > 0 ? 1 : 2));
-	$conn->prepare("UPDATE tbl_purchase_order SET po_value = :v, grn_status = :g WHERE po_id = :p")
-		->execute(array(':v' => round($value, 2), ':g' => $grn_status, ':p' => (int)$po_id));
-	return round($value, 2);
-}
+// 2026-12-09 Task Settings PO Transfer (PO_TRANSFER): V saves / sends for approval; approve and revoke on po_transfer_view.php
+$can_transfer = fnTaskCan('PO_TRANSFER', 'V', $branch_id);
 
 if (isset($_POST['TRANSFER'])) {
 	if (!csrf_check('po_transfer')) {
@@ -107,173 +30,62 @@ if (isset($_POST['TRANSFER'])) {
 	}
 	$from_id = (int)$_POST['from_po_id'];
 	$to_id = (int)$_POST['to_po_id'];
-	$back = "po_transfer.php?from=" . $from_id . "&to=" . $to_id;
+	$edit_id = isset($_POST['pt_id']) ? (int)$_POST['pt_id'] : 0;
+	$back = "po_transfer.php?" . ($edit_id > 0 ? "pt_id=" . $edit_id : "from=" . $from_id . "&to=" . $to_id);
 	try {
 		db_begin($conn);
-		$st = $conn->query("SELECT * FROM tbl_purchase_order WHERE po_id IN (" . $from_id . ", " . $to_id . ") ORDER BY po_id FOR UPDATE");
-		$pos = array();
-		foreach ($st->fetchAll(PDO::FETCH_OBJ) as $p) {
-			$pos[$p->po_id] = $p;
+		if ($edit_id > 0) {
+			// a draft (revoked back) - corrected and sent again with its number, same POs
+			$t = fnPtGet($conn, $edit_id, true);
+			if (!$t || $t->verify_status == 1 || $t->approve_status == 1) {
+				throw new Exception("Only a draft transfer can be changed..!");
+			}
+			$from_id = (int)$t->from_po_id;
+			$to_id = (int)$t->to_po_id;
 		}
-		if ($from_id == $to_id || !isset($pos[$from_id]) || !isset($pos[$to_id])) {
-			throw new Exception("Select two different POs..!");
-		}
-		$from = $pos[$from_id];
-		$to = $pos[$to_id];
-		if ($from->branch_id != $to->branch_id) {
-			throw new Exception("Both POs must be of the same branch..!");
-		}
-		if (!fnTaskCan('PURCHASE_ORDER', 'A', $from->branch_id)) {
-			throw new Exception("You are not allowed to transfer PO items - PO approvers only..!");
-		}
-		if (in_array((int)$from->po_status, array(2, 4)) || in_array((int)$to->po_status, array(2, 4))) {
-			throw new Exception("A rejected PO cannot be part of a transfer..!");
-		}
-		$draft = $conn->query("SELECT GROUP_CONCAT(grn_ref_code) FROM tbl_grn WHERE po_id IN (" . $from_id . ", " . $to_id . ") AND grn_status < 2 AND grn_cancel_status <> 1")->fetchColumn();
-		if ($draft) {
-			throw new Exception("Draft GRN " . $draft . " is open on these POs - save or cancel it first..!");
+		list($from, $to) = fnPtLockPos($conn, $from_id, $to_id);
+		if (!fnTaskCan('PO_TRANSFER', 'V', $from->branch_id)) {
+			throw new Exception("You are not allowed to send PO transfers (Task Settings: PO Transfer)..!");
 		}
 		$notes = trim((string)$_POST['pt_notes']);
 		if ($notes == '') {
 			throw new Exception("Please enter the transfer notes..!");
 		}
-		if (strlen($notes) > 500) {
-			$notes = substr($notes, 0, 500);
-		}
-
-		$src = array();
-		foreach (fnPtLines($conn, $from_id) as $l) {
-			$src[$l->details_id] = $l;
-		}
-		$tgt_by_item = array();
-		foreach (fnPtLines($conn, $to_id) as $l) {
-			if (!isset($tgt_by_item[$l->item_id])) {
-				$tgt_by_item[$l->item_id] = $l;
-			}
-		}
-
-		// the lines to move, checked against the PO as it is now
-		$moves = array();
-		$item_price = array();
+		$asked = array();
 		$ids = isset($_POST['details_id']) && is_array($_POST['details_id']) ? $_POST['details_id'] : array();
 		foreach ($ids as $k => $did) {
-			$qty_in = trim((string)$_POST['move_qty'][$k]);
-			if ($qty_in === '' || (float)$qty_in == 0) {
-				continue;
-			}
-			$did = (int)$did;
-			if (!isset($src[$did])) {
-				throw new Exception("A line is no longer on " . $from->po_refno . " - reload the page..!");
-			}
-			$l = $src[$did];
-			$code = $l->item_purchase_code;
-			if (!preg_match('/^\d+(\.\d{1,3})?$/', $qty_in)) {
-				throw new Exception($code . ": transfer qty must be a number above 0 (up to 3 decimals)..!");
-			}
-			$qty = round((float)$qty_in, 3);
-			if ($qty > $l->pending) {
-				throw new Exception($code . ": only " . fnQty($l->pending) . " can be moved (" . fnQty($l->received) . " already received)..!");
-			}
-			$price_in = trim((string)$_POST['new_price'][$k]);
-			$disc_in = trim((string)$_POST['new_disc'][$k]);
-			if (!preg_match('/^\d+(\.\d{1,2})?$/', $price_in) || (float)$price_in <= 0) {
-				throw new Exception($code . ": price must be above 0 (up to 2 decimals)..!");
-			}
-			if (!preg_match('/^\d+(\.\d{1,2})?$/', $disc_in) || (float)$disc_in >= 100) {
-				throw new Exception($code . ": discount must be from 0 to 99.99 %..!");
-			}
-			$price = round((float)$price_in, 2);
-			$disc = round((float)$disc_in, 2);
-			$t = isset($tgt_by_item[$l->item_id]) ? $tgt_by_item[$l->item_id] : null;
-			if ($t === null && !fnPtSupplies($l, $to->supp_id)) {
-				throw new Exception($code . " is not an item of the supplier of " . $to->po_refno . " - add the supplier to the item first..!");
-			}
-			if ($t !== null && strtoupper(trim($t->po_unit)) != strtoupper(trim($l->po_unit))) {
-				throw new Exception($code . " is on " . $to->po_refno . " in " . $t->po_unit . ", here in " . $l->po_unit . " - units differ..!");
-			}
-			if (isset($item_price[$l->item_id]) && $item_price[$l->item_id] != $price . '/' . $disc) {
-				throw new Exception($code . " is on two lines - give both the same price and discount..!");
-			}
-			$item_price[$l->item_id] = $price . '/' . $disc;
-			$moves[] = array('line' => $l, 'qty' => $qty, 'price' => $price, 'disc' => $disc);
+			$asked[] = array($did, $_POST['move_qty'][$k], $_POST['new_price'][$k], $_POST['new_disc'][$k]);
 		}
-		if (count($moves) == 0) {
-			throw new Exception("Enter the qty to transfer on at least one line..!");
+		// checked now against the POs and the transfers waiting for approval; nothing on the POs changes until approved
+		$moves = fnPtCheck($conn, $from, $to, $asked, $edit_id);
+		$now = date('Y-m-d H:i:s');
+		if ($edit_id > 0) {
+			$pt_id = $edit_id;
+			$refno = $t->pt_refno;
+			$conn->prepare("UPDATE tbl_po_transfer SET pt_notes = :n, pt_date = :d, verify_status = 1, verify_by = :u, verify_dtm = :t WHERE pt_id = :p")
+				->execute(array(':n' => substr($notes, 0, 500), ':d' => date('Y-m-d'), ':u' => (int)$_SESSION['_user_id'], ':t' => $now, ':p' => $pt_id));
+			$conn->prepare("DELETE FROM tbl_po_transfer_details WHERE pt_id = :p")->execute(array(':p' => $pt_id));
+		} else {
+			$finyr = $dbconn->GetSingleReconrd("mst_finyear", "finyr", "finyr_active", 1);
+			$slno = (int)$conn->query("SELECT IFNULL(MAX(pt_slno), 0) FROM tbl_po_transfer WHERE branch_id = " . (int)$from->branch_id . " AND pt_finyr = " . $conn->quote($finyr))->fetchColumn() + 1;
+			$refno = 'PT/' . leadingZeros($slno, 4) . '/BIE/' . $dbconn->GetSingleReconrd("mst_branch", "branch_code", "branch_id", $from->branch_id) . '/' . $finyr;
+			$conn->prepare("INSERT INTO tbl_po_transfer (pt_refno, pt_slno, pt_finyr, pt_date, branch_id, from_po_id, to_po_id, from_supp_id, to_supp_id,
+							from_value_before, to_value_before, pt_notes, pt_status, verify_status, verify_by, verify_dtm, created_by)
+							VALUES (:r, :s, :f, :d, :b, :fp, :tp, :fs, :ts, :fvb, :tvb, :n, 1, 1, :u, :t, :u2)")
+				->execute(array(':r' => $refno, ':s' => $slno, ':f' => $finyr, ':d' => date('Y-m-d'), ':b' => $from->branch_id, ':fp' => $from->po_id, ':tp' => $to->po_id,
+					':fs' => $from->supp_id, ':ts' => $to->supp_id, ':fvb' => $from->po_value, ':tvb' => $to->po_value, ':n' => substr($notes, 0, 500),
+					':u' => (int)$_SESSION['_user_id'], ':t' => $now, ':u2' => (int)$_SESSION['_user_id']));
+			$pt_id = (int)$conn->lastInsertId();
 		}
-
-		$from_before = round((float)$from->po_value, 2);
-		$to_before = round((float)$to->po_value, 2);
-		$upd = $conn->prepare("UPDATE tbl_purchase_order_details SET po_qty = :po_qty, item_price = :item_price, discount_per = :discount_per,
-								cost_price = :cost_price, discount_val = :discount_val, cgst_val = :cgst_val, sgst_val = :sgst_val, igst_val = :igst_val,
-								po_value = :po_value, tax_value = :tax_value, net_value = :net_value WHERE details_id = :id");
-		$ins = $conn->prepare("INSERT INTO tbl_purchase_order_details (po_id, po_prepare_id, item_id, po_qty, po_unit, item_price, cost_price, discount_per,
-								discount_val, vat, cgst_per, cgst_val, sgst_per, sgst_val, igst_per, igst_val, po_value, tax_value, net_value)
-								VALUES (:po_id, :po_prepare_id, :item_id, :po_qty, :po_unit, :item_price, :cost_price, :discount_per, :discount_val,
-								:vat, :cgst_per, :cgst_val, :sgst_per, :sgst_val, :igst_per, :igst_val, :po_value, :tax_value, :net_value)");
-		$log = array();
+		$rows = array();
 		foreach ($moves as $m) {
-			$l = $m['line'];
-			// source line: less the moved qty at its own price; a line moved out completely is removed
-			$src_after = round((float)$l->po_qty - $m['qty'], 3);
-			if ($src_after <= 0) {
-				$conn->prepare("DELETE FROM tbl_purchase_order_details WHERE details_id = :id")->execute(array(':id' => $l->details_id));
-			} else {
-				list($sp, $sd) = fnPtPrice($l);
-				$upd->execute(fnPtValues($l, $src_after, $sp, $sd) + array(':id' => $l->details_id));
-			}
-			// target line: the item's line takes the qty and the price / discount given; else a new line
-			$t = isset($tgt_by_item[$l->item_id]) ? $tgt_by_item[$l->item_id] : null;
-			if ($t !== null) {
-				$to_before_qty = round((float)$t->po_qty, 3);
-				$to_after_qty = round($to_before_qty + $m['qty'], 3);
-				list($old_price, $old_disc) = fnPtPrice($t);
-				$upd->execute(fnPtValues($t, $to_after_qty, $m['price'], $m['disc']) + array(':id' => $t->details_id));
-				$to_did = $t->details_id;
-				$t->po_qty = $to_after_qty;	// a second line of the same item adds on
-				foreach (fnPtValues($t, $to_after_qty, $m['price'], $m['disc']) as $k2 => $v2) {
-					$prop = substr($k2, 1);
-					$t->$prop = $v2;
-				}
-			} else {
-				$to_before_qty = 0;
-				$to_after_qty = $m['qty'];
-				list($old_price, $old_disc) = fnPtPrice($l);
-				$ins->execute(array(':po_id' => $to_id, ':po_prepare_id' => (int)$l->po_prepare_id, ':item_id' => $l->item_id, ':po_unit' => $l->po_unit,
-					':vat' => $l->vat, ':cgst_per' => $l->cgst_per, ':sgst_per' => $l->sgst_per, ':igst_per' => $l->igst_per)
-					+ fnPtValues($l, $m['qty'], $m['price'], $m['disc']));
-				$to_did = (int)$conn->lastInsertId();
-				$nl = $conn->query("SELECT * FROM tbl_purchase_order_details WHERE details_id = " . $to_did)->fetch(PDO::FETCH_OBJ);
-				$nl->item_supp_ids = $l->item_supp_ids;
-				$nl->current_supp_id = $l->current_supp_id;
-				$tgt_by_item[$l->item_id] = $nl;
-			}
-			$log[] = array($l->item_id, $l->po_unit, $m['qty'], $l->details_id, (float)$l->po_qty, max($src_after, 0), $to_did, $to_before_qty, $to_after_qty,
-				$old_price, $old_disc, $m['price'], $m['disc']);
+			$rows[] = array('item_id' => $m['line']->item_id, 'po_unit' => $m['line']->po_unit, 'move_qty' => $m['qty'], 'from_details_id' => $m['line']->details_id,
+				'from_qty_before' => (float)$m['line']->po_qty, 'new_price' => $m['price'], 'new_discount' => $m['disc']);
 		}
-		$from_after = fnPtPoTotals($conn, $from_id);
-		$to_after = fnPtPoTotals($conn, $to_id);
-
-		$finyr = $dbconn->GetSingleReconrd("mst_finyear", "finyr", "finyr_active", 1);
-		$slno = (int)$conn->query("SELECT IFNULL(MAX(pt_slno), 0) FROM tbl_po_transfer WHERE branch_id = " . (int)$from->branch_id . " AND pt_finyr = " . $conn->quote($finyr))->fetchColumn() + 1;
-		$bcode = $dbconn->GetSingleReconrd("mst_branch", "branch_code", "branch_id", $from->branch_id);
-		$refno = 'PT/' . leadingZeros($slno, 4) . '/BIE/' . $bcode . '/' . $finyr;
-		$conn->prepare("INSERT INTO tbl_po_transfer (pt_refno, pt_slno, pt_finyr, pt_date, branch_id, from_po_id, to_po_id, from_supp_id, to_supp_id,
-						from_value_before, from_value_after, to_value_before, to_value_after, pt_notes, pt_status, created_by)
-						VALUES (:r, :s, :f, :d, :b, :fp, :tp, :fs, :ts, :fvb, :fva, :tvb, :tva, :n, 1, :u)")
-			->execute(array(':r' => $refno, ':s' => $slno, ':f' => $finyr, ':d' => date('Y-m-d'), ':b' => $from->branch_id, ':fp' => $from_id, ':tp' => $to_id,
-				':fs' => $from->supp_id, ':ts' => $to->supp_id, ':fvb' => $from_before, ':fva' => $from_after, ':tvb' => $to_before, ':tva' => $to_after,
-				':n' => $notes, ':u' => $_SESSION['_user_id']));
-		$pt_id = (int)$conn->lastInsertId();
-		$det = $conn->prepare("INSERT INTO tbl_po_transfer_details (pt_id, item_id, po_unit, move_qty, from_details_id, from_qty_before, from_qty_after,
-								to_details_id, to_qty_before, to_qty_after, old_price, old_discount, new_price, new_discount, created_by)
-								VALUES (:pt, :i, :u, :q, :fd, :fb, :fa, :td, :tb, :ta, :op, :od, :np, :nd, :by)");
-		foreach ($log as $g) {
-			$det->execute(array(':pt' => $pt_id, ':i' => $g[0], ':u' => $g[1], ':q' => $g[2], ':fd' => $g[3], ':fb' => $g[4], ':fa' => $g[5],
-				':td' => $g[6], ':tb' => $g[7], ':ta' => $g[8], ':op' => $g[9], ':od' => $g[10], ':np' => $g[11], ':nd' => $g[12], ':by' => $_SESSION['_user_id']));
-		}
+		fnPtSaveLines($conn, $pt_id, $rows);
 		db_commit($conn);
-		$_SESSION['_msg'] = "PO Transfer " . $refno . " done - " . count($log) . " line(s) moved to " . $to->po_refno . "..!";
-		header("location:po_transfer.php");
+		$_SESSION['_msg'] = "PO Transfer " . $refno . " sent for approval - " . count($rows) . " line(s); the POs change once it is approved..!";
+		header("location:po_transfer_view.php?pt_id=" . $pt_id);
 		die();
 	} catch (Exception $e) {
 		db_rollback($conn);
@@ -289,6 +101,25 @@ if (isset($_POST['TRANSFER'])) {
 // ---------- page ----------
 $from_id = isset($_GET['from']) ? (int)$_GET['from'] : 0;
 $to_id = isset($_GET['to']) ? (int)$_GET['to'] : 0;
+// 2026-12-09 a draft (revoked back) opened to be corrected and sent again
+$edit = null;
+$req = array();
+if (isset($_GET['pt_id'])) {
+	$edit = fnPtGet($conn, (int)$_GET['pt_id']);
+	if (!$edit || $edit->verify_status == 1 || $edit->approve_status == 1 || $edit->branch_id != $branch_id) {
+		$_SESSION['_msg_err'] = "Only a draft transfer of this branch can be changed..!";
+		header("location:po_transfer.php");
+		die();
+	}
+	$from_id = (int)$edit->from_po_id;
+	$to_id = (int)$edit->to_po_id;
+	$st = $conn->prepare("SELECT from_details_id, move_qty, req_price, req_discount FROM tbl_po_transfer_details WHERE pt_id = :p");
+	$st->execute(array(':p' => (int)$edit->pt_id));
+	foreach ($st->fetchAll(PDO::FETCH_OBJ) as $r) {
+		$req[$r->from_details_id] = $r;
+	}
+}
+$edit_pt = $edit ? (int)$edit->pt_id : 0;
 $pos = array();
 $from = $to = null;
 $src_lines = $tgt_lines = array();
@@ -307,7 +138,7 @@ if ($can_transfer) {
 	}
 	if ($from_id > 0 && isset($pos[$from_id])) {
 		$from = $pos[$from_id];
-		$src_lines = fnPtLines($conn, $from_id);
+		$src_lines = fnPtLines($conn, $from_id, $edit_pt);
 	}
 	if ($from && $to_id > 0 && $to_id != $from_id && isset($pos[$to_id])) {
 		$to = $pos[$to_id];
@@ -363,21 +194,22 @@ foreach ($tgt_lines as $l) {
 
 			<div class="content pt-0">
 				<?php if (!$can_transfer) { ?>
-					<div class="alert alert-warning">PO Transfer is for PO approvers (Task Settings: Purchase Order - Approver) of this branch.</div>
+					<div class="alert alert-warning">Sending a PO transfer needs Task Settings: PO Transfer - Verifier for this branch. Transfers to approve are listed below.</div>
 				<?php } else { ?>
 				<form name="ptForm" id="ptForm" method="POST" action="po_transfer.php" onSubmit="return fnValidate();">
 					<?php csrf_fields('po_transfer'); ?>
 					<input type="hidden" name="from_po_id" value="<?php echo (int)$from_id; ?>">
 					<input type="hidden" name="to_po_id" value="<?php echo (int)($to ? $to_id : 0); ?>">
+					<input type="hidden" name="pt_id" value="<?php echo $edit_pt; ?>">
 					<div class="card">
 						<div class="card-header bg-pgheader text-white header-elements-inline">
-							<h6 class="card-title">PO Transfer</h6>
+							<h6 class="card-title">PO Transfer<?php echo $edit ? ' ' . htmlspecialchars($edit->pt_refno) . ' - draft, correct and send again' : ''; ?></h6>
 						</div>
 						<div class="card-body">
 							<div class="form-group row">
 								<label class="col-lg-2 col-form-label">From PO <span class="text-mandatory">*</span></label>
 								<div class="col-lg-4">
-									<select id="from_po" class="form-control select-search">
+									<select id="from_po" class="form-control select-search" <?php echo $edit ? 'disabled' : ''; ?>>
 										<option value="">Select the PO to move items from</option>
 										<?php foreach ($pos as $p) {
 											if ($p->pend <= 0.0005 && $p->po_id != $from_id) {
@@ -395,7 +227,7 @@ foreach ($tgt_lines as $l) {
 							<div class="form-group row">
 								<label class="col-lg-2 col-form-label">To PO <span class="text-mandatory">*</span></label>
 								<div class="col-lg-4">
-									<select id="to_po" class="form-control select-search" <?php echo $from ? '' : 'disabled'; ?>>
+									<select id="to_po" class="form-control select-search" <?php echo ($from && !$edit) ? '' : 'disabled'; ?>>
 										<option value="">Select the PO to move items to</option>
 										<?php if ($from) {
 											foreach ($pos as $p) {
@@ -432,8 +264,8 @@ foreach ($tgt_lines as $l) {
 										$why = '';
 										if (!$to) {
 											$why = 'Select the To PO';
-										} elseif ($l->pending <= 0) {
-											$why = 'Received - cannot move';
+										} elseif ($l->can_move <= 0) {
+											$why = $l->pending <= 0 ? 'Received - cannot move' : 'Asked for by a transfer waiting for approval';
 										} elseif ($t && strtoupper(trim($t->po_unit)) != strtoupper(trim($l->po_unit))) {
 											$why = 'On ' . $to->po_refno . ' in ' . $t->po_unit . ' - units differ';
 										} elseif (!$t && !fnPtSupplies($l, $to->supp_id)) {
@@ -443,15 +275,22 @@ foreach ($tgt_lines as $l) {
 										list($sp, $sd) = fnPtPrice($l);
 										list($price, $disc) = ($t && max(fnPtPrice($t)) > 0) ? fnPtPrice($t) : array($sp, $sd);
 										$off = ($why != '' || count($blocks) > 0) ? ' disabled' : '';
-										echo '<tr class="src_row" data-item="' . $l->item_id . '" data-pend="' . $l->pending . '" data-qty="' . $l->po_qty . '" data-vat="' . (float)$l->vat . '"
+										$r0 = isset($req[$l->details_id]) ? $req[$l->details_id] : null;	// the draft's request
+										if ($r0) {
+											list($price, $disc) = array($r0->req_price, $r0->req_discount);
+										}
+										if ($why == '' && $l->held > 0) {
+											$why = fnQty($l->held) . ' asked for by a transfer waiting for approval';
+										}
+										echo '<tr class="src_row" data-item="' . $l->item_id . '" data-pend="' . $l->can_move . '" data-qty="' . $l->po_qty . '" data-vat="' . (float)$l->vat . '"
 												data-price="' . $sp . '" data-disc="' . $sd . '" data-net="' . (float)$l->net_value . '">
 											<td>' . $n++ . '<input type="hidden" name="details_id[]" value="' . $l->details_id . '"' . $off . '></td>
 											<td class="item_name">' . htmlspecialchars($l->item_purchase_code . ' ~ ' . $l->item_desciption) . '</td>
 											<td class="text-center">' . htmlspecialchars($l->po_unit) . '</td>
 											<td class="text-right">' . fnQty($l->po_qty) . '</td>
 											<td class="text-right">' . fnQty($l->received) . '</td>
-											<td class="text-right font-weight-bold">' . fnQty($l->pending) . '</td>
-											<td><input type="text" name="move_qty[]" class="form-control move_qty" maxlength="10" autocomplete="off" onkeypress="return isNumberKey_With_Dot(event)"' . $off . '></td>
+											<td class="text-right font-weight-bold">' . fnQty($l->can_move) . '</td>
+											<td><input type="text" name="move_qty[]" class="form-control move_qty" maxlength="10" autocomplete="off" value="' . ($r0 ? fnQty($r0->move_qty) : '') . '" onkeypress="return isNumberKey_With_Dot(event)"' . $off . '></td>
 											<td class="text-right left_qty">' . fnQty($l->po_qty) . '</td>
 											<td><input type="text" name="new_price[]" class="form-control new_price" maxlength="12" value="' . number_format((float)$price, 2, '.', '') . '" onkeypress="return isNumberKey_With_Dot(event)"' . $off . '></td>
 											<td><input type="text" name="new_disc[]" class="form-control new_disc" maxlength="5" value="' . number_format((float)$disc, 2, '.', '') . '" onkeypress="return isNumberKey_With_Dot(event)"' . $off . '></td>
@@ -511,14 +350,14 @@ foreach ($tgt_lines as $l) {
 							<div class="form-group row mt-3">
 								<label class="col-lg-2 col-form-label">Notes <span class="text-mandatory">*</span></label>
 								<div class="col-lg-10">
-									<textarea class="form-control" name="pt_notes" id="pt_notes" rows="2" maxlength="500" placeholder="Why are these items moved? (mandatory)"></textarea>
+									<textarea class="form-control" name="pt_notes" id="pt_notes" rows="2" maxlength="500" placeholder="Why are these items moved? (mandatory)"><?php echo $edit ? htmlspecialchars($edit->pt_notes) : ''; ?></textarea>
 								</div>
 							</div>
 							<?php } ?>
 						</div>
 						<?php if ($to) { ?>
 						<div class="card-footer text-center">
-							<input class="btn btn-custom" type="submit" name="TRANSFER" value="Transfer" <?php echo count($blocks) > 0 ? 'disabled' : ''; ?>>
+							<input class="btn btn-custom" type="submit" name="TRANSFER" value="Send for Approval" <?php echo count($blocks) > 0 ? 'disabled' : ''; ?>>
 							<input class="btn btn-light" type="button" value="Cancel" onclick="window.location.href='po_transfer.php'">
 						</div>
 						<?php } ?>
@@ -534,7 +373,7 @@ foreach ($tgt_lines as $l) {
 						<table class="table table-xs table-hover table-bordered">
 							<thead>
 								<tr class="bg-table-header">
-									<th>Ref No</th><th>Date</th><th>From PO</th><th>To PO</th><th>Items moved</th><th class="text-right">From value</th><th class="text-right">To value</th><th>Notes</th><th>By</th>
+									<th>Ref No</th><th>Date</th><th>From PO</th><th>To PO</th><th>Items</th><th class="text-right">From value</th><th class="text-right">To value</th><th>Notes</th><th>Status</th><th>By</th>
 								</tr>
 							</thead>
 							<tbody>
@@ -546,29 +385,36 @@ foreach ($tgt_lines as $l) {
 													LEFT JOIN tbl_purchase_order o ON o.po_id = t.to_po_id LEFT JOIN tbl_user u ON u.usr_id = t.created_by
 													WHERE t.pt_status = 1 AND t.branch_id = " . $branch_id . " ORDER BY t.pt_id DESC LIMIT 50");
 							} catch (Exception $e) {
-								echo '<tr><td colspan="9" class="text-center text-danger">Run db/post_upload_011226_po_transfer.sql first</td></tr>';
+								echo '<tr><td colspan="10" class="text-center text-danger">Run db/post_upload_011226_po_transfer.sql and db/post_upload_091226_debit_note_po_transfer_approval.sql first</td></tr>';
 							}
 							if ($rs && $rs->rowCount() > 0) {
 								$dq = $conn->prepare("SELECT d.*, i.item_purchase_code FROM tbl_po_transfer_details d LEFT JOIN tbl_item_details i ON i.item_id = d.item_id WHERE d.pt_id = :p ORDER BY d.ptd_id");
 								while ($t = $rs->fetch(PDO::FETCH_OBJ)) {
 									$dq->execute(array(':p' => $t->pt_id));
 									$items = array();
+									list($st_key, $st_badge) = fnPtState($t);
 									foreach ($dq->fetchAll(PDO::FETCH_OBJ) as $d) {
+										if ($st_key != 'approved') {	// a request: what is asked for
+											$items[] = htmlspecialchars($d->item_purchase_code) . ' x ' . fnQty($d->move_qty) . ' ' . htmlspecialchars($d->po_unit)
+												. ' <small>@ ' . number_format($d->req_price, 2) . '/' . (float)$d->req_discount . '%</small>';
+											continue;
+										}
 										$pr = ($d->old_price != $d->new_price || $d->old_discount != $d->new_discount)
 											? ' <small>(price ' . number_format($d->old_price, 2) . '/' . (float)$d->old_discount . '% &rarr; ' . number_format($d->new_price, 2) . '/' . (float)$d->new_discount . '%)</small>' : '';
 										$items[] = htmlspecialchars($d->item_purchase_code) . ' x ' . fnQty($d->move_qty) . ' ' . htmlspecialchars($d->po_unit) . $pr;
 									}
-									echo '<tr><td>' . htmlspecialchars($t->pt_refno) . '</td><td>' . date('d-m-Y', strtotime($t->pt_date)) . '</td>
+									$vals = $st_key == 'approved';
+									echo '<tr><td><a href="po_transfer_view.php?pt_id=' . $t->pt_id . '">' . htmlspecialchars($t->pt_refno) . '</a></td><td>' . date('d-m-Y', strtotime($t->pt_date)) . '</td>
 										<td><a href="po_print.php?po_id=' . $t->from_po_id . '">' . htmlspecialchars($t->from_refno) . '</a></td>
 										<td><a href="po_print.php?po_id=' . $t->to_po_id . '">' . htmlspecialchars($t->to_refno) . '</a></td>
 										<td>' . implode('<br>', $items) . '</td>
-										<td class="text-right">' . number_format($t->from_value_before, 2) . ' &rarr; ' . number_format($t->from_value_after, 2) . '</td>
-										<td class="text-right">' . number_format($t->to_value_before, 2) . ' &rarr; ' . number_format($t->to_value_after, 2) . '</td>
-										<td>' . htmlspecialchars($t->pt_notes) . '</td>
+										<td class="text-right">' . ($vals ? number_format($t->from_value_before, 2) . ' &rarr; ' . number_format($t->from_value_after, 2) : '') . '</td>
+										<td class="text-right">' . ($vals ? number_format($t->to_value_before, 2) . ' &rarr; ' . number_format($t->to_value_after, 2) : '') . '</td>
+										<td>' . htmlspecialchars($t->pt_notes) . '</td><td>' . $st_badge . '</td>
 										<td>' . htmlspecialchars($t->usr_name) . '<br><small class="text-muted">' . date('d-M-y h:i a', strtotime($t->created_dtm)) . '</small></td></tr>';
 								}
 							} elseif ($rs) {
-								echo '<tr><td colspan="9" class="text-center">No transfers yet...</td></tr>';
+								echo '<tr><td colspan="10" class="text-center">No transfers yet...</td></tr>';
 							}
 							?>
 							</tbody>
@@ -653,7 +499,7 @@ foreach ($tgt_lines as $l) {
 		if (bad) { alert(bad); return false; }
 		if (n == 0) { alert('Enter the qty to transfer on at least one line..!'); return false; }
 		if ($.trim($('#pt_notes').val()) == '') { alert('Please enter the transfer notes..!'); $('#pt_notes').focus(); return false; }
-		if (!confirm('Transfer ' + n + ' line(s)?\n\n<?php echo $from ? addslashes($from->po_refno) : ''; ?>: ' + $('#from_after').text() + '\n<?php echo $to ? addslashes($to->po_refno) : ''; ?>: ' + $('#to_after').text())) {
+		if (!confirm('Send this transfer of ' + n + ' line(s) for approval? The POs change once it is approved.\n\n<?php echo $from ? addslashes($from->po_refno) : ''; ?>: ' + $('#from_after').text() + '\n<?php echo $to ? addslashes($to->po_refno) : ''; ?>: ' + $('#to_after').text())) {
 			return false;
 		}
 		wasSubmitted = true;

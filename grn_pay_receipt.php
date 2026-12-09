@@ -18,11 +18,25 @@ $dbconn = new dbhandler();
 // 2026-10-22 payments table balance: bill less all payments (it took only the first one), paise no longer rounded off
 // 2026-10-22 multiple grn bill: picked grns linked by supplier and branch (were only linked on the same PO), dropdown leaves out grns on another bill
 // 2026-11-17 bill amount already entered: changing it needs GRN_PAYMENT approver
+// 2026-12-09 Payment Debit Note (Task Settings GRN_DN: V send, A approve, R revoke) closes the balance; no payment / bill change while one waits or is approved
 // 2026-10-22 no bill yet checked as amount 0, not the text '0.000' - with '0.00' the bill amount was locked and Save hidden
 
 // ini_set('display_errors', '1');
 // ini_set('display_startup_errors', '1');
 // error_reporting(E_ALL);
+
+// 2026-12-09 the GRN's Payment Debit Note that is not deleted - draft, waiting for approval or approved (one at a time)
+function fnGrnDnActive($conn, $grn_id, $for_update = false)
+{
+	try {
+		$q = $conn->prepare("SELECT * FROM tbl_grn_debit_note WHERE grn_id = :id AND gdn_status = 1 ORDER BY gdn_id DESC LIMIT 1" . ($for_update ? " FOR UPDATE" : ""));
+		$q->execute(array(':id' => (int)$grn_id));
+		$r = $q->fetch(PDO::FETCH_OBJ);
+		return $r ? $r : null;
+	} catch (Exception $e) {
+		return null;	// db/post_upload_091226_debit_note_po_transfer_approval.sql not run yet
+	}
+}
 
 if (isset($_POST['SAVE'])) {
 	if (!csrf_check('grn_pay_receipt')) {
@@ -71,6 +85,10 @@ if (isset($_POST['SAVE'])) {
 		$was = $conn->query("SELECT grn_pay_amount, branch_id FROM tbl_grn WHERE grn_id = " . $main_id . " FOR UPDATE")->fetch(PDO::FETCH_OBJ);
 		if ($was && (float)$was->grn_pay_amount > 0 && !fnTaskCan('GRN_PAYMENT', 'A', $was->branch_id)) {
 			throw new Exception("You are not allowed to change the bill amount..!");
+		}
+		$dn_chk = fnGrnDnActive($conn, $main_id);	// 2026-12-09
+		if ($dn_chk && $dn_chk->gdn_verify_status == 1) {
+			throw new Exception("This GRN has a debit note " . ($dn_chk->gdn_approve_status == 1 ? "(approved)" : "waiting for approval") . " - revoke it before changing the bill amount..!");
 		}
 		$main = $conn->prepare("SELECT supp_id, branch_id FROM tbl_grn WHERE grn_id = :id");
 		$main->execute(array(':id' => $main_id));
@@ -173,6 +191,11 @@ if (isset($_POST['UPDATE'])) {
 
 	try {
 		db_begin($conn);
+		$conn->query("SELECT grn_id FROM tbl_grn WHERE grn_id = " . (int)$update_id . " FOR UPDATE");
+		$dn_chk = fnGrnDnActive($conn, $update_id);	// 2026-12-09 no payment while a debit note waits or is approved
+		if ($dn_chk && $dn_chk->gdn_verify_status == 1) {
+			throw new Exception("This GRN has a debit note " . ($dn_chk->gdn_approve_status == 1 ? "(approved)" : "waiting for approval") . " - revoke it before adding a payment..!");
+		}
 
 		$stmt = null;
 		$stmt = $conn->prepare("INSERT INTO tbl_grn_pay_receipt (grn_id, pay_slno, pay_finyr, pay_date, pay_type, pay_amount, pay_cardno, pay_creditcardno, pay_debitcardno, pay_at, pay_netbank, pay_refno, pay_chq_no, pay_chq_dt, pay_remarks, 
@@ -234,6 +257,106 @@ if (isset($_POST['UPDATE'])) {
 }
 
 
+// 2026-12-09 Payment Debit Note: send for approval / delete a draft (V), approve (A); revoke is the shared Revoke button
+if (isset($_POST['DN_SEND']) || isset($_POST['DN_DELETE']) || isset($_POST['DN_APPROVE'])) {
+	$dn_grn_id = (int)$_POST['grn_id'];
+	if (!csrf_check('grn_debit_note')) {
+		csrf_fail('grn_pay_receipt.php?grn_id=' . $dn_grn_id);
+	}
+	try {
+		db_begin($conn);
+		$g = $conn->query("SELECT grn_id, supp_id, branch_id, grn_pay_amount, grn_dn_amount, pay_type, grn_status FROM tbl_grn WHERE grn_id = " . $dn_grn_id . " FOR UPDATE")->fetch(PDO::FETCH_OBJ);
+		if (!$g) {
+			throw new Exception("GRN not found..!");
+		}
+		$role = isset($_POST['DN_APPROVE']) ? 'A' : 'V';
+		if (!fnTaskCan('GRN_DN', $role, $g->branch_id)) {
+			throw new Exception("You are not allowed to do this..!");
+		}
+		$dn = fnGrnDnActive($conn, $dn_grn_id, true);
+		$bill_p = (int)round((float)$g->grn_pay_amount * 100);
+		$paid_p = (int)round((float)db_value($conn, "SELECT IFNULL(SUM(pay_amount), 0) FROM tbl_grn_pay_receipt WHERE grn_id = :g", array(':g' => $dn_grn_id)) * 100);
+		$now = date('Y-m-d H:i:s');
+		$uid = (int)$_SESSION['_user_id'];
+
+		if (isset($_POST['DN_SEND'])) {
+			$remarks = trim((string)$_POST['gdn_remarks']);
+			$dn_date = trim((string)$_POST['gdn_date']);
+			$_SESSION['gdn_form'] = array('grn_id' => $dn_grn_id, 'gdn_date' => $dn_date, 'gdn_remarks' => $remarks);	// kept if refused
+			$bal_p = $bill_p - $paid_p;
+			if ($g->pay_type == 'N') {
+				throw new Exception("This GRN is paid through another GRN (Multiple) - make the debit note on that GRN..!");
+			}
+			if ($bill_p <= 0) {
+				throw new Exception("Enter and save the Bill Amount before making a debit note..!");
+			}
+			if ($dn && $dn->gdn_verify_status == 1) {
+				throw new Exception("This GRN already has a debit note " . ($dn->gdn_approve_status == 1 ? "(approved)" : "waiting for approval") . "..!");
+			}
+			if ($bal_p <= 0) {
+				throw new Exception("Nothing left to close - this GRN is fully paid..!");
+			}
+			if ($remarks == '') {
+				throw new Exception("Please enter the remarks for the debit note..!");
+			}
+			$d = DateTime::createFromFormat('!Y-m-d', $dn_date);
+			if (!$d || $d->format('Y-m-d') !== $dn_date || $dn_date > date('Y-m-d')) {
+				throw new Exception("Please enter a real debit note date, not after today..!");
+			}
+			$fields = array(':dt' => $dn_date, ':bill' => $bill_p / 100, ':paid' => $paid_p / 100, ':amt' => $bal_p / 100,
+				':remarks' => substr($remarks, 0, 500), ':prev' => $paid_p > 0 ? 2 : 1, ':by' => $uid, ':dtm' => $now);
+			if ($dn) {
+				// a draft (revoked back) - corrected and sent again with its number
+				$conn->prepare("UPDATE tbl_grn_debit_note SET gdn_date = :dt, bill_amount = :bill, paid_amount = :paid, gdn_amount = :amt, gdn_remarks = :remarks,
+								prev_status = :prev, gdn_verify_status = 1, gdn_verify_by = :by, gdn_verify_dtm = :dtm WHERE gdn_id = :id")
+					->execute($fields + array(':id' => (int)$dn->gdn_id));
+				$refno = $dn->gdn_refno;
+			} else {
+				$finyr = $dbconn->GetSingleReconrd("mst_finyear", "finyr", "finyr_active", 1);
+				$slno = (int)db_value($conn, "SELECT IFNULL(MAX(gdn_slno), 0) FROM tbl_grn_debit_note WHERE gdn_finyr = :f AND branch_id = :b", array(':f' => $finyr, ':b' => (int)$g->branch_id)) + 1;
+				$refno = 'GDN/' . leadingZeros($slno, 4) . '/BIE/' . $dbconn->GetSingleReconrd("mst_branch", "branch_code", "branch_id", $g->branch_id) . '/' . $finyr;
+				$conn->prepare("INSERT INTO tbl_grn_debit_note (gdn_refno, gdn_slno, gdn_finyr, gdn_date, grn_id, supp_id, branch_id, bill_amount, paid_amount, gdn_amount,
+								gdn_remarks, prev_status, gdn_status, gdn_verify_status, gdn_verify_by, gdn_verify_dtm, created_by)
+								VALUES (:refno, :slno, :finyr, :dt, :grn, :supp, :branch, :bill, :paid, :amt, :remarks, :prev, 1, 1, :by, :dtm, :cby)")
+					->execute($fields + array(':refno' => $refno, ':slno' => $slno, ':finyr' => $finyr, ':grn' => $dn_grn_id, ':supp' => (int)$g->supp_id,
+						':branch' => (int)$g->branch_id, ':cby' => $uid));
+			}
+			unset($_SESSION['gdn_form']);
+			$_SESSION['_msg'] = "Debit note " . $refno . " sent for approval..!";
+		} elseif (isset($_POST['DN_DELETE'])) {
+			if (!$dn || $dn->gdn_verify_status == 1) {
+				throw new Exception("Only a draft debit note can be deleted..!");
+			}
+			$conn->prepare("UPDATE tbl_grn_debit_note SET gdn_status = 0, cancel_by = :by, cancel_dtm = :dtm, cancel_remarks = 'Draft deleted' WHERE gdn_id = :id")
+				->execute(array(':by' => $uid, ':dtm' => $now, ':id' => (int)$dn->gdn_id));
+			$_SESSION['_msg'] = "Draft debit note deleted..!";
+		} else {
+			if (!$dn || $dn->gdn_verify_status != 1 || $dn->gdn_approve_status == 1) {
+				throw new Exception("This GRN has no debit note waiting for approval..!");
+			}
+			// payments and the bill are locked while it waits - this only trips on data changed elsewhere
+			$bal_p = $bill_p - $paid_p;
+			if ($bal_p <= 0 || $bal_p != (int)round((float)$dn->gdn_amount * 100)) {
+				throw new Exception("The GRN balance is now Rs. " . number_format(max($bal_p, 0) / 100, 2) . ", not the Rs. " . number_format((float)$dn->gdn_amount, 2) . " sent - revoke and send it again..!");
+			}
+			$conn->prepare("UPDATE tbl_grn_debit_note SET gdn_approve_status = 1, gdn_approve_by = :by, gdn_approve_dtm = :dtm WHERE gdn_id = :id")
+				->execute(array(':by' => $uid, ':dtm' => $now, ':id' => (int)$dn->gdn_id));
+			$conn->prepare("UPDATE tbl_grn SET grn_dn_amount = :dn, grn_bal_value = 0, grn_pay_finished_status = 3, grn_pay_status = 1 WHERE grn_id = :id")
+				->execute(array(':dn' => $bal_p / 100, ':id' => $dn_grn_id));
+			$_SESSION['_msg'] = "Debit note " . $dn->gdn_refno . " approved - GRN closed as Completed..!";
+		}
+		db_commit($conn);
+	} catch (Exception $e) {
+		db_rollback($conn);
+		if (substr($e->getMessage(), -3) !== '..!') {
+			fnLogError($e);
+		}
+		$_SESSION['_msg_err'] = str_replace("'", "", $e->getMessage());
+	}
+	header("location:grn_pay_receipt.php?grn_id=" . $dn_grn_id);
+	die();
+}
+
 //------------------ECHO-----------------------//
 
 $pay_date = date('d-m-Y');
@@ -252,6 +375,10 @@ if ($_REQUEST['grn_id'] != "") {
 }
 
 $so_link = $so_no = '';
+$dn_row = null;
+$dn_state = '';
+$dn_locked = $dn_can_send = $dn_can_approve = false;
+$grn_dn_amount = 0;
 if ($_REQUEST['grn_id'] != "") {
 	$result1 = $conn->query("SELECT * FROM  tbl_grn WHERE grn_id = '" . $_REQUEST['grn_id'] . "'");
 	if ($result1->rowCount() > 0) {
@@ -264,7 +391,14 @@ if ($_REQUEST['grn_id'] != "") {
 		$paid_amount = $dbconn->GetSingleReconrd("tbl_grn_pay_receipt", "sum(pay_amount)", "grn_id", $obj->grn_id);
 
 
-		$grn_bal_value = $grn_pay_amount - $paid_amount;
+		// 2026-12-09 an approved debit note closes the balance
+		$grn_dn_amount = isset($obj->grn_dn_amount) ? (float)$obj->grn_dn_amount : 0;
+		$grn_bal_value = $grn_pay_amount - $paid_amount - $grn_dn_amount;
+		$dn_row = fnGrnDnActive($conn, $obj->grn_id);
+		$dn_state = $dn_row ? ($dn_row->gdn_approve_status == 1 ? 'approved' : ($dn_row->gdn_verify_status == 1 ? 'pending' : 'draft')) : '';
+		$dn_locked = ($dn_state == 'pending' || $dn_state == 'approved');
+		$dn_can_send = !$dn_locked && fnTaskCan('GRN_DN', 'V', $obj->branch_id) && (float)$grn_pay_amount > 0 && $obj->pay_type != 'N' && $grn_bal_value > 0.005;
+		$dn_can_approve = $dn_state == 'pending' && fnTaskCan('GRN_DN', 'A', $obj->branch_id);
 
 
 		$customer_name = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_name", "supp_status = '1' AND supp_id", $obj->supp_id);
@@ -431,7 +565,7 @@ if ($_REQUEST['grn_id'] != "") {
 									<div class="form-group row">
 										<div class="col-lg-12">
 											<center>
-												<?php if ($obj->grn_pay_amount > 0 && $obj->grn_pay_finished_status != 3 && fnTaskCan('GRN_PAYMENT', 'A', $obj->branch_id)) { ?>
+												<?php if ($obj->grn_pay_amount > 0 && $obj->grn_pay_finished_status != 3 && !$dn_locked && fnTaskCan('GRN_PAYMENT', 'A', $obj->branch_id)) { ?>
 													<INPUT class="btn btn-info" type="button" name="edit_grn_amt" id="edit_grn_amt" value="Edit">
 													<INPUT class="btn btn-success" type="submit" name="SAVE" id="save_grn_amt" value="SAVE">
 													<INPUT class="btn btn-light" type="button" name="Cancel" id="cancel_edit" onClick="javascript:window.location.href='grn_payment_details.php'" value="Cancel">
@@ -446,6 +580,9 @@ if ($_REQUEST['grn_id'] != "") {
 								</div>
 
 								<div class="card-body">
+									<?php if ($dn_locked) {	// 2026-12-09 ?>
+										<div class="alert alert-warning py-2">This GRN has a debit note <?php echo $dn_state == 'approved' ? '(approved)' : 'waiting for approval'; ?> - no payment can be added until it is revoked.</div>
+									<?php } ?>
 									<div class="form-group row hide_pay">
 										<!-- &nbsp;  -->
 										<label class="col-lg-2 col-form-label">Payment Dt. <span class="text-mandatory"> *</span></label>
@@ -535,7 +672,7 @@ if ($_REQUEST['grn_id'] != "") {
 										<INPUT class="btn btn-light mr-2" type="button" name="Cancel" value="Cancel" onClick="javascript:window.location.href='grn_payment_details.php'">
 										<input type="hidden" name="txtHid" id="txtHid" value="0">
 									<?php } else { ?>
-										<?php if ($grn_pay_amount != $paid_amount) { ?>
+										<?php if ($grn_pay_amount != $paid_amount && !$dn_locked) {	// 2026-12-09 no payment while a debit note waits / is approved ?>
 											<INPUT class="btn btn-info hide_btns" type="submit" name="UPDATE" value="Update">
 											<input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['grn_id']; ?>">
 										<?php } ?>
@@ -613,7 +750,11 @@ if ($_REQUEST['grn_id'] != "") {
 
 
 									$grn_pay_amt = $dbconn->GetSingleReconrd("tbl_grn_pay_receipt", "sum(pay_amount)", "grn_id", $_REQUEST['grn_id']);
-									$bal = floatval($grn_pay_amount) - floatval($grn_pay_amt);	// all payments, not just the first
+									$bal = floatval($grn_pay_amount) - floatval($grn_pay_amt) - $grn_dn_amount;	// all payments, not just the first; less an approved debit note
+									if ($grn_dn_amount > 0) {
+										echo '<tr style="font-weight:bold; color:#e65100;"><td align="right">Debit Note</td><td align="right">' . number_format($grn_dn_amount, 2) . '</td>
+											<td>' . htmlspecialchars($dn_row ? $dn_row->gdn_refno : '') . '</td><td></td></tr>';
+									}
 
 									echo '<tr style="font-weight:bold">								
 												<td align="right"> Total </td>
@@ -634,10 +775,72 @@ if ($_REQUEST['grn_id'] != "") {
 								</table>
 							</div>
 						</div>
+						<?php
+						// 2026-12-09 Payment Debit Note - fields belong to dn_form below the page form (form="dn_form")
+						if ($dn_row || $dn_can_send) {
+							$kept = (isset($_SESSION['gdn_form']) && (int)$_SESSION['gdn_form']['grn_id'] == (int)$_REQUEST['grn_id']) ? $_SESSION['gdn_form'] : null;
+							unset($_SESSION['gdn_form']);
+							$dn_date_v = $kept ? $kept['gdn_date'] : ($dn_row ? $dn_row->gdn_date : date('Y-m-d'));
+							$dn_rem_v = $kept ? $kept['gdn_remarks'] : ($dn_row ? $dn_row->gdn_remarks : '');
+							$badge = array('draft' => '<span class="badge badge-secondary">Draft (revoked)</span>', 'pending' => '<span class="badge badge-info">Waiting for approval</span>',
+								'approved' => '<span class="badge" style="background:#ff9800;color:#fff;">Approved - GRN closed</span>');
+						?>
+						<div class="card" id="dn_card">
+							<div class="card-header bg-pgheader text-white header-elements-inline">
+								<h6 class="card-title">Payment Debit Note <?php echo $dn_row ? htmlspecialchars($dn_row->gdn_refno) : ''; ?></h6>
+								<span><?php echo $dn_state != '' ? $badge[$dn_state] : ''; ?></span>
+							</div>
+							<div class="card-body">
+								<p class="text-muted small mb-2">Closes the whole balance of this bill that will not be paid. It needs approval; once approved the GRN shows Completed.</p>
+								<?php if ($dn_state == 'draft') { echo fnRevokeNote($conn, 'GDN_V', $dn_row->gdn_id) . fnRevokeNote($conn, 'GDN_A', $dn_row->gdn_id); } ?>
+								<?php if ($dn_locked) { ?>
+									<table class="table table-xs table-bordered">
+										<tr><td width="35%">Date</td><td><?php echo date('d-m-Y', strtotime($dn_row->gdn_date)); ?></td></tr>
+										<tr><td>Bill / Paid</td><td><?php echo number_format($dn_row->bill_amount, 2) . ' / ' . number_format($dn_row->paid_amount, 2); ?></td></tr>
+										<tr><td>Amount closed</td><td><b><?php echo number_format($dn_row->gdn_amount, 2); ?></b></td></tr>
+										<tr><td>Remarks</td><td><?php echo htmlspecialchars($dn_row->gdn_remarks); ?></td></tr>
+										<tr><td>Sent</td><td><?php echo htmlspecialchars($dbconn->GetSingleReconrd("tbl_user", "usr_name", "usr_id", $dn_row->gdn_verify_by)) . ' on ' . date('d-m-Y h:i a', strtotime($dn_row->gdn_verify_dtm)); ?></td></tr>
+										<?php if ($dn_state == 'approved') { ?>
+										<tr><td>Approved</td><td><?php echo htmlspecialchars($dbconn->GetSingleReconrd("tbl_user", "usr_name", "usr_id", $dn_row->gdn_approve_by)) . ' on ' . date('d-m-Y h:i a', strtotime($dn_row->gdn_approve_dtm)); ?></td></tr>
+										<?php } ?>
+									</table>
+									<div class="text-center mt-2">
+										<?php if ($dn_can_approve) { ?>
+											<input type="submit" form="dn_form" name="DN_APPROVE" class="btn btn-success mr-2" value="Approve Debit Note" onclick="return confirm('Approve debit note <?php echo addslashes($dn_row->gdn_refno); ?> for Rs. <?php echo number_format($dn_row->gdn_amount, 2, '.', ''); ?>? The GRN closes as Completed.');">
+										<?php } ?>
+										<?php echo fnRevokeButton($dn_state == 'approved' ? 'GDN_A' : 'GDN_V', $dn_row->gdn_id, $obj->branch_id); ?>
+									</div>
+								<?php } elseif ($dn_can_send) { ?>
+									<div class="form-group row">
+										<label class="col-lg-4 col-form-label">Amount to close</label>
+										<div class="col-lg-8"><input type="text" class="form-control bg-light font-weight-bold" readonly tabindex="-1" id="gdn_amount_show" value="<?php echo number_format($grn_bal_value, 2, '.', ''); ?>"></div>
+									</div>
+									<div class="form-group row">
+										<label class="col-lg-4 col-form-label">Date <span class="text-mandatory">*</span></label>
+										<div class="col-lg-8"><input type="date" form="dn_form" name="gdn_date" id="gdn_date" class="form-control" max="<?php echo date('Y-m-d'); ?>" value="<?php echo htmlspecialchars($dn_date_v); ?>"></div>
+									</div>
+									<div class="form-group row">
+										<label class="col-lg-4 col-form-label">Remarks <span class="text-mandatory">*</span></label>
+										<div class="col-lg-8"><textarea form="dn_form" name="gdn_remarks" id="gdn_remarks" class="form-control" rows="2" maxlength="500" placeholder="Why is this balance not paid? (mandatory)"><?php echo htmlspecialchars($dn_rem_v); ?></textarea></div>
+									</div>
+									<div class="text-center">
+										<input type="submit" form="dn_form" name="DN_SEND" class="btn btn-warning mr-2" value="Send Debit Note for Approval" onclick="return fnDebitNoteCheck();">
+										<?php if ($dn_state == 'draft') { ?>
+											<input type="submit" form="dn_form" name="DN_DELETE" class="btn btn-light" value="Delete Draft" onclick="return confirm('Delete this draft debit note?');">
+										<?php } ?>
+									</div>
+								<?php } elseif ($dn_state == 'draft') { ?>
+									<p>Draft debit note for Rs. <?php echo number_format($dn_row->gdn_amount, 2); ?> - to be sent again by a debit note sender.</p>
+								<?php } ?>
+							</div>
+						</div>
+						<?php } ?>
 					</div>
 				</div>
 			</div>
 			</form>
+			<!-- 2026-12-09 Payment Debit Note form - its fields sit in the debit note card with form="dn_form" -->
+			<form id="dn_form" name="dn_form" method="post" action="grn_pay_receipt.php"><?php csrf_fields('grn_debit_note'); ?><input type="hidden" name="grn_id" value="<?php echo (int)$_REQUEST['grn_id']; ?>"></form>
 			<?php include("inc/common/footer.php") ?>
 		</div>
 	</div>
@@ -647,6 +850,21 @@ if ($_REQUEST['grn_id'] != "") {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jqueryui/1.12.1/jquery-ui.js"></script>
 <script language="javascript">
 	var wasSubmitted = false;
+
+	// 2026-12-09 Payment Debit Note send
+	function fnDebitNoteCheck() {
+		if ($.trim($('#gdn_date').val()) == '') {
+			alert('Please enter the debit note date..!');
+			$('#gdn_date').focus();
+			return false;
+		}
+		if ($.trim($('#gdn_remarks').val()) == '') {
+			alert('Please enter the remarks for the debit note..!');
+			$('#gdn_remarks').focus();
+			return false;
+		}
+		return confirm('Send a debit note for the balance of Rs. ' + $('#gdn_amount_show').val() + ' for approval? No payment can be added to this GRN while it waits.');
+	}
 
 	function fnValidate() {
 

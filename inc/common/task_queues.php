@@ -1,5 +1,6 @@
 <?php
 // 2026-10-13 dashboard tiles - one queue per verify / approve job; the tile count and the page it opens use the same rule
+// 2026-12-09 GRN debit note and PO transfer approval queues
 // 2026-10-13 sales repair queues counted by the repair's branch (company_id)
 
 // table, waiting rule, branch column (null = not per branch), page the tile opens, and for the shared
@@ -37,6 +38,13 @@ function fnTaskQueues()
 			'table' => 'tbl_item_details', 'where' => "branch_status = 0", 'branch' => null, 'page' => 'lst_item_approval.php'),
 		'GRN_PAY' => array('task' => 'GRN_PAYMENT', 'role' => 'A', 'label' => 'GRN Payment Pending', 'icon' => 'fas fa-database', 'icon_size' => '36px',
 			'table' => 'tbl_grn', 'where' => "grn_status = 2 AND grn_bill_status != '1' AND grn_pay_status != '1'", 'branch' => 'branch_id', 'page' => 'grn_payment_details_pending.php'),
+		// 2026-12-09 GRN payment debit notes and PO transfers waiting for approval
+		'GDN_APPROVE' => array('task' => 'GRN_DN', 'role' => 'A', 'label' => 'GRN Debit Note InApproval', 'icon' => 'icon-file-minus icon-3x',
+			'table' => 'tbl_grn_debit_note', 'where' => "gdn_status = 1 AND gdn_verify_status = 1 AND gdn_approve_status = 0", 'branch' => 'branch_id', 'page' => 'lst_pending.php?q=GDN_APPROVE',
+			'id' => 'grn_id', 'ref' => 'gdn_refno', 'date' => 'gdn_date', 'value' => 'gdn_amount', 'open' => 'grn_pay_receipt.php?grn_id='),
+		'PT_APPROVE' => array('task' => 'PO_TRANSFER', 'role' => 'A', 'label' => 'PO Transfer InApproval', 'icon' => 'icon-shuffle icon-3x',
+			'table' => 'tbl_po_transfer', 'where' => "pt_status = 1 AND verify_status = 1 AND approve_status = 0", 'branch' => 'branch_id', 'page' => 'lst_pending.php?q=PT_APPROVE',
+			'id' => 'pt_id', 'ref' => 'pt_refno', 'date' => 'pt_date', 'value' => '', 'supp' => 'to_supp_id', 'open' => 'po_transfer_view.php?pt_id='),
 	);
 }
 
@@ -76,5 +84,9 @@ function fnQueueVisible($key)
 function fnQueueCount($conn, $key)
 {
 	$q = fnTaskQueue($key);
-	return (int)$conn->query("SELECT COUNT(*) FROM " . $q['table'] . " WHERE " . $q['where'] . fnQueueScopeSql($key))->fetchColumn();
+	try {
+		return (int)$conn->query("SELECT COUNT(*) FROM " . $q['table'] . " WHERE " . $q['where'] . fnQueueScopeSql($key))->fetchColumn();
+	} catch (Exception $e) {
+		return 0;	// 2026-12-09 table of a new queue not there yet (its db script not run)
+	}
 }

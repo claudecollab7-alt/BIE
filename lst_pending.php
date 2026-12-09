@@ -20,7 +20,8 @@ if (!$q || empty($q['open']) || !fnQueueVisible($q_key)) {
 	fnAccessDenied(false, 'home.php');
 }
 
-$cols = "t." . $q['id'] . " AS rec_id, t." . $q['ref'] . " AS rec_ref, t." . $q['date'] . " AS rec_date, t.supp_id"
+// 2026-12-09 a queue may name its supplier column ('supp'), default supp_id
+$cols = "t." . $q['id'] . " AS rec_id, t." . $q['ref'] . " AS rec_ref, t." . $q['date'] . " AS rec_date, t." . (isset($q['supp']) ? $q['supp'] : 'supp_id') . " AS supp_id"
 	. ($q['branch'] ? ", t." . $q['branch'] . " AS rec_branch" : ", 0 AS rec_branch")
 	. ($q['value'] ? ", t." . $q['value'] . " AS rec_value" : ", '' AS rec_value");
 // waiting rows picked inside the subquery, so the joined tables cannot clash with its column names

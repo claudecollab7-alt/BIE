@@ -1,5 +1,6 @@
 <?php
 // 2026-10-15 new - revoke a wrong approve / verify
+// 2026-12-09 GRN payment debit note (GDN_A / GDN_V) and PO transfer sent for approval (PT_V)
 // 2026-11-16 service call (SC_V / SC_A) (Task Settings role R, admin only until users are given it)
 // one entry per form: state it must be in, what blocks it, the state it goes back to; every revoke is logged in tbl_revoke_log
 // approve / verify never moves stock (stock moves at GRN and invoice), so a revoke is refused once those are made
@@ -152,6 +153,44 @@ function fnRevokeDocs()
 				array("SELECT COUNT(*) FROM tbl_sales_repair WHERE sal_repair_id = :id AND sal_repair_approve_status = 1", "The repair is approved - revoke the approval first..!"),
 			),
 			'done' => "Send for approval revoked - back to draft..!",
+		),
+		// 2026-12-09 GRN payment debit note approve: approved -> waiting for approval, the GRN reopens to what its payments give
+		'GDN_A' => array(
+			'task' => 'GRN_DN', 'table' => 'tbl_grn_debit_note', 'id' => 'gdn_id', 'ref' => 'gdn_refno', 'branch' => 'branch_id',
+			'state' => "gdn_status = 1 AND gdn_verify_status = 1 AND gdn_approve_status = 1",
+			'cols' => array('grn_id', 'gdn_amount', 'gdn_approve_status', 'gdn_approve_by', 'gdn_approve_dtm'),
+			'set' => "gdn_approve_status = 0, gdn_approve_by = 0, gdn_approve_dtm = NULL",
+			'also' => array("UPDATE tbl_grn g JOIN tbl_grn_debit_note d ON d.grn_id = g.grn_id AND d.gdn_id = :id
+				LEFT JOIN (SELECT grn_id, SUM(pay_amount) AS paid FROM tbl_grn_pay_receipt GROUP BY grn_id) p ON p.grn_id = g.grn_id
+				SET g.grn_dn_amount = 0, g.grn_bal_value = GREATEST(g.grn_pay_amount - IFNULL(p.paid, 0), 0),
+					g.grn_pay_finished_status = CASE WHEN IFNULL(p.paid, 0) <= 0 THEN 1 WHEN IFNULL(p.paid, 0) >= g.grn_pay_amount THEN 3 ELSE 2 END,
+					g.grn_pay_status = IF(IFNULL(p.paid, 0) > 0, 1, 0)"),
+			'blocks' => array(),
+			'done' => "Debit note approval revoked - the GRN is open again, the debit note waits for approval..!",
+		),
+		// 2026-12-09 GRN payment debit note sent for approval -> draft (corrected and sent again, or deleted)
+		'GDN_V' => array(
+			'task' => 'GRN_DN', 'table' => 'tbl_grn_debit_note', 'id' => 'gdn_id', 'ref' => 'gdn_refno', 'branch' => 'branch_id',
+			'state' => "gdn_status = 1 AND gdn_verify_status = 1 AND gdn_approve_status = 0",
+			'cols' => array('grn_id', 'gdn_amount', 'gdn_verify_status', 'gdn_verify_by', 'gdn_verify_dtm'),
+			'set' => "gdn_verify_status = 0, gdn_verify_by = 0, gdn_verify_dtm = NULL",
+			'blocks' => array(),
+			'wrong_state' => array(
+				array("SELECT COUNT(*) FROM tbl_grn_debit_note WHERE gdn_id = :id AND gdn_approve_status = 1", "The debit note is approved - revoke the approval first..!"),
+			),
+			'done' => "Debit note send revoked - it is a draft again..!",
+		),
+		// 2026-12-09 PO transfer sent for approval -> draft; an approved transfer has moved the qty - make a transfer back
+		'PT_V' => array(
+			'task' => 'PO_TRANSFER', 'table' => 'tbl_po_transfer', 'id' => 'pt_id', 'ref' => 'pt_refno', 'branch' => 'branch_id',
+			'state' => "pt_status = 1 AND verify_status = 1 AND approve_status = 0",
+			'cols' => array('from_po_id', 'to_po_id', 'verify_status', 'verify_by', 'verify_dtm'),
+			'set' => "verify_status = 0, verify_by = 0, verify_dtm = NULL",
+			'blocks' => array(),
+			'wrong_state' => array(
+				array("SELECT COUNT(*) FROM tbl_po_transfer WHERE pt_id = :id AND approve_status = 1", "An approved transfer cannot be revoked - the items are moved already. Make a PO transfer back instead..!"),
+			),
+			'done' => "PO transfer revoked - it is a draft again..!",
 		),
 		// salary issue: issued -> not issued, its accounts entry removed so it can be issued again
 		'SALARY' => array(

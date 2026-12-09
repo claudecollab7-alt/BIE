@@ -12,6 +12,7 @@ $dbconn = new dbhandler();
 
 // 2026-10-27 search / sort input through fnSqlText / fnSqlColumn / fnSqlDir - a ' in a search box broke the query
 // 2026-10-13 all branches for viewers in Task Settings (GRN_PAYMENT W) - was admin or head office
+// 2026-12-09 Completed by a debit note shows a Debit Note badge
 // 2026-10-22 status from the saved status (exact amount matching sent some rows to Not Yet); paid shown as 0.00 when nothing is paid
 // 2026-10-22 filters and sort taken only as numbers / column names, search text quoted
 // 2026-10-22 Multiple rows: edit icon opens the main grn's payment page (it had none)
@@ -141,7 +142,9 @@ while ($obj = $cusRecords->fetch()) {
     if($obj->grn_bill_status == 1 && $obj->grn_pay_amount > 0 && $obj->grn_pay_finished_status == 3){
 
         $next_dt = "<span class='badge bg-success'>". date("d-m-Y", strtotime($grn_due_date)) ."</span>";
-        $pay_status = "<span class='badge bg-success'>Completed</span><br/>".$sub_grn_nos;
+        $pay_status = "<span class='badge bg-success'>Completed</span>"
+            . ((isset($obj->grn_dn_amount) && (float)$obj->grn_dn_amount > 0) ? " <span class='badge' style='background:#ff9800;color:#fff;' title='Balance " . number_format($obj->grn_dn_amount, 2) . " closed by a debit note'>Debit Note</span>" : "")	// 2026-12-09
+            . "<br/>".$sub_grn_nos;
         if($obj->grn_bill_copy !=''){
             $bill_amt = '<a  target="_blank" onClick="window.open(\'project_img/grn_payment/'.$obj->grn_bill_copy.'\',\''.$obj->grn_bill_copy.'\',\'width=700,height=505,menubar=no,status=no,scrollbars=no\')" class=\'sub\' title=\''.$obj->grn_bill_copy.'\' >'.$obj->grn_pay_amount.'</a>';
         }else{
