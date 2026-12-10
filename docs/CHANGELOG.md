@@ -8,6 +8,25 @@ dated one-liner near the top, just above the commented-out `ini_set` lines. Deta
 
 ---
 
+## 2026-12-10 - Letterhead templates and letters (the same flow as Benzear, BIE letterhead only)
+
+- **Masters > Letterhead Templates** (`mst_letterhead.php`, `mst_letterhead_add.php`): name, ref no. code, status, an
+  optional full A4 letterhead picture (JPG / PNG upload, prints behind the letter), optional header and footer made in
+  CKEditor, page margins in mm and the text size; Preview prints a sample letter. An inactive template is not offered
+  for new letters; old letters still print on it. Set up with the BIE letterhead (`img/letterheads/lh_bie_new.jpg`,
+  from BIE Letterhead.dotx as in Benzear) - top 55 mm, bottom 60 mm (clear of the "House of Automobile..." line).
+- **Masters > Letters** (`letter_list.php`, `letter_add.php`, `letter_print.php`): pick the letterhead (chosen already
+  while BIE is the only one), Date, To, Subject (all optional - not printed when empty), Print Ref No. tick (starts
+  unticked) and the letter in CKEditor, as wide as the printed text so lines break as on paper. SAVE & PRINT opens the
+  A4 print; picture, header and footer repeat on every page. Ref no. LTR/0001/BIE/<finyr>. Edit, reprint, delete.
+- Access by User Rights like any menu (admins see both); Letters right does not open Templates.
+- CKEditor plugins justify, font, colorbutton, panelbutton added to `js/plugins/editors/ckeditor/plugins/` (4.12.1,
+  the editor's own version) for the alignment, font, size and colour buttons.
+- Helpers in `inc/common/letterhead.php`. Run **`db/post_upload_101226_letterhead.sql`** (`mst_letterhead`,
+  `tbl_letter` with created / modified triggers, the BIE template, two menus under Masters).
+
+---
+
 ## 2026-12-09 - GRN Payment Debit Note, and approval for PO Transfer (the same flows as Benzear)
 
 **GRN Payment Debit Note** (GRN payment screen, box under the payments): closes the whole remaining balance of a Pending
