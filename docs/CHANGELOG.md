@@ -8,6 +8,34 @@ dated one-liner near the top, just above the commented-out `ini_set` lines. Deta
 
 ---
 
+## 2026-12-09 - GRN Payment Debit Note, and approval for PO Transfer (the same flows as Benzear)
+
+**GRN Payment Debit Note** (GRN payment screen, box under the payments): closes the whole remaining balance of a Pending
+/ Partial bill that will not be paid. Task Settings "GRN Payment Debit Note" (GRN_DN):
+- **V** enters date and remarks and sends it for approval (number GDN/0001/BIE/<branch>/<finyr>) - seeded with the
+  Accounts and Purchase users. While it waits or is approved no payment can be added and the bill amount cannot change
+  (refused on the server too).
+- **A** approves: the GRN is Completed, balance 0, the amount on `tbl_grn.grn_dn_amount`; the GRN payment list shows
+  an orange "Debit Note" badge. Dashboard tile "GRN Debit Note InApproval". Admin only until users are given A.
+- **R** revokes with a reason (the shared Revoke button, logged): approved -> waiting (the GRN reopens to what its
+  payments give) -> draft (corrected and sent again with its number, or deleted).
+- Report > GRN Debit Note Report (`rpt_grn_debit_note.php`). Not a payment - nothing goes to the accounts.
+
+**PO Transfer approval**: Task Settings "PO Transfer" (PO_TRANSFER) - was PO approvers applying it straight away.
+- **V** saves the transfer = sends it for approval; nothing changes on the POs yet (seeded with Purchase and Stores).
+  Qty asked for by a transfer waiting for approval is held - another transfer cannot ask for it.
+- **A** approves on `po_transfer_view.php`: checked again against the POs as they are now (refused with the reason
+  if a PO changed), then applied to both POs. Dashboard tile "PO Transfer InApproval".
+- **R** revokes a waiting transfer to draft; V edits it (`po_transfer.php?pt_id=`) and sends it again, or deletes it.
+  An approved transfer is not revoked - make a transfer back. The PO print notes approved transfers only.
+- Rules and moves moved to `inc/common/po_transfer.php`.
+
+Run **`db/post_upload_091226_debit_note_po_transfer_approval.sql`** (after `post_upload_011226_po_transfer.sql`):
+`tbl_grn_debit_note`, `tbl_grn.grn_dn_amount`, approval columns on `tbl_po_transfer`, request price / discount on
+`tbl_po_transfer_details`, the two tasks with their senders, menus. Transfers already made read as approved.
+
+---
+
 ## 2026-12-01 - PO Transfer screen (Purchase > PO Transfer)
 
 Moves PO lines from one PO to another existing PO, like the Stock Adjustment screen: pick the From PO and the To PO
