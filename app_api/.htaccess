@@ -1,0 +1,9 @@
+# MD approvals app API
+# pass the sign-in token through to PHP
+SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
+Options -Indexes
+
+# only index.php is called from the app; settings, library, logs and the push job are not reachable from outside
+<FilesMatch "^(app_config.*\.php|cron_push\.php|cron_push\.bat|README\.md)$">
+	Require all denied
+</FilesMatch>
