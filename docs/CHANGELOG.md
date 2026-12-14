@@ -8,6 +8,20 @@ dated one-liner near the top, just above the commented-out `ini_set` lines. Deta
 
 ---
 
+## 2026-12-14 - PO Transfer split into a list page and a form page
+
+- **Purchase > PO Transfer** (`po_transfer.php`) now opens the list of PO transfers of the branch: search by transfer
+  no. / PO no. / supplier, status (waiting for approval, approved, draft), from and to date (last 6 months to begin
+  with). Each row has View, and Edit for a draft (revoked back). The + icon and the Add button (for PO Transfer
+  Verifiers only) open the form.
+- The form is now **`po_transfer_add.php`** - same From PO / To PO, transfer qty, price and discount, notes and Send for
+  Approval as before. Cancel goes back to the list (or to the transfer, when correcting a draft). Users who are not
+  PO Transfer Verifiers are sent back to the list.
+- `po_transfer_view.php`: Edit and Send Again opens the form; Back goes to the list. No database change - the menu
+  still points at `po_transfer.php`.
+
+---
+
 ## 2026-12-10 - Letterhead templates and letters (the same flow as Benzear, BIE letterhead only)
 
 - **Masters > Letterhead Templates** (`mst_letterhead.php`, `mst_letterhead_add.php`): name, ref no. code, status, an
