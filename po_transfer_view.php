@@ -1,6 +1,7 @@
 <?php
 // 2026-12-09 new - one PO transfer: approve (Task Settings PO_TRANSFER A - checked again, then applied to both POs),
 //            revoke (R - waiting for approval -> draft), edit / delete a draft or a transfer not approved yet (V)
+// 2026-12-14 "Edit and Send Again" opens the form po_transfer_add.php; Back goes to the list po_transfer.php
 
 ob_start();
 session_start();
@@ -208,7 +209,7 @@ $user = function ($id) use ($dbconn) {
 								<input type="submit" name="APPROVE" class="btn btn-success mr-2" value="Approve - Apply to both POs" onclick="return confirm('Approve <?php echo addslashes($t->pt_refno); ?>? The qty moves from <?php echo addslashes($t->from_refno); ?> to <?php echo addslashes($t->to_refno); ?> now.');">
 							<?php } ?>
 							<?php if ($state == 'draft' && $can_v) { ?>
-								<a href="po_transfer.php?pt_id=<?php echo $pt_id; ?>" class="btn btn-primary mr-2">Edit and Send Again</a>
+								<a href="po_transfer_add.php?pt_id=<?php echo $pt_id; ?>" class="btn btn-primary mr-2">Edit and Send Again</a>
 							<?php } ?>
 							<?php if ($state != 'approved' && $can_v) { ?>
 								<input type="submit" name="DELETE" class="btn btn-light mr-2" value="Delete" onclick="return confirm('Delete this transfer? Nothing was changed on the POs.');">
