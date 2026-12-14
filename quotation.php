@@ -7,6 +7,9 @@ require_once("inc/common/css-js.php");
 
 isAdmin();
 
+// admin editing a saved quotation (edit or requote) types the item discount straight in the items table
+$admin_disc_edit = isset($_REQUEST['quo_id']) && in_array(isset($_SESSION['_user_type']) ? $_SESSION['_user_type'] : '', array('S', 'A'));
+
 $conn = new dbconnect();
 $dbconn = new dbhandler();
 // 2026-11-03 part qty (0.5, 1.25 - up to 3 decimals) shown without trailing zeros (fnQty); qty columns are decimal (db/post_upload_031126.sql)
@@ -16,6 +19,7 @@ $dbconn = new dbhandler();
 // 2026-10-13 named approver from Task Settings (QUOTATION A, else admin) - was tbl_task_user 1
 // 2026-10-13 named approver may be a holder for the quotation's branch (replaced by the real approver on approval)
 // 2026-11-24 item name / code / HSN read by id for a deleted item too - a document holding an item deleted later showed it blank
+// 2026-12-14 admin (user type S / A) can type the Disc % of each item row on edit / requote - no min/max limit; row, totals and GST recalculate
 
 // ini_set('display_errors', '1');
 // ini_set('display_startup_errors', '1');
@@ -1057,7 +1061,7 @@ if (isset($_REQUEST['quo_id'])) {
 
 																	<td class="text-right">' . $obj->vat . '</td>
 																	<input type="hidden" class="temp_vat" name="temp_vat[]" value="' . $obj->vat . '" />
-																	<input type="hidden" class="quo_pack_taxable_value" name="quo_pack_taxable_value[]" value="' . $tax_val . '"/>
+																	<input type="hidden" class="quo_pack_taxable_value" name="quo_pack_taxable_value[]" value="' . $obj->tax_value . '"/>
 
 																	<td class="text-right">' . $obj->net_value . '</td>
 																	<input type="hidden" class="temp_net_amt" name="temp_net_amt[]"  id="net_total" value="' . $obj->net_value . '" />
@@ -1902,7 +1906,68 @@ if (isset($_REQUEST['quo_id'])) {
 		});
 	});
 
+	//------Admin: Disc % typed in the items table (edit / requote)--------//
+
+	var ADMIN_DISC_EDIT = <?php echo $admin_disc_edit ? 'true' : 'false'; ?>;
+
+	// sets the shown text of a cell, keeping the hidden inputs inside it
+	function setCellText($td, text) {
+		var $hid = $td.children('input').detach();
+		$td.empty().text(text).append($hid);
+	}
+
+	function makeDiscountEditable() {
+		if (!ADMIN_DISC_EDIT) return;
+		$('#quo_table tbody tr').each(function() {
+			var $tr = $(this);
+			if ($tr.find('.row_disc_edit').length || !$tr.find('.temp_discount_per').length || !$tr.find('.temp_selling_price').length) return;
+			var $td = $tr.children('td').eq(5);
+			var per = parseFloat($tr.find('.temp_discount_per').val()) || 0;
+			var $hid = $td.children('input').detach();
+			$td.empty().append('<input type="text" class="form-control form-control-sm text-right row_disc_edit" style="min-width:60px" maxlength="6" onkeypress="return isNumberKey_With_Dot(event)" title="Discount % (admin)" value="' + per + '" />').append($hid);
+		});
+	}
+
+	$('#quo_table').on('change', '.row_disc_edit', function() {
+		var $tr = $(this).closest('tr');
+		var per = parseFloat($(this).val());
+		if (isNaN(per) || per < 0) per = 0;
+		if (per > 100) {
+			alert('Discount cannot be more than 100%');
+			per = 100;
+		}
+		$(this).val(per);
+
+		var qty = parseFloat($tr.find('.temp_qty').val()) || 0;
+		var sp = parseFloat($tr.find('.temp_selling_price').val()) || 0;
+		var vat = parseFloat($tr.find('.temp_vat').val()) || 0;
+		var price = sp * qty;
+		var final_price = price - (price * per / 100);
+		var tax_val = (vat > 0) ? (final_price * vat / 100) : 0;
+		var net_val = final_price + tax_val;
+
+		$tr.find('.temp_discount_per').val(per);
+		$tr.find('.temp_discount_val').val(final_price.toFixed(2));
+		$tr.find('.temp_quo_price').val(final_price.toFixed(2));
+		$tr.find('.quo_pack_taxable_value').val(tax_val.toFixed(2));
+		$tr.find('.temp_net_amt').val(net_val.toFixed(2));
+		setCellText($tr.children('td').eq(6), final_price.toFixed(2));
+		setCellText($tr.children('td').eq(8), net_val.toFixed(2));
+		findQuotationItemTotal();
+	});
+
+	// Enter in the discount box recalculates instead of submitting the form
+	$('#quo_table').on('keydown', '.row_disc_edit', function(e) {
+		if (e.which == 13) {
+			e.preventDefault();
+			$(this).trigger('change');
+		}
+	});
+
+	makeDiscountEditable();
+
 	function findQuotationItemTotal() {
+		makeDiscountEditable();
 		var quo_total_qty = quo_total_amt = quo_total_net = 0;
 
 		$("#quo_table tr").each(function() {
