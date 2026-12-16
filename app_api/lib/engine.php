@@ -125,3 +125,52 @@ function app_device_save($me, $fcm, $platform, $remove)
 					   usr_name = VALUES(usr_name), last_seen_dtm = NOW()")
 		->execute(array(':t' => $fcm, ':pf' => substr($platform, 0, 10), ':src' => $me['src'], ':uid' => $me['login_uid'], ':name' => $me['name']));
 }
+
+// other charges (packing, courier ...) of a quotation / sales order: lines + their taxable value and tax
+function app_charges($sql, $id, $prefix)
+{
+	$out = array('lines' => array(), 'taxable' => 0.0, 'tax' => 0.0);
+	foreach (api_rows($sql, array(':id' => $id)) as $c) {
+		$total = (float)$c[$prefix . 'total'];
+		if ($total <= 0) {
+			continue;
+		}
+		// some rows keep the taxable amount only in the total (taxable_val 0), so it is worked out from total - tax
+		$taxable = (float)$c[$prefix . 'taxable_val'] > 0 ? (float)$c[$prefix . 'taxable_val'] : $total - (float)$c[$prefix . 'value'];
+		$name = (string)api_value("SELECT quo_pack_decp FROM mst_quo_details WHERE quo_id = :d", array(':d' => (int)$c[$prefix . 'decp']));
+		if ($name === '') {
+			$name = 'Other Charges';
+		}
+		if ((int)$c[$prefix . 'percent'] == 1) {
+			$name .= ' (' . app_qty($c[$prefix . 'text']) . '%)';
+		}
+		$out['lines'][] = app_kv($name, app_money($taxable));
+		$out['taxable'] += $taxable;
+		$out['tax'] += max(0, $total - $taxable);	// tax as saved on the charge
+	}
+	return $out;
+}
+
+// totals block: taxable, charges, CGST/SGST or IGST (one GST line when $same_state is null), round off, document value
+function app_tax_totals($items_taxable, $items_tax, $charges, $same_state, $value_label, $value)
+{
+	$t = array(app_kv('Taxable Value', app_money($items_taxable)));
+	foreach ($charges['lines'] as $c) {
+		$t[] = $c;
+	}
+	$tax = round($items_tax + $charges['tax'], 2);
+	if ($same_state === null) {
+		$t[] = app_kv('GST', app_money($tax));
+	} elseif ($same_state) {
+		$t[] = app_kv('CGST', app_money($tax / 2));
+		$t[] = app_kv('SGST', app_money($tax / 2));
+	} else {
+		$t[] = app_kv('IGST', app_money($tax));
+	}
+	$round = round((float)$value - ($items_taxable + $charges['taxable'] + $tax), 2);
+	if (abs($round) >= 0.01 && abs($round) < 1) {
+		$t[] = app_kv('Round Off', ($round > 0 ? '+' : '-') . ' ' . app_money(abs($round)));
+	}
+	$t[] = app_kv($value_label, app_money($value));
+	return $t;
+}
