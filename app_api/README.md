@@ -9,7 +9,7 @@ talks to both. One sign-in works for both apps.
 |---|---|
 | `ping` | server check (no sign-in) |
 | `login` | user name + password (tbl_user, usr_type `A` or `S`, same password check as the web) → signed token |
-| `companies` | companies of this app (BIE: BIE; Benzear: Benzear, Fab Tool, BMF) |
+| `companies` | the company of this app (BIE or Benzear) |
 | `dashboard` | approval pending count per module, current financial year |
 | `list` | waiting documents of one module: no, date, customer / supplier, value |
 | `detail` | full document for the phone preview + the buttons allowed |
