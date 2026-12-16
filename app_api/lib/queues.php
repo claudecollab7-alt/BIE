@@ -132,12 +132,13 @@ function app_queues()
 
 function bie_party($supp_id)
 {
-	$s = api_row("SELECT s.supp_name, s.supp_mobile1, s.supp_gst, s.supp_add1, s.supp_add2, c.city_name FROM mst_supplier_new s
-				  LEFT JOIN mst_city c ON c.city_id = s.city_id WHERE s.supp_id = :s", array(':s' => (int)$supp_id));
+	$s = api_row("SELECT s.supp_name, s.supp_mobile1, s.supp_gst, s.supp_add1, s.supp_add2, s.supp_pincode, c.city_name, st.state_name FROM mst_supplier_new s
+				  LEFT JOIN mst_city c ON c.city_id = s.city_id LEFT JOIN mst_state st ON st.state_id = s.state_id WHERE s.supp_id = :s", array(':s' => (int)$supp_id));
 	if (!$s) {
 		return array('name' => '', 'address' => '', 'gst' => '', 'mobile' => '');
 	}
-	return array('name' => api_txt($s['supp_name']), 'address' => api_txt(implode(', ', array_filter(array(api_txt($s['supp_add1']), api_txt($s['supp_add2']), api_txt($s['city_name']))))),
+	return array('name' => api_txt($s['supp_name']), 'address' => api_txt(implode(', ', array_filter(array(api_txt($s['supp_add1']), api_txt($s['supp_add2']), api_txt($s['city_name']),
+				 trim(api_txt($s['state_name']) . ($s['supp_pincode'] ? ' - ' . api_txt($s['supp_pincode']) : ''), ' -'))))),
 				 'gst' => api_txt($s['supp_gst']), 'mobile' => api_txt($s['supp_mobile1']));
 }
 
@@ -161,6 +162,21 @@ function bie_doc($title, $ref, $date, $party_label, $party, $head, $lines, $tota
 				 'head' => $head, 'lines' => $lines, 'totals' => $totals, 'remarks' => (string)$remarks);
 }
 
+// GST as the print pages show it: the tax columns saved on the lines are often 0, so tax = taxable x GST% (same as the print).
+// Same state code (BIE branch vs customer branch, else customer) = CGST + SGST, otherwise IGST.
+function bie_same_state($bie_branch_id, $cust_branch_id, $supp_id)
+{
+	$own = (string)api_value("SELECT branch_state_code FROM mst_branch WHERE branch_id = :b", array(':b' => (int)$bie_branch_id));
+	if ((int)$cust_branch_id > 0) {
+		$their = (string)api_value("SELECT st.state_code FROM mst_customer_branch b JOIN mst_state st ON st.state_id = b.state_id WHERE b.branch_id = :b",
+								   array(':b' => (int)$cust_branch_id));
+	} else {
+		$their = (string)api_value("SELECT st.state_code FROM mst_supplier_new s JOIN mst_state st ON st.state_id = s.state_id WHERE s.supp_id = :s",
+								   array(':s' => (int)$supp_id));
+	}
+	return $own === '' || $their === '' || (int)$own === (int)$their;
+}
+
 function bie_detail_so($id)
 {
 	$h = api_row("SELECT * FROM tbl_sales_order WHERE so_id = :id", array(':id' => $id));
@@ -170,9 +186,9 @@ function bie_detail_so($id)
 					   WHERE d.so_id = :id ORDER BY d.so_details_id", array(':id' => $id)) as $d) {
 		$disc = (float)$d['so_discount'] > 0 ? 'Disc ' . app_qty($d['so_discount']) . '%' : '';
 		$lines[] = app_line($d['item_desciption'], trim($d['item_code'] . ($disc ? '  ·  ' . $disc : '') . '  ·  GST ' . app_qty($d['so_vat']) . '%'),
-							$d['so_qty'], bie_unit($d['so_unit']), $d['so_selling_price'], $d['item_total']);
+							$d['so_qty'], bie_unit($d['so_unit']), $d['so_selling_price'], $d['so_value']);
 		$sub += (float)$d['so_value'];
-		$tax += (float)$d['so_tax_value'];
+		$tax += (float)$d['so_value'] * (float)$d['so_vat'] / 100;
 	}
 	$head = array(app_kv('Branch', bie_branch($h['bie_branch_id'])), app_kv('Despatch Date', api_date($h['despatch_date'])),
 				  app_kv('Verified By', app_user_name($h['so_verify_by']) . ' ' . api_dtm($h['so_verify_date_time'])));
@@ -181,7 +197,8 @@ function bie_detail_so($id)
 		$head[] = app_kv('Payment Remarks', $h['pay_remarks']);
 	}
 	return bie_doc('Sales Order', $h['so_refno'], $h['so_date'], 'Customer', bie_party($h['supp_id']), $head, $lines,
-				   array(app_kv('Taxable Value', app_money($sub)), app_kv('GST', app_money($tax)), app_kv('SO Value', app_money($h['item_net_val']))), $h['so_remarks']);
+				   app_tax_totals($sub, $tax, app_charges("SELECT * FROM tbl_sales_order_pack_dts WHERE so_id = :id", $id, 'pack_'),
+								  bie_same_state($h['bie_branch_id'], $h['branch_id'], $h['supp_id']), 'SO Value', $h['item_net_val']), $h['so_remarks']);
 }
 
 function bie_detail_po($id)
@@ -195,7 +212,7 @@ function bie_detail_po($id)
 		$lines[] = app_line($d['item_desciption'], trim($d['item_purchase_code'] . ($disc ? '  ·  ' . $disc : '') . '  ·  GST ' . app_qty($d['vat']) . '%'),
 							$d['po_qty'], bie_unit($d['po_unit']), $d['item_price'], $d['net_value']);
 		$sub += (float)$d['po_value'];
-		$tax += (float)$d['tax_value'];
+		$tax += (float)$d['net_value'] - (float)$d['po_value'];
 	}
 	$totals = array(app_kv('Taxable Value', app_money($sub)), app_kv('GST', app_money($tax)));
 	if ((float)$h['loading_charges'] > 0) {
@@ -222,14 +239,15 @@ function bie_detail_quo($id)
 					   WHERE d.quo_id = :id ORDER BY d.details_id", array(':id' => $id)) as $d) {
 		$disc = (float)$d['quo_discount'] > 0 ? 'Disc ' . app_qty($d['quo_discount']) . '%' : '';
 		$lines[] = app_line($d['item_desciption'], trim($d['item_code'] . ($disc ? '  ·  ' . $disc : '') . '  ·  GST ' . app_qty($d['vat']) . '%'),
-							$d['quo_qty'], bie_unit($d['quo_unit']), $d['selling_price'], $d['net_value']);
+							$d['quo_qty'], bie_unit($d['quo_unit']), $d['selling_price'], $d['quo_value']);
 		$sub += (float)$d['quo_value'];
-		$tax += (float)$d['tax_value'];
+		$tax += (float)$d['quo_value'] * (float)$d['vat'] / 100;
 	}
 	$head = array(app_kv('Branch', bie_branch($h['bie_branch_id'])), app_kv('Version', $h['quo_version']),
 				  app_kv('Verified By', app_user_name($h['quo_verify_by']) . ' ' . api_dtm($h['quo_verify_date_time'])));
 	return bie_doc('Quotation', $h['quo_refno'], $h['quo_date'], 'Customer', bie_party($h['supp_id']), $head, $lines,
-				   array(app_kv('Taxable Value', app_money($sub)), app_kv('GST', app_money($tax)), app_kv('Quotation Value', app_money($h['quo_value']))), $h['quo_remarks']);
+				   app_tax_totals($sub, $tax, app_charges("SELECT * FROM tbl_quo_pack_details WHERE quo_id = :id", $id, 'quo_pack_'),
+								  bie_same_state($h['bie_branch_id'], $h['branch_id'], $h['supp_id']), 'Quotation Value', $h['quo_value']), $h['quo_remarks']);
 }
 
 function bie_detail_dc($id)
