@@ -4,6 +4,7 @@
 //            old POs (2023-24) keep the rate in cost_price with price 0 - that rate is used for them
 // 2026-12-09 saving sends the transfer for approval (Task Settings PO_TRANSFER V); nothing changes on the POs until it is
 //            approved on po_transfer_view.php; a draft (revoked back) opens here with ?pt_id= to be corrected and sent again
+// 2026-12-17 POs closed by PO Close are not offered
 // 2026-12-14 the form moved here from po_transfer.php, which is now the list (Add opens this page)
 
 ob_start();
@@ -137,7 +138,7 @@ $blocks = array();
 							- IFNULL((SELECT SUM(gd.grn_accepted_qty) FROM tbl_grn g JOIN tbl_grn_details gd ON gd.grn_id = g.grn_id
 									  WHERE g.po_id = p.po_id AND g.grn_status = 2 AND g.grn_cancel_status <> 1), 0) AS pend
 						  FROM tbl_purchase_order p LEFT JOIN mst_supplier_new s ON s.supp_id = p.supp_id
-						  WHERE p.branch_id = :b AND p.po_status NOT IN (2, 4) ORDER BY p.po_id DESC");
+						  WHERE p.branch_id = :b AND p.po_status NOT IN (2, 4) AND p.po_closed_status = 0 ORDER BY p.po_id DESC");
 	$st->execute(array(':b' => $branch_id));
 	foreach ($st->fetchAll(PDO::FETCH_OBJ) as $p) {
 		$pos[$p->po_id] = $p;

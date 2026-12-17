@@ -16,6 +16,8 @@ function fnRevokeDocs()
 			'set' => "po_status = 0, po_approve_status = 0, po_approve_by = 0, po_approve_remarks = ''",
 			'blocks' => array(
 				array("SELECT COUNT(*) FROM tbl_grn WHERE po_id = :id AND grn_cancel_status != 1", "A GRN is made against this PO - cancel the GRN first..!"),
+				// 2026-12-17 a PO closed, or with a close waiting, by PO Close
+				array("SELECT COUNT(*) FROM tbl_po_close WHERE po_id = :id AND pc_status = 1", "This PO has a PO Close - delete the close first (an approved close is final)..!"),
 			),
 			'done' => "PO approval revoked - back to draft..!",
 		),
@@ -191,6 +193,18 @@ function fnRevokeDocs()
 				array("SELECT COUNT(*) FROM tbl_po_transfer WHERE pt_id = :id AND approve_status = 1", "An approved transfer cannot be revoked - the items are moved already. Make a PO transfer back instead..!"),
 			),
 			'done' => "PO transfer revoked - it is a draft again..!",
+		),
+		// 2026-12-17 PO close sent for approval -> draft (corrected and sent again, or deleted); an approved close is final
+		'POC_V' => array(
+			'task' => 'PO_CLOSE', 'table' => 'tbl_po_close', 'id' => 'pc_id', 'ref' => 'pc_refno', 'branch' => 'branch_id',
+			'state' => "pc_status = 1 AND verify_status = 1 AND approve_status = 0",
+			'cols' => array('po_id', 'verify_status', 'verify_by', 'verify_dtm'),
+			'set' => "verify_status = 0, verify_by = 0, verify_dtm = NULL",
+			'blocks' => array(),
+			'wrong_state' => array(
+				array("SELECT COUNT(*) FROM tbl_po_close WHERE pc_id = :id AND approve_status = 1", "An approved close cannot be revoked - the PO stays closed..!"),
+			),
+			'done' => "PO close revoked - it is a draft again..!",
 		),
 		// salary issue: issued -> not issued, its accounts entry removed so it can be issued again
 		'SALARY' => array(

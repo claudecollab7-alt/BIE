@@ -4,6 +4,7 @@
 // Rules: only qty not yet received moves (ordered less accepted in saved GRNs), less what other transfers waiting for
 // approval ask for; target supplier must supply the item or have it on the PO already (same unit); rejected POs and
 // POs with a draft GRN are refused; price / discount given are the target line's (whole line).
+// 2026-12-17 POs closed by PO Close are refused (inc/common/po_close.php).
 // Old POs (2023-24) keep the rate in cost_price with item_price 0 - that rate is used for them.
 
 // status text of a PO for the dropdowns / headers
@@ -128,6 +129,12 @@ function fnPtLockPos($conn, $from_id, $to_id)
 	}
 	if (in_array((int)$from->po_status, array(2, 4)) || in_array((int)$to->po_status, array(2, 4))) {
 		throw new Exception("A rejected PO cannot be part of a transfer..!");
+	}
+	// 2026-12-17 a PO closed by PO Close takes no transfer
+	foreach (array($from, $to) as $p) {
+		if (!empty($p->po_closed_status)) {
+			throw new Exception("PO " . $p->po_refno . " is closed (PO Close) - it cannot be part of a transfer..!");
+		}
 	}
 	$draft = $conn->query("SELECT GROUP_CONCAT(grn_ref_code) FROM tbl_grn WHERE po_id IN (" . $from_id . ", " . $to_id . ") AND grn_status < 2 AND grn_cancel_status <> 1")->fetchColumn();
 	if ($draft) {

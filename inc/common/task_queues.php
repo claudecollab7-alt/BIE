@@ -45,6 +45,10 @@ function fnTaskQueues()
 		'PT_APPROVE' => array('task' => 'PO_TRANSFER', 'role' => 'A', 'label' => 'PO Transfer InApproval', 'icon' => 'icon-shuffle icon-3x',
 			'table' => 'tbl_po_transfer', 'where' => "pt_status = 1 AND verify_status = 1 AND approve_status = 0", 'branch' => 'branch_id', 'page' => 'lst_pending.php?q=PT_APPROVE',
 			'id' => 'pt_id', 'ref' => 'pt_refno', 'date' => 'pt_date', 'value' => '', 'supp' => 'to_supp_id', 'open' => 'po_transfer_view.php?pt_id='),
+		// 2026-12-17 PO Close waiting for approval
+		'POC_APPROVE' => array('task' => 'PO_CLOSE', 'role' => 'A', 'label' => 'PO Close InApproval', 'icon' => 'icon-blocked icon-3x',
+			'table' => 'tbl_po_close', 'where' => "pc_status = 1 AND verify_status = 1 AND approve_status = 0", 'branch' => 'branch_id', 'page' => 'lst_pending.php?q=POC_APPROVE',
+			'id' => 'pc_id', 'ref' => 'pc_refno', 'date' => 'pc_date', 'value' => 'open_value', 'supp' => 'supp_id', 'open' => 'po_close_view.php?pc_id='),
 	);
 }
 

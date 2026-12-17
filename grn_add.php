@@ -18,6 +18,7 @@ $dbconn = new dbhandler();
 // 2026-11-19 a saved GRN's lines are never rewritten by Update (entering the bill no. set them to 0, the PO reopened and a second GRN added the stock again); Save GRN refused on a saved GRN; qty above the PO refused
 // 2026-11-13 stock added in the main unit: a line in an extra unit is converted (Item Price screen), refused when no conversion is set
 // 2026-11-24 item name / code / HSN read by id for a deleted item too - a document holding an item deleted later showed it blank
+// 2026-12-17 no new GRN on a PO closed by PO Close (a draft GRN already entered can still be finished)
 
 // ini_set('display_errors', '1');ini_set('display_startup_errors', '1');error_reporting(E_ALL);
 
@@ -55,6 +56,22 @@ function fnGrnOverPo($conn, $po_id, $grn_id)
 		}
 	}
 	return implode(', ', $bad);
+}
+
+// 2026-12-17 a PO closed by PO Close (po_close.php) takes no new GRN - a draft GRN already entered can still be finished
+$new_grn = isset($_POST['Draft']) || isset($_POST['FINALIZE']) ? (int)(isset($_REQUEST['txtHid']) ? $_REQUEST['txtHid'] : 0) == 0 : empty($_REQUEST['grn_id']);
+if ($new_grn && !empty($_REQUEST['po_id'])) {
+	$closed_ref = '';
+	try {
+		$closed_ref = $conn->query("SELECT po_refno FROM tbl_purchase_order WHERE po_closed_status = 1 AND po_id = " . (int)$_REQUEST['po_id'])->fetchColumn();
+	} catch (Exception $e) {
+		// db/post_upload_171226_po_close.sql not run yet
+	}
+	if ($closed_ref) {
+		$_SESSION['_msg_err'] = "PO " . $closed_ref . " is closed (PO Close) - no new GRN can be made on it..!";
+		header("location:grn_list.php");
+		die();
+	}
 }
 
 if (isset($_REQUEST['Draft'])) {

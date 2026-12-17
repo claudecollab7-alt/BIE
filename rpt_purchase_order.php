@@ -2,12 +2,14 @@
 ob_start();
 session_start();
 require_once("inc/common/userclass.php");
+require_once("inc/common/po_close.php");	// 2026-12-17 Closed badge
 isAdmin();
 
 $conn = new dbconnect();
 $dbconn = new dbhandler();
 
 // 2026-10-22 new - Purchase Order Report: approved POs with what is received on GRNs and a status (Pending / Partial / Completed)
+// 2026-12-17 a PO closed by PO Close reads Completed with a small orange Closed badge
 // received = accepted qty on finalised GRNs (po_qty repeats the PO qty on every GRN line); the status opens the PO's items and their stage
 // branch: PO viewers in Task Settings (PURCHASE_ORDER W) pick any branch, others see their own
 
@@ -116,7 +118,7 @@ $branches = $conn->query("SELECT branch_id, branch_name FROM mst_branch WHERE br
 									$p[':k1'] = $p[':k2'] = '%' . $keyword . '%';
 								}
 								// per PO: items, items not fully received, items with something received - item lines grouped (a PO can list an item twice)
-								$sql = "SELECT a.po_id, a.po_refno, a.po_date, a.po_value, b.supp_name, br.branch_code,
+								$sql = "SELECT a.po_id, a.po_refno, a.po_date, a.po_value, a.po_closed_status, b.supp_name, br.branch_code,
 										IFNULL(s.items, 0) AS items, IFNULL(s.pending_items, 0) AS pending_items, IFNULL(s.got_items, 0) AS got_items, gr.grns, gr.draft_grns
 									FROM tbl_purchase_order a
 									LEFT JOIN mst_supplier_new b ON b.supp_id = a.supp_id
@@ -139,7 +141,12 @@ $branches = $conn->query("SELECT branch_id, branch_name FROM mst_branch WHERE br
 								$count = array('Pending' => 0, 'Partial' => 0, 'Completed' => 0);
 								$total = 0;
 								foreach ($st->fetchAll(PDO::FETCH_OBJ) as $r) {
-									if ($r->got_items == 0) {
+									$closed = '';
+									if (!empty($r->po_closed_status)) {	// 2026-12-17 closed by PO Close: Completed, with a Closed badge
+										$stat = 'Completed';
+										$badge = 'bg-success';
+										$closed = '<br>' . fnPcBadge('Closed by PO Close - the rest will not come');
+									} elseif ($r->got_items == 0) {
 										$stat = 'Pending';
 										$badge = 'bg-warning';
 									} elseif ($r->pending_items == 0) {
@@ -173,7 +180,7 @@ $branches = $conn->query("SELECT branch_id, branch_name FROM mst_branch WHERE br
 										. '<td class="text-center">' . (int)$r->items . '</td>'
 										. '<td class="text-center">' . ($r->items - $r->pending_items) . '</td>'
 										. '<td>' . ($grn_links != '' ? $grn_links : '-') . '</td>'
-										. '<td class="text-center"><a href="javascript:;" class="doc-items" data-url="inc/cis_ajax/jquery_po_item_status.php" data-id="' . (int)$r->po_id . '" data-title="Purchase Order Items" title="Items and their stage"><span class="badge ' . $badge . '">' . $stat . '</span></a></td>'
+										. '<td class="text-center"><a href="javascript:;" class="doc-items" data-url="inc/cis_ajax/jquery_po_item_status.php" data-id="' . (int)$r->po_id . '" data-title="Purchase Order Items" title="Items and their stage"><span class="badge ' . $badge . '">' . $stat . '</span></a>' . $closed . '</td>'
 										. '</tr>';
 								}
 							?>
