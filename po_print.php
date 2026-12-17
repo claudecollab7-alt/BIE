@@ -2,6 +2,7 @@
 ob_start();
 session_start();
 require_once("inc/common/userclass.php");
+require_once("inc/common/po_close.php");	// 2026-12-17 Closed badge
 	
 
 isAdmin();
@@ -9,6 +10,7 @@ isAdmin();
 
 // 2026-10-13 approve / reject for approvers in Task Settings (PURCHASE_ORDER A) - was admin
 // 2026-10-15 revoke button for Revokers (PURCHASE_ORDER R) once approved - back to draft
+// 2026-12-17 PO Close: a closed PO shows Completed with a Closed badge and the reason under the PO note
 // 2026-12-09 only approved PO transfers are noted (a transfer changes the POs once approved)
 // 2026-12-01 note of the PO transfers that changed this PO, under the PO note
 // 2026-11-11 Created by / on from created_by / created_dtm (modify_by is now the last change); no date shown when the row has none
@@ -416,6 +418,22 @@ if (isset($_REQUEST['po_id'])) {
                                         } catch (Exception $e) {
                                             // table not there yet (db/post_upload_011226_po_transfer.sql not run)
                                         }
+                                        // 2026-12-17 PO Close: closed (Completed with a Closed badge) or a close waiting for approval
+                                        try {
+                                            $pcs = $conn->prepare("SELECT pc_id, pc_refno, pc_reason, verify_status, approve_status, approve_dtm FROM tbl_po_close
+                                                                   WHERE pc_status = 1 AND po_id = :p AND (approve_status = 1 OR verify_status = 1) ORDER BY pc_id DESC LIMIT 1");
+                                            $pcs->execute(array(':p' => (int)$obj->po_id));
+                                            $pc = $pcs->fetch(PDO::FETCH_OBJ);
+                                            if ($pc && $pc->approve_status == 1) {
+                                                echo '<br><span class="badge bg-success">Completed</span> ' . fnPcBadge() . ' <small><b>Closed by <a href="po_close_view.php?pc_id=' . (int)$pc->pc_id . '">'
+                                                    . htmlspecialchars($pc->pc_refno) . '</a></b> on ' . date('d-m-Y', strtotime($pc->approve_dtm)) . ': ' . htmlspecialchars($pc->pc_reason) . ' - qty not received will not come.</small>';
+                                            } elseif ($pc) {
+                                                echo '<br><small class="text-info"><b>PO Close <a href="po_close_view.php?pc_id=' . (int)$pc->pc_id . '">' . htmlspecialchars($pc->pc_refno)
+                                                    . '</a> waiting for approval:</b> ' . htmlspecialchars($pc->pc_reason) . '</small>';
+                                            }
+                                        } catch (Exception $e) {
+                                            // table not there yet (db/post_upload_171226_po_close.sql not run)
+                                        }
                                         ?>
                                         </div>
                                     </div>
@@ -440,7 +458,7 @@ if (isset($_REQUEST['po_id'])) {
                                 <INPUT class="btn btn-danger" type="button" id="REJECT" name="REJECT" value="Reject">
                             </div>
                             <?php } ?>
-                            <?php if ($obj->po_status == 5 && $obj->po_approve_status == 1 && fnRevokeCan('PO', $obj->branch_id)) { ?>
+                            <?php if ($obj->po_status == 5 && $obj->po_approve_status == 1 && empty($obj->po_closed_status) && fnRevokeCan('PO', $obj->branch_id)) { ?>
                             <div class="card-footer text-center">
                                 <?php echo fnRevokeButton('PO', $obj->po_id, $obj->branch_id); ?>
                             </div>

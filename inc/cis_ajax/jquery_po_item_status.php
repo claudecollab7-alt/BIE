@@ -8,8 +8,10 @@ require_once("../common/functions.php");
 require_once("../common/dbhandler.php");
 require_once("../common/csrf.php");
 require_once("../common/access.php");
+require_once("../common/po_close.php");	// 2026-12-17 Closed badge
 
 // 2026-10-22 new - purchase order items with their stage (GRN / return), for the status popup on the purchase order report
+// 2026-12-17 on a PO closed by PO Close the items not received read Completed with a Closed badge
 // received / accepted / rejected from finalised GRNs (po_qty repeats the PO qty on every GRN line); still to receive = ordered - accepted
 
 fnAjaxGuard();
@@ -19,13 +21,14 @@ $po_id = isset($_POST['id']) ? (int)$_POST['id'] : 0;
 $h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES); };
 $q = function ($v) { return rtrim(rtrim(number_format((float)$v, 3, '.', ''), '0'), '.'); };
 
-$po = $conn->prepare("SELECT a.po_id, a.po_refno, a.po_date, a.branch_id, b.supp_name FROM tbl_purchase_order a LEFT JOIN mst_supplier_new b ON b.supp_id = a.supp_id WHERE a.po_id = :id");
+$po = $conn->prepare("SELECT a.*, b.supp_name FROM tbl_purchase_order a LEFT JOIN mst_supplier_new b ON b.supp_id = a.supp_id WHERE a.po_id = :id");
 $po->execute(array(':id' => $po_id));
 $po = $po->fetch(PDO::FETCH_OBJ);
 if (!$po) {
 	http_response_code(404);
 	die('Purchase order not found..!');
 }
+$po_closed = !empty($po->po_closed_status);	// 2026-12-17 closed by PO Close
 $stock_field = $conn->query("SELECT branch_stock_field FROM mst_branch WHERE branch_id = " . (int)$po->branch_id)->fetchColumn();
 
 // GRN lines of the PO: finalised ones count, drafts shown apart
@@ -79,10 +82,14 @@ foreach ($st->fetchAll(PDO::FETCH_OBJ) as $r) {
 	$to_receive = max(0, $ordered - $g['accepted']);
 	$to_return = max(0, $g['rejected'] - $returned);
 
-	if ($g['received'] + $g['draft'] <= 0) {
+	if ($g['received'] + $g['draft'] <= 0 && $po_closed) {	// 2026-12-17 nothing came, PO closed
+		$stage = '<span class="badge bg-success">Completed</span> ' . fnPcBadge('Closed by PO Close - nothing received');
+	} elseif ($g['received'] + $g['draft'] <= 0) {
 		$stage = '<span class="badge bg-warning">Not received</span>';
 	} elseif ($g['draft'] > 0) {
 		$stage = '<span class="badge bg-info">GRN in draft</span>';
+	} elseif ($to_receive > 0 && $po_closed) {	// 2026-12-17 the rest will not come
+		$stage = '<span class="badge bg-success">Completed</span> ' . fnPcBadge('Closed by PO Close - ' . $q($to_receive) . ' not received');
 	} elseif ($to_receive > 0) {
 		$stage = '<span class="badge bg-grey">Part received</span>';
 	} elseif ($to_return > 0) {
@@ -90,7 +97,7 @@ foreach ($st->fetchAll(PDO::FETCH_OBJ) as $r) {
 	} else {
 		$stage = '<span class="badge bg-success">Completed</span>';
 	}
-	$is_pending = $to_receive > 0 || $g['draft'] > 0 || $to_return > 0;
+	$is_pending = ($to_receive > 0 && !$po_closed) || $g['draft'] > 0 || $to_return > 0;
 	$pending += $is_pending ? 1 : 0;
 	$n++;
 	$rows .= '<tr class="' . ($is_pending ? 'doc-pending' : 'doc-done') . '">'
@@ -101,7 +108,7 @@ foreach ($st->fetchAll(PDO::FETCH_OBJ) as $r) {
 		. '<td class="text-right">' . $q($g['accepted']) . '</td>'
 		. '<td class="text-right' . ($g['rejected'] > 0 ? ' text-danger' : '') . '">' . $q($g['rejected']) . '</td>'
 		. '<td class="text-right">' . $q($returned) . '</td>'
-		. '<td class="text-right' . ($to_receive > 0 ? ' text-danger font-weight-bold' : '') . '">' . $q($to_receive) . '</td>'
+		. '<td class="text-right' . ($to_receive > 0 && !$po_closed ? ' text-danger font-weight-bold' : '') . '">' . $q($to_receive) . '</td>'
 		. '<td class="text-right">' . $q($r->stock) . '</td>'
 		. '<td>' . $stage . '</td>'
 		. '<td><small>' . ($g['refs'] ? implode('<br>', $g['refs']) : '-') . '</small></td>'

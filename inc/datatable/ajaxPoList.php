@@ -7,6 +7,7 @@ require_once("../common/dbconnect.php");
 require_once("../common/functions.php");
 require_once("../common/dbhandler.php");
 require_once("../common/access.php");
+require_once("../common/po_close.php");	// 2026-12-17 Closed badge
 
 $conn = new dbconnect();
 $dbconn = new dbhandler();
@@ -221,7 +222,12 @@ while ($row = $cusRecords->fetch()) {
  
     $grn_end_id = $dbconn->GetSingleReconrd("tbl_grn","grn_id","grn_status != 2 AND po_id",$row->po_id);
  
-    if (($row->po_approve_status == 1) && $approve_qty != $grn_details_qty) {
+    // 2026-12-17 a PO closed by PO Close takes no new GRN - only a draft GRN already entered can be finished
+    $po_closed = !empty($row->po_closed_status);
+    if ($po_closed && $grn_end_id == '') {
+        $grn_link = '<a href="javascript:;" data-popup="tooltip" title="PO closed - no new GRN" data-original-title="GRN" ><i class="icon-link bg-edit-disabled mr-2"></i></a>';
+    }
+    else if (($row->po_approve_status == 1) && $approve_qty != $grn_details_qty) {
            
         
         if($grn_end_id != ''){
@@ -282,6 +288,10 @@ while ($row = $cusRecords->fetch()) {
         else {
             $grn_status = '<span class="badge bg-grey">Partial</span>';
         }
+    }
+    // 2026-12-17 closed by PO Close: Completed, with a small Closed badge
+    if ($po_closed) {
+        $grn_status = '<span class="badge bg-success">Completed</span><br>' . fnPcBadge('Closed by PO Close - the rest will not come');
     }
     
 
