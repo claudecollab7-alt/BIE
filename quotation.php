@@ -4,11 +4,13 @@ session_start();
 
 require_once("inc/common/userclass.php");
 require_once("inc/common/css-js.php");
+require_once("inc/common/quotation_discount.php");
 
 isAdmin();
 
 // admin editing a saved quotation (edit or requote) types the item discount straight in the items table
-$admin_disc_edit = isset($_REQUEST['quo_id']) && in_array(isset($_SESSION['_user_type']) ? $_SESSION['_user_type'] : '', array('S', 'A'));
+// 2026-12-17 admin is user type A only - S is a normal staff user
+$admin_disc_edit = isset($_REQUEST['quo_id']) && isset($_SESSION['_user_type']) && $_SESSION['_user_type'] == 'A';
 
 $conn = new dbconnect();
 $dbconn = new dbhandler();
@@ -19,6 +21,7 @@ $dbconn = new dbhandler();
 // 2026-10-13 named approver from Task Settings (QUOTATION A, else admin) - was tbl_task_user 1
 // 2026-10-13 named approver may be a holder for the quotation's branch (replaced by the real approver on approval)
 // 2026-11-24 item name / code / HSN read by id for a deleted item too - a document holding an item deleted later showed it blank
+// 2026-12-17 discount checked on save too (inc/common/quotation_discount.php); Disc % edit in the table is admin (A) only, S is staff
 // 2026-12-14 admin (user type S / A) can type the Disc % of each item row on edit / requote - no min/max limit; row, totals and GST recalculate
 
 // ini_set('display_errors', '1');
@@ -47,6 +50,18 @@ if ($quo_sts == 0) {
 //----------------------------- Requote & Quotation Save-------------------------------------//
 
 $_REQUEST['created_dtm'] = date('Y-m-d H:i:s');
+
+// discount rules checked again here, the screen check alone could be bypassed (inc/common/quotation_discount.php)
+if (isset($_POST['SAVE']) || isset($_POST['UPDATE']) || isset($_POST['FINALIZE'])) {
+	$qd_errors = fnQdErrors($conn, isset($_REQUEST['supp_id']) ? $_REQUEST['supp_id'] : 0, $_SESSION['_user_branch'],
+		isset($_REQUEST['temp_item_id']) ? $_REQUEST['temp_item_id'] : array(), isset($_REQUEST['temp_discount_per']) ? $_REQUEST['temp_discount_per'] : array());
+	if ($qd_errors) {
+		$_SESSION['_msg_err'] = str_replace(array("'", '"', "\n"), '', "Quotation not saved - discount not allowed. " . implode('; ', $qd_errors));
+		header("location:lst_quotation.php");
+		die();
+	}
+}
+
 if (isset($_POST['SAVE']) && $_POST['status'] == 'requote') {
 	if (!csrf_check('quotation')) {
 		csrf_fail('lst_quotation.php');
@@ -1483,6 +1498,8 @@ if (isset($_REQUEST['quo_id'])) {
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jqueryui/1.12.1/jquery-ui.js"></script>
 <script language="javascript">
+	var QD_IS_ADMIN = <?php echo fnQdIsAdmin() ? 'true' : 'false'; ?>;
+
 	function fnValidate() {
 
 		if (isNull(document.thisForm.supp_id, "Customer...!")) {
@@ -1510,6 +1527,39 @@ if (isset($_REQUEST['quo_id'])) {
 		if (isNull(document.thisForm.tc_group, "Terms and Condition...!")) {
 			return false;
 		}
+
+		// discount of every item row allowed for this customer (checked on save too)
+		var qd_errors = fnQdCheck();
+		if (qd_errors.length) {
+			alert("Discount not allowed for this customer:\n\n" + qd_errors.join("\n") + "\n\nRemove the row and add it again with an allowed discount.");
+			return false;
+		}
+	}
+
+	// 2026-12-17 asks the server whether the item rows' discounts are allowed for the chosen customer - list of problems
+	function fnQdCheck() {
+		var errors = [];
+		var data = { supp_id: $('#supp_id').val(), item_id: [], disc: [] };
+		$('#quo_table tbody tr').each(function() {
+			var $id = $(this).find('.temp_item_id'), $d = $(this).find('.temp_discount_per');
+			if ($id.length && $d.length) {
+				data.item_id.push($id.val());
+				data.disc.push($d.val());
+			}
+		});
+		if (!data.item_id.length) return errors;
+		$.ajax({
+			type: "POST",
+			url: "inc/cis_ajax/jquery_quotation_disc_check.php",
+			async: false,
+			dataType: "json",
+			data: data
+		}).done(function(r) {
+			if (r && !r.ok) errors = r.errors;
+		}).fail(function() {
+			errors = ['Could not check the discounts, please try again'];
+		});
+		return errors;
 	}
 </script>
 
@@ -1612,6 +1662,14 @@ if (isset($_REQUEST['quo_id'])) {
 
 			$("#select_branch_id").val('<?php echo $branch_id; ?>').change();
             $("#quo_discount").trigger("change");
+
+			// rows added for another customer may carry a discount this customer is not allowed
+			if (supp_id > 0) {
+				var qd_errors = fnQdCheck();
+				if (qd_errors.length) {
+					alert("These items have a discount not allowed for this customer:\n\n" + qd_errors.join("\n") + "\n\nRemove the row and add it again before saving.");
+				}
+			}
 
 		}).change();
 
@@ -1760,8 +1818,14 @@ if (isset($_REQUEST['quo_id'])) {
 		var max_discount = parseFloat($("#quo_discount").data("max_discount")) || 0;
 		var min_discount = parseFloat($("#quo_discount").data("min_discount")) || 0;
 
-		// Validate discount range
-		if (discount_apply == 0) {
+		// Validate discount range - admin (A) can give any discount
+		if (quo_discount > 100) {
+			alert('Discount cannot be more than 100%');
+			$('#quo_discount').val(0);
+			$('#quo_discount').trigger('change');
+			return false;
+		}
+		if (discount_apply == 0 && !QD_IS_ADMIN) {
 			if (quo_discount > 0) {
 				if (quo_discount < min_discount || quo_discount > max_discount) {
 					alert('Discount must be between ' + min_discount + '% and ' + max_discount + '%');
