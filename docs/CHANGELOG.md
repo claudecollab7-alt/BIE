@@ -8,6 +8,15 @@ dated one-liner near the top, just above the commented-out `ini_set` lines. Deta
 
 ---
 
+## 2026-12-23 - Approvals app: admin logins only
+
+MD approvals app (`app_api`): only admin logins can sign in and approve - user type A, the same admins as on the web. The sign-in now carries a mark that the
+user was checked as an admin, because the other app cannot look the user up. Sign-ins without it are refused, so everyone
+signs in once again. The app also refuses all sign-ins while `APP_TOKEN_SECRET` still has the sample text. Upload
+`app_api` to both the BIE and Benzear servers together. No database change.
+
+---
+
 ## 2026-12-14 - PO Transfer split into a list page and a form page
 
 - **Purchase > PO Transfer** (`po_transfer.php`) now opens the list of PO transfers of the branch: search by transfer

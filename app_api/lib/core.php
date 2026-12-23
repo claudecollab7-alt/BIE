@@ -2,6 +2,7 @@
 // MD approvals app - shared API core (same file in BIE and Benzear app_api/lib/core.php)
 // JSON in / out, signed login token, database connection, helpers.
 // 2026-12-11 new
+// 2026-12-23 only admin logins (api_admin_types), sign-ins given before this must sign in again
 
 date_default_timezone_set('Asia/Kolkata');
 ini_set('display_errors', '0');
@@ -133,8 +134,23 @@ function api_hash_password($plain)
 	return md5("$plain:Tulips2015");
 }
 
+// ---------- who may use the app ----------
+// admin user types of this app, the same as on the web: BIE - A only (S is staff there),
+// Benzear - S and A (fnIsAdminUser in inc/common/functions.php)
+
+function api_admin_types()
+{
+	return APP_SOURCE == 'BZ' ? array('A', 'S') : array('A');
+}
+
+function api_is_admin_type($type)
+{
+	return in_array((string)$type, api_admin_types(), true);
+}
+
 // ---------- token ----------
-// <payload>.<signature>, both base64url; payload {src, uid, name, iat, exp}
+// <payload>.<signature>, both base64url; payload {src, uid, name, adm, iat, exp}
+// adm = 1: the app that signed the user in checked that it is an admin - the other app cannot look the user up
 // APP_TOKEN_SECRET must be the same in BIE and Benzear so one login works for both.
 
 function api_b64e($s)
@@ -147,9 +163,19 @@ function api_b64d($s)
 	return base64_decode(strtr($s, '-_', '+/') . str_repeat('=', (4 - strlen($s) % 4) % 4));
 }
 
+// the sample text is not a secret - no sign-in until a real one is set in app_config.php
+function api_check_secret()
+{
+	if (strlen(APP_TOKEN_SECRET) == 0 || strpos(APP_TOKEN_SECRET, 'change-me') === 0) {
+		api_log('APP_TOKEN_SECRET in app_config.php is not set', 'config');
+		api_fail('The app is not set up on the server yet. Please contact the administrator.', 503);
+	}
+}
+
 function api_make_token($uid, $name)
 {
-	$p = api_b64e(json_encode(array('src' => APP_SOURCE, 'uid' => (int)$uid, 'name' => $name, 'iat' => time(), 'exp' => time() + APP_TOKEN_DAYS * 86400)));
+	api_check_secret();
+	$p = api_b64e(json_encode(array('src' => APP_SOURCE, 'uid' => (int)$uid, 'name' => $name, 'adm' => 1, 'iat' => time(), 'exp' => time() + APP_TOKEN_DAYS * 86400)));
 	return $p . '.' . api_b64e(hash_hmac('sha256', $p, APP_TOKEN_SECRET, true));
 }
 
@@ -180,6 +206,7 @@ function api_auth()
 	if ($me !== null) {
 		return $me;
 	}
+	api_check_secret();
 	$t = api_bearer();
 	$parts = explode('.', $t);
 	if (count($parts) != 2 || !hash_equals(api_b64e(hash_hmac('sha256', $parts[0], APP_TOKEN_SECRET, true)), $parts[1])) {
@@ -189,10 +216,14 @@ function api_auth()
 	if (!is_array($p) || empty($p['exp']) || $p['exp'] < time()) {
 		api_fail('Your sign-in has expired. Please sign in again.', 401);
 	}
+	// given before the admin check was added
+	if (empty($p['adm'])) {
+		api_fail('Please sign in again.', 401);
+	}
 	// signed in on this app: that user; signed in on the other app: the MD user set for this app
 	if ($p['src'] == APP_SOURCE) {
-		$ok = api_value("SELECT COUNT(*) FROM tbl_user WHERE usr_id = :u AND usr_status = 1 AND usr_type IN ('A','S')", array(':u' => (int)$p['uid']));
-		if (!$ok) {
+		$type = api_value("SELECT usr_type FROM tbl_user WHERE usr_id = :u AND usr_status = 1", array(':u' => (int)$p['uid']));
+		if (!api_is_admin_type($type)) {
 			api_fail('This user can no longer sign in.', 401);
 		}
 		$uid = (int)$p['uid'];
