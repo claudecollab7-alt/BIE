@@ -4,6 +4,12 @@ session_start();
 
 require_once("inc/common/userclass.php");
 
+// 2026-12-23 login needed, and the User menu right - these pages opened, and saved, without any login
+isAdmin();
+if (!fnMenuCan('mst_user.php')) {
+	fnAccessDenied(false, 'home.php');
+}
+
 
 $conn = new dbconnect();
 $dbconn= new dbhandler();
@@ -12,6 +18,21 @@ $dbconn= new dbhandler();
 ini_set('display_errors', '1');
 ini_set('display_startup_errors', '1');
 error_reporting(E_ALL);*/
+
+// the form makes staff users only; the user type cannot be sent from the page
+if (isset($_POST['SAVE']) || isset($_POST['UPDATE'])) {
+	if (!csrf_check('mst_users_add')) {
+		csrf_fail('mst_user.php');
+	}
+	unset($_REQUEST['usr_id']);
+	if (isset($_POST['UPDATE'])) {
+		$_REQUEST['txtHid'] = (int)$_REQUEST['txtHid'];
+		fnUserEditGuard($conn, $_REQUEST['txtHid']);
+		unset($_REQUEST['usr_type']);
+	} else {
+		$_REQUEST['usr_type'] = 'S';
+	}
+}
 
 if (isset($_POST['SAVE'])){
 	
@@ -196,7 +217,8 @@ if ($_REQUEST["id"]!=""){
 				<div class="col-md-12">	
 					<!-- This Form UI Starts here --->
 					<form name='thisForm' class="form-horizontal" method='POST' action=""   onSubmit="return fnValidate();" 	
-									enctype="multipart/form-data"> 
+									enctype="multipart/form-data">
+						<?php csrf_fields('mst_users_add'); ?> 
 						<div class="card">						
 							<div class="card-header bg-pgheader text-white header-elements-inline">
 								<h6 class="card-title">User Details</h6>

@@ -23,6 +23,29 @@ function fnAjaxGuard()
 	}
 }
 
+// 2026-12-23 may the user open this menu page: admin, or the page is ticked in User Rights
+function fnMenuCan($url)
+{
+	if (empty($_SESSION['_user_id'])) {
+		return false;
+	}
+	if (fnTaskIsAdmin()) {
+		return true;
+	}
+	$db = new dbconnect();
+	$st = $db->prepare("SELECT COUNT(*) FROM tbl_user_rights r JOIN mst_sub_menu s ON s.sm_id = r.sm_id WHERE r.usr_id = ? AND TRIM(s.sm_url) = ?");
+	$st->execute(array((int)$_SESSION['_user_id'], $url));
+	return $st->fetchColumn() > 0;
+}
+
+// 2026-12-23 an admin user's details and rights are changed by an admin only
+function fnUserEditGuard($conn, $usr_id)
+{
+	if (!fnTaskIsAdmin() && db_value($conn, "SELECT usr_type FROM tbl_user WHERE usr_id = :u", array(':u' => (int)$usr_id)) == 'A') {
+		fnAccessDenied(false, 'mst_user.php');
+	}
+}
+
 // admin users can do every task
 function fnTaskIsAdmin()
 {

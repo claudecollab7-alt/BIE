@@ -4,6 +4,12 @@ session_start();
 
 require_once("inc/common/userclass.php");
 
+// 2026-12-23 login needed, and the User menu right - these pages opened, and saved, without any login
+isAdmin();
+if (!fnMenuCan('mst_user.php')) {
+	fnAccessDenied(false, 'home.php');
+}
+
 
 
 $conn = new dbconnect();
@@ -21,6 +27,8 @@ if(isset($_POST['UPDATE']))
 	if (!csrf_check('mst_users_rights')) {
 		csrf_fail('mst_user.php');
 	}
+	$_REQUEST['usr_id'] = (int)$_REQUEST['usr_id'];
+	fnUserEditGuard($conn, $_REQUEST['usr_id']);
 	try 
 	{		
 		db_begin($conn);
@@ -97,7 +105,7 @@ if ($_REQUEST['id'] != ""){
 	}else{
 		$_SESSION['_msg_err'] = "You don\'t have permission..!";	
 		header("location:mst_user.php");			
-		//die();
+		die();	// 2026-12-23 was switched off - the page went on for any user id
 	}
 	
 }

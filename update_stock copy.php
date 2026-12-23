@@ -3,6 +3,8 @@ ob_start();
 session_start();
 require_once("inc/common/userclass.php");
 isAdmin();
+// 2026-12-23 switched off: a one-time import, already done - opening the page ran it again (items 6592-6595 got two stock rows)
+die('This one-time import is already done and is switched off.');
 $conn   = new dbconnect();
 $dbconn = new dbhandler();
 

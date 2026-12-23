@@ -35,6 +35,13 @@ if (isset($_POST['CONFIRM']))
 		fnAccessDenied(false, 'grn_list.php');
 	}
 
+	// 2026-12-23 cancelling a saved GRN left its stock in and the PO closed
+	if ((int)$dbconn->GetSingleReconrd("tbl_grn", "grn_status", "grn_id", (int)$_REQUEST['grn_id']) == 2) {
+		$_SESSION['_msg_err'] = "This GRN is saved and its stock is added - it cannot be cancelled..!";
+		header("location:grn_list.php");
+		die();
+	}
+
 	try {
 		db_begin($conn);
 		$so_date = $dbconn->GetSingleReconrd("tbl_grn","grn_date","grn_id",$_REQUEST['grn_id']);
