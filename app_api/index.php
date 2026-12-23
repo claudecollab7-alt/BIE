@@ -2,6 +2,7 @@
 // MD approvals app - API entry: app_api/index.php?r=<route>
 // routes: ping, login, companies, dashboard, list, detail, action, device, logout
 // 2026-12-11 new
+// 2026-12-23 login: admin users only
 require_once __DIR__ . '/lib/core.php';
 require_once __DIR__ . '/lib/engine.php';
 require_once __DIR__ . '/lib/queues.php';
@@ -27,10 +28,19 @@ try {
 			if ($u == '' || $p == '') {
 				api_fail('Enter the user name and password.');
 			}
-			$row = api_row("SELECT usr_id, usr_name FROM tbl_user WHERE usr_status = 1 AND usr_type IN ('A','S') AND usr_logname = :u AND usr_logpwd LIKE BINARY :p LIMIT 1",
+			$rows = api_rows("SELECT usr_id, usr_name, usr_type FROM tbl_user WHERE usr_status = 1 AND usr_logname = :u AND usr_logpwd LIKE BINARY :p ORDER BY usr_id",
 				array(':u' => $u, ':p' => api_hash_password($p)));
-			if (!$row) {
+			if (!$rows) {
 				api_fail('Invalid user name or password.', 401);
+			}
+			$row = null;
+			foreach ($rows as $u_row) {		// a user name can be there twice
+				if (!$row && api_is_admin_type($u_row['usr_type'])) {
+					$row = $u_row;
+				}
+			}
+			if (!$row) {
+				api_fail('This login cannot use the approvals app. Please use an admin login.', 403);
 			}
 			api_out(array('token' => api_make_token($row['usr_id'], $row['usr_name']), 'name' => $row['usr_name'], 'source' => APP_SOURCE, 'days' => APP_TOKEN_DAYS));
 
