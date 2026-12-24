@@ -248,4 +248,10 @@ $list = function ($x, $page, $len) {
 $j = $list($u, 'inc/datatable/ajaxPoList.php', 5000);
 check('PO list counts every PO it shows, drafts too', $j && $j->iTotalDisplayRecords == count($j->aaData), $j ? $j->iTotalDisplayRecords . ' of ' . count($j->aaData) : 'no answer');
 
+echo "Item list of the PO form\n";
+$sup = (int)val("SELECT current_supp_id FROM tbl_item_details WHERE current_supp_id > 0 GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1");
+$want = (int)val("SELECT COUNT(*) FROM tbl_item_details WHERE FIND_IN_SET(?, supp_id) OR FIND_IN_SET(?, current_supp_id)", array($sup, $sup));
+$r = $u->post('inc/cis_ajax/jquery_select_po_item.php', array('supp_id' => $sup, 'mode' => 'supp_item'));
+check('lists all items of the supplier and only those', $want > 0 && substr_count($r, '~<b>') == $want, substr_count($r, '~<b>') . ' of ' . $want);
+
 finish();

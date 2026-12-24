@@ -17,8 +17,9 @@ $dbconn= new dbhandler();
 		$supp_id = $_POST["supp_id"];
 		$stmt = null;
 		// 2026-11-17 items of the supplier, or whose current supplier is this one (was on live only); term bound
-		$stmt = $conn->prepare("SELECT * FROM tbl_item_details WHERE (supp_id LIKE :s OR current_supp_id LIKE :s) ");
-		$stmt->execute(array(':s' => '%' . $supp_id . '%'));
+		// 2026-12-24 the list came empty: a bound name can be used only once; and supplier 12 also listed the items of supplier 120, 412, ...
+		$stmt = $conn->prepare("SELECT * FROM tbl_item_details WHERE (FIND_IN_SET(:s, supp_id) OR FIND_IN_SET(:c, current_supp_id)) ");
+		$stmt->execute(array(':s' => $supp_id, ':c' => $supp_id));
 		$string = "";
 		$string .= "" . "~" . "-- Select Item --" . "#";
 		$count = $stmt->rowCount();

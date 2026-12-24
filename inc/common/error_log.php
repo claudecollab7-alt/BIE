@@ -27,7 +27,7 @@ function fnLogDir()
  * $e may be an Exception or a plain message string.
  * Never throws - a failed log must not break the page.
  */
-function fnLogError($e, $note = '')
+function fnLogError($e, $note = '', $at = '')
 {
 	try {
 		if (is_object($e) && method_exists($e, 'getMessage')) {
@@ -36,9 +36,14 @@ function fnLogError($e, $note = '')
 			$line = $e->getLine();
 		} else {
 			$msg  = (string)$e;
-			$bt   = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 1);
-			$file = isset($bt[0]['file']) ? basename($bt[0]['file']) : '-';
-			$line = isset($bt[0]['line']) ? $bt[0]['line'] : 0;
+			$bt   = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2);
+			$bt   = isset($bt[1]['file'], $bt[0]['file']) && $bt[0]['file'] == __FILE__ ? $bt[1] : $bt[0];	// from fnLogRefused(): its caller
+			$file = isset($bt['file']) ? basename($bt['file']) : '-';
+			$line = isset($bt['line']) ? $bt['line'] : 0;
+		}
+
+		if ($at != '') {
+			list($file, $line) = explode(':', $at);
 		}
 
 		$page = isset($_SERVER['SCRIPT_NAME']) ? basename($_SERVER['SCRIPT_NAME']) : 'cli';
@@ -63,7 +68,7 @@ function fnLogError($e, $note = '')
 // a save refused by a rule (wrong qty, changed by another user, ...) - what users run into
 function fnLogRefused($e)
 {
-	fnLogError(is_object($e) ? $e->getMessage() : $e, 'refused');
+	fnLogError($e, 'refused');
 }
 
 // runs when a page ends: if an error stopped it, write the error and tell the user
@@ -74,7 +79,7 @@ function fnLogFatal()
 		return;
 	}
 	$msg = explode("Stack trace:", $e['message']);
-	fnLogError($msg[0] . ' in ' . basename($e['file']) . ':' . $e['line'], 'page stopped');
+	fnLogError(preg_replace('/^Uncaught | in \S+:\d+$/', '', trim($msg[0])), 'page stopped', basename($e['file']) . ':' . $e['line']);
 	if (headers_sent() || PHP_SAPI === 'cli' || strpos($_SERVER['SCRIPT_NAME'], '/app_api/') !== false) {	// the mobile app has its own answer
 		return;
 	}
@@ -87,5 +92,42 @@ function fnLogFatal()
 		. '<p>If you were saving, please check the list first, then try again.</p><p><a href="home.php">Back to the dashboard</a></p></div>';
 }
 register_shutdown_function('fnLogFatal');
+
+// the entries of one month (YYYY-MM), newest first: time, where, page, user, text, type (Error / Refused / Login)
+function fnLogRead($month)
+{
+	$file = BIE_LOG_DIR . '/error_' . $month . '.log';
+	if (!preg_match('/^\d{4}-\d{2}$/', $month) || !is_file($file)) {
+		return array();
+	}
+	$f = fopen($file, 'rb');
+	$skip = filesize($file) - 3000000;	// the last 3 MB of a very long file
+	if ($skip > 0) {
+		fseek($f, $skip);
+		fgets($f);
+	}
+	$out = array();
+	while (($line = fgets($f)) !== false) {
+		$p = explode(' | ', rtrim($line), 5);
+		if (count($p) == 5) {
+			$type = strpos($p[4], 'refused - ') === 0 ? 'Refused' : (strpos($p[4], 'login - failed login') === 0 ? 'Login' : 'Error');
+			$out[] = array('time' => $p[0], 'where' => $p[1], 'page' => $p[2], 'user' => $p[3], 'text' => $type == 'Refused' ? substr($p[4], 10) : $p[4], 'type' => $type);
+		}
+	}
+	fclose($f);
+	return array_reverse($out);
+}
+
+// errors (not refusals, not failed logins) since a date
+function fnLogCount($since)
+{
+	$n = 0;
+	foreach (array_unique(array(substr($since, 0, 7), date('Y-m'))) as $m) {
+		foreach (fnLogRead($m) as $r) {
+			$n += ($r['type'] == 'Error' && $r['time'] >= $since) ? 1 : 0;
+		}
+	}
+	return $n;
+}
 
 }
