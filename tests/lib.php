@@ -82,6 +82,19 @@ class Browser
 		return curl_getinfo($c, CURLINFO_HTTP_CODE);
 	}
 
+	// two posts sent at the same moment
+	public static function together($posts)
+	{
+		$m = curl_multi_init();
+		foreach ($posts as $c) {
+			curl_multi_add_handle($m, $c);
+		}
+		do {
+			curl_multi_exec($m, $running);
+			curl_multi_select($m);
+		} while ($running > 0);
+	}
+
 	public function post($page, $data)
 	{
 		return curl_exec($this->handle($page, $data));
@@ -102,6 +115,11 @@ class Browser
 				continue;
 			}
 			$v = $el->tagName == 'textarea' ? $el->textContent : $el->getAttribute('value');
+			if ($el->tagName == 'select') {	// the selected option, else the first one, as a browser sends it
+				$o = $x->query(".//option[@selected]", $el);
+				$o = $o->length ? $o->item($o->length - 1) : $x->query(".//option", $el)->item(0);
+				$v = $o ? $o->getAttribute('value') : '';
+			}
 			if (substr($n, -2) == '[]') {
 				$out[substr($n, 0, -2)][] = $v;
 			} else {

@@ -22,6 +22,7 @@ $dbconn = new dbhandler();
 // 2026-12-17 no new GRN on a PO closed by PO Close (a draft GRN already entered can still be finished)
 // 2026-12-23 every rule is checked on the server at save (inc/common/grn.php); Draft needs the form token; a draft saved later no longer leaves
 //            the PO at Partial; stock goes to the GRN's own branch; no two GRNs with one number
+// 2026-12-24 a GRN changed by another user after this form was opened is not overwritten; refused saves go to the error log
 
 // ini_set('display_errors', '1');ini_set('display_startup_errors', '1');error_reporting(E_ALL);
 
@@ -101,13 +102,13 @@ if (isset($_POST['Draft'])) {
 		csrf_fail('grn_list.php');
 	}
 	try {
-		fnGrnLock($conn);
+		fnSaveLock($conn, 'grn');
 		db_begin($conn);
 		fnGrnCheckHead($conn);
 		fnGrnCheckLines($conn, $_REQUEST['po_id'], 0);
 		$over = fnGrnOverPo($conn, $_REQUEST['po_id'], 0);
 		if ($over != '') {
-			throw new GrnRefused("GRN not saved - more than the PO qty: " . $over);
+			throw new SaveRefused("GRN not saved - more than the PO qty: " . $over);
 		}
 
 		$_REQUEST['grn_date'] = ($_REQUEST['grn_date'] != '') ? date('Y-m-d', strtotime($_REQUEST['grn_date'])) : NULL;
@@ -184,13 +185,7 @@ if (isset($_POST['Draft'])) {
 		db_commit($conn);
 		$_SESSION['_msg'] = "GRN draft saved..!";
 	} catch (Exception $e) {
-		db_rollback($conn);
-		if (!($e instanceof GrnRefused)) {
-			fnLogError($e);
-		}
-		$_SESSION['_msg_err'] = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-		header("location:" . $grn_back);
-		die();
+		fnSaveFail($conn, $e, $grn_back);
 	}
 	header("location:grn_list.php");
 	die();
@@ -204,22 +199,24 @@ if (isset($_POST['UPDATE'])) {
 	}
 	$update_id = $_REQUEST['txtHid'];
 	try {
+		fnSaveLock($conn, 'grn');
+		fnEditStampCheck($conn, 'GRN', $update_id);
 		db_begin($conn);
 		// 2026-11-19 a saved GRN (stock already added) keeps its lines: Update only changes the bill details
 		$cur_status = (int)$conn->query("SELECT grn_status FROM tbl_grn WHERE grn_id = " . (int)$update_id . " FOR UPDATE")->fetchColumn();
 		if ($cur_status == 3) {	// 2026-11-19 cancelled GRN
-			throw new GrnRefused("This GRN is cancelled - it cannot be changed..!");
+			throw new SaveRefused("This GRN is cancelled - it cannot be changed..!");
 		}
 		$saved_grn = $cur_status == 2;
 		fnGrnCheckHead($conn);
 		if ($_REQUEST['supp_id'] != $this_grn->supp_id && $this_grn->grn_pay_amount > 0) {
-			throw new GrnRefused("GRN not saved - the supplier cannot be changed after the bill amount is entered in GRN Payment..!");
+			throw new SaveRefused("GRN not saved - the supplier cannot be changed after the bill amount is entered in GRN Payment..!");
 		}
 		if (!$saved_grn) {
 			fnGrnCheckLines($conn, $_REQUEST['po_id'], $update_id);
 			$over = fnGrnOverPo($conn, $_REQUEST['po_id'], $update_id);
 			if ($over != '') {
-				throw new GrnRefused("GRN not saved - more than the PO qty: " . $over);
+				throw new SaveRefused("GRN not saved - more than the PO qty: " . $over);
 			}
 		}
 
@@ -299,13 +296,7 @@ if (isset($_POST['UPDATE'])) {
 		/* details */
 		db_commit($conn);
 	} catch (Exception $e) {
-		if (!($e instanceof GrnRefused)) {	// 2026-11-19 a refusal is not an error
-			fnLogError($e);
-		}
-		db_rollback($conn);
-		$_SESSION['_msg_err'] = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-		header("location:" . $grn_back);
-		die();
+		fnSaveFail($conn, $e, $grn_back);
 	}
 	$_SESSION['_msg'] = "GRN updated..!";
 	header("location:grn_list.php");
@@ -320,16 +311,14 @@ if (isset($_POST['FINALIZE'])) {
 	}
 	$update_id = $this_grn_id;
 	try {
-		fnGrnLock($conn);
+		fnSaveLock($conn, 'grn');
+		if ($update_id > 0) {
+			fnEditStampCheck($conn, 'GRN', $update_id);
+		}
 		fnGrnCheckHead($conn);
 		fnGrnCheckLines($conn, $_REQUEST['po_id'], $update_id);
 	} catch (Exception $e) {
-		if (!($e instanceof GrnRefused)) {
-			fnLogError($e);
-		}
-		$_SESSION['_msg_err'] = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-		header("location:" . $grn_back);
-		die();
+		fnSaveFail($conn, $e, $grn_back);
 	}
 
 	// 2026-11-13 stock goes in the item's main unit: a line in an extra unit (PO in MTR, item in NOS) is converted with the
@@ -354,15 +343,15 @@ if (isset($_POST['FINALIZE'])) {
 			// 2026-11-19 saving a GRN again added its stock again
 			$cur_status = (int)$conn->query("SELECT grn_status FROM tbl_grn WHERE grn_id = " . (int)$update_id . " FOR UPDATE")->fetchColumn();
 			if ($cur_status == 3) {	// 2026-11-19 cancelled GRN
-				throw new GrnRefused("This GRN is cancelled - it cannot be saved..!");
+				throw new SaveRefused("This GRN is cancelled - it cannot be saved..!");
 			}
 			if ($cur_status == 2) {
-				throw new GrnRefused("This GRN is already saved and its stock added - only the bill details can be changed (UPDATE)..!");
+				throw new SaveRefused("This GRN is already saved and its stock added - only the bill details can be changed (UPDATE)..!");
 			}
 			$conn->query("SELECT po_id FROM tbl_purchase_order WHERE po_id = " . (int)$_REQUEST['po_id'] . " FOR UPDATE");
 			$over = fnGrnOverPo($conn, $_REQUEST['po_id'], $update_id);
 			if ($over != '') {
-				throw new GrnRefused("GRN not saved - more than the PO qty: " . $over);
+				throw new SaveRefused("GRN not saved - more than the PO qty: " . $over);
 			}
 
 			$_REQUEST['modify_date_time'] = date('Y-m-d H:i:s');
@@ -470,13 +459,7 @@ if (isset($_POST['FINALIZE'])) {
 			/* GRN status */
 			db_commit($conn);
 		} catch (Exception $e) {
-			if (!($e instanceof GrnRefused)) {	// 2026-11-19 a refusal is not an error
-				fnLogError($e);
-			}
-			db_rollback($conn);
-			$_SESSION['_msg_err'] = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-			header("location:" . $grn_back);
-			die();
+			fnSaveFail($conn, $e, $grn_back);
 		}
 		header("location:grn_list.php");
 		die();
@@ -488,7 +471,7 @@ if (isset($_POST['FINALIZE'])) {
 			$conn->query("SELECT po_id FROM tbl_purchase_order WHERE po_id = " . (int)$_REQUEST['po_id'] . " FOR UPDATE");
 			$over = fnGrnOverPo($conn, $_REQUEST['po_id'], 0);
 			if ($over != '') {
-				throw new GrnRefused("GRN not saved - more than the PO qty: " . $over);
+				throw new SaveRefused("GRN not saved - more than the PO qty: " . $over);
 			}
 
 			$_REQUEST['grn_date'] = ($_REQUEST['grn_date'] != '') ? date('Y-m-d', strtotime($_REQUEST['grn_date'])) : NULL;
@@ -620,13 +603,7 @@ if (isset($_POST['FINALIZE'])) {
 			header("location:grn_list.php");
 			die;
 		} catch (Exception $e) {
-			if (!($e instanceof GrnRefused)) {	// 2026-11-19 a refusal is not an error
-				fnLogError($e);
-			}
-			db_rollback($conn);
-			$_SESSION['_msg_err'] = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-			header("location:" . $grn_back);
-			die();
+			fnSaveFail($conn, $e, $grn_back);
 		}
 	}
 }
@@ -907,7 +884,7 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 
 							</div>
 							<form name='thisForm' class="form-horizontal" method='POST' action="">
-								<?php csrf_fields('grn_add'); ?>
+								<?php csrf_fields('grn_add'); fnEditStampField($conn, 'GRN', $this_grn_id); ?>
 								<input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['po_id']; ?>">
 								<input type="hidden" name="grn_items1" id="grn_items1" value="-1">
 								<input type="hidden" name="gst" id="gst" value="">

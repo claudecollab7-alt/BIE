@@ -72,6 +72,9 @@ function csrf_check($form_name = 'default')
 // Stale form / repeat submit: warn and send the user back.
 function csrf_fail($redirect_to)
 {
+	if (function_exists('fnLogRefused')) {
+		fnLogRefused('form submitted twice or session expired');	// 2026-12-24
+	}
 	$_SESSION['_msg_err'] = "This form was already submitted or your session expired. Please try again.";
 	header("location:" . $redirect_to);
 	die();

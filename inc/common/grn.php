@@ -1,17 +1,7 @@
 <?php
 // 2026-12-23 GRN rules checked on the server at every save (grn_add.php) - the page alone checked them before
 
-// a save refused by a rule: shown to the user, not written to the error log
-class GrnRefused extends Exception {}
-
-// GRNs are saved one at a time, so two saved at the same moment cannot take the same number or the same PO qty
-// (the database lets go of the lock when the page ends)
-function fnGrnLock($conn)
-{
-	if ((int)$conn->query("SELECT GET_LOCK('bie_grn_save', 15)")->fetchColumn() != 1) {
-		throw new GrnRefused("Another GRN is being saved - please try again..!");
-	}
-}
+// 2026-12-24 a refused save is SaveRefused, one save at a time is fnSaveLock() (inc/common/save_guard.php, used by every form)
 
 // next GRN number of the branch in this financial year
 function fnGrnNextNo($conn, $finyr, $branch_id)
@@ -42,16 +32,16 @@ function fnGrnCheckHead($conn)
 		return $d && $d->format('Y-m-d') === $_REQUEST[$k] ? $_REQUEST[$k] : '';
 	};
 	if ((int)db_value($conn, "SELECT COUNT(*) FROM mst_supplier_new WHERE supp_id = :s", array(':s' => (int)$_REQUEST['supp_id'])) == 0) {
-		throw new GrnRefused("GRN not saved - select the supplier..!");
+		throw new SaveRefused("GRN not saved - select the supplier..!");
 	}
 	if ($day('grn_date') == '' || $day('grn_date') > date('Y-m-d')) {
-		throw new GrnRefused("GRN not saved - enter the GRN date, not later than today..!");
+		throw new SaveRefused("GRN not saved - enter the GRN date, not later than today..!");
 	}
 	if ($day('party_bill_date') == '' || $day('party_bill_date') > date('Y-m-d')) {
-		throw new GrnRefused("GRN not saved - enter the party bill date, not later than today..!");
+		throw new SaveRefused("GRN not saved - enter the party bill date, not later than today..!");
 	}
 	if (trim($_REQUEST['grn_refno']) == '' && trim($_REQUEST['party_dc_no']) == '') {
-		throw new GrnRefused("GRN not saved - enter the party DC number or the party bill number..!");
+		throw new SaveRefused("GRN not saved - enter the party DC number or the party bill number..!");
 	}
 }
 
@@ -76,21 +66,21 @@ function fnGrnCheckLines($conn, $po_id, $grn_id)
 		$i = (int)$_REQUEST['temp_item_id'][$x];
 		$n = isset($seen[$i]) ? $seen[$i] : 0;
 		if (!isset($po[$i][$n])) {
-			throw new GrnRefused("GRN not saved - an item is not on the PO any more. Open the GRN again..!");
+			throw new SaveRefused("GRN not saved - an item is not on the PO any more. Open the GRN again..!");
 		}
 		$seen[$i] = $n + 1;
 		$rec = $num($_REQUEST['grn_recived_qty'][$x]);
 		$rej = $num($_REQUEST['grn_rejected_qty'][$x]);
 		if ($rec < 0 || $rej < 0 || $rej > $rec) {
 			$code = db_value($conn, "SELECT item_purchase_code FROM tbl_item_details WHERE item_id = :i", array(':i' => $i));
-			throw new GrnRefused("GRN not saved - check the received and rejected qty of " . $code . "..!");
+			throw new SaveRefused("GRN not saved - check the received and rejected qty of " . $code . "..!");
 		}
 		$rows[$x] = array($i, $po[$i][$n], $rec, $rej);
 		$used[$i] = (isset($used[$i]) ? $used[$i] : 0) + $rec - $rej;
 		$received += $rec;
 	}
 	if ($received <= 0) {
-		throw new GrnRefused("GRN not saved - enter the received qty of at least one item..!");
+		throw new SaveRefused("GRN not saved - enter the received qty of at least one item..!");
 	}
 	foreach ($rows as $x => $r) {
 		list($i, $line, $rec, $rej) = $r;

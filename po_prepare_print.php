@@ -2,6 +2,7 @@
 ob_start();
 session_start();
 require_once("inc/common/userclass.php");
+require_once("inc/common/po.php");
 isAdmin();
 
 
@@ -18,6 +19,11 @@ $dbconn = new dbhandler();
 //error_reporting(E_ALL);
 
 
+$_REQUEST['po_prepare_id'] = empty($_REQUEST['po_prepare_id']) ? 0 : (int)$_REQUEST['po_prepare_id'];
+if ($_REQUEST['po_prepare_id'] == 0) {	// 2026-12-24 opened without a PO Prepare: it crashed
+    header("location:po_prepare_list.php");
+    die();
+}
 if ($_REQUEST['po_prepare_id'] != "") {
     $dbconn = new dbhandler();
     $result = $conn->query("SELECT * FROM tbl_po_prepare WHERE po_prepare_id = " . $_REQUEST['po_prepare_id']);
@@ -41,222 +47,21 @@ if ($_REQUEST['po_prepare_id'] != "") {
 
     }
 }
-if (isset($_REQUEST['GEN_PO'])) {
-
-    // 2026-11-11 checks before anything is written: the PO takes the selected branch (number, branch, prices), so it must
-    // be the indent's branch; a line to order with no price gets the price set since (Item Price screen) or stops it
-    $gen_id = (int)$_REQUEST['po_prepare_id'];
-    $gen_si = (int)$dbconn->GetSingleReconrd("tbl_po_prepare", "si_id", "po_prepare_id", $gen_id);
-    $gen_branch = (int)$dbconn->GetSingleReconrd("tbl_store_indent", "branch_id", "si_id", $gen_si);
-    if ($gen_branch > 0 && $gen_branch != (int)$_SESSION['_user_branch']) {
-        $_SESSION['_msg_err'] = 'This indent is for ' . $dbconn->GetSingleReconrd("mst_branch", "branch_name", "branch_id", $gen_branch)
-            . ' - select that branch at the top of the page, then generate the PO.';
-        header("Location:po_prepare_print.php?po_prepare_id=" . $gen_id);
-        die();
+// 2026-12-24 Generate PO goes through fnPoGenerate() (inc/common/po.php): needs the form token and the PO creator right, all or nothing, one PO
+// per supplier, never twice (a supplier whose first line had no qty got no PO; two users at once, or a click on the link, made two)
+if (isset($_POST['GEN_PO'])) {
+    $gen_id = (int)$_POST['po_prepare_id'];
+    if (!csrf_check('po_generate')) {
+        csrf_fail('po_prepare_list.php');
     }
-    $no_price = array();
-    $zero = $conn->query("SELECT auto_id, item_id, si_qty FROM tbl_po_prepare_dets WHERE po_prepare_id = " . $gen_id . "
-        AND gen_po_status = 0 AND item_prepare_status = 3 AND si_qty > 0 AND unit_price <= 0");
-    while ($z = $zero->fetch(PDO::FETCH_OBJ)) {
-        $line = fnPoPrepareLine($conn, $dbconn, $gen_si, $z->item_id);
-        if ((float)$line['unit_price'] > 0) {
-            $d = fnPoPrepareDetsData($conn, $dbconn, $gen_si, $z->item_id, $z->si_qty);
-            $st = $conn->prepare("UPDATE tbl_po_prepare_dets SET uom = :uom, uom_code = :uom_code, item_discount = :item_discount,
-                unit_price = :unit_price, price = :price, gst = :gst, gst_id = :gst_id, net_amt = :net_amt WHERE auto_id = :auto_id");
-            $d[':auto_id'] = $z->auto_id;
-            $st->execute($d);
-        } else {
-            $no_price[] = $dbconn->GetSingleReconrd("tbl_item_details", "item_code", "item_id", $z->item_id) . ' (' . $line['missing'] . ')';
-        }
-    }
-    if (count($no_price) > 0) {
-        $_SESSION['_msg_err'] = str_replace("'", "", 'PO not generated - no price for: ' . implode(', ', array_unique($no_price)) . '. Set it on the Item Price screen and generate again.');
-        header("Location:po_prepare_print.php?po_prepare_id=" . $gen_id);
-        die();
-    }
-
     try {
-
-        $posql = "SELECT * FROM tbl_po_prepare
-					LEFT JOIN tbl_po_prepare_dets ON tbl_po_prepare.po_prepare_id = tbl_po_prepare_dets.po_prepare_id	
-					WHERE tbl_po_prepare.po_prepare_id	= " . $_REQUEST['po_prepare_id'] . " AND tbl_po_prepare_dets.gen_po_status = 0 GROUP BY tbl_po_prepare_dets.supp_id ";
-        $result = $conn->query($posql);
-
-        if ($result->rowCount() > 0) {
-            while ($suppObj = $result->fetch()) {
-                if ($suppObj->item_prepare_status == 3) {
-
-
-                    if ($suppObj->si_qty > 0) {
-
-                        $_REQUEST['po_date'] = date("Y-m-d");
-
-                        $_REQUEST['po_finyr'] = $dbconn->GetSingleReconrd("mst_finyear", "finyr", "finyr_active", 1);
-                        // $_REQUEST['po_slno'] = $dbconn->GetMaxValue('tbl_purchase_order', 'po_slno', 'po_finyr = "' . $_REQUEST['po_finyr'] . '" AND company_id', $_SESSION['company_id']) + 1;
-		                $_REQUEST['branch'] = $dbconn->GetSingleReconrd("mst_branch", "branch_code", "branch_id='".$_SESSION['_user_branch']."' AND branch_status", 1);
-
-                        $_REQUEST['po_slno'] = $dbconn->GetMaxValue('tbl_purchase_order', 'po_slno',' po_finyr',$_REQUEST['po_finyr']) +1;
-
-
-                        // $_REQUEST['po_refno'] = 'PO/' . leadingZeros($_REQUEST['po_slno'], 4) . '/BEN/' . $_REQUEST['po_finyr'];
-
-		                $_REQUEST['po_refno'] = 'PO/' . leadingZeros($_REQUEST['po_slno'], 4) . '/BIE/'.$_REQUEST['branch'].'/' . $_REQUEST['po_finyr'];
-
-
-                        $_REQUEST['modify_date_time'] = date('Y-m-d H:i:s');
-                        $_REQUEST['modify_by'] = $_SESSION['_user_id'];
-
-                        $stmt = null;
-                        $stmt = $conn->prepare("INSERT INTO tbl_purchase_order (po_finyr, po_slno, po_refno, po_date,po_prepare_id, branch_id, supp_id, po_type, po_remarks, modify_date_time, modify_by, po_status) VALUES (:po_finyr, :po_slno, :po_refno, :po_date, :po_prepare_id, :branch_id, :supp_id, :po_type, :po_remarks,  :modify_date_time, :modify_by, :po_status)");
-                        $data = array(
-                            ':po_finyr' => $_REQUEST['po_finyr'],
-                            ':po_slno' => $_REQUEST['po_slno'],
-                            ':po_refno' => $_REQUEST['po_refno'],
-                            ':po_date' => $_REQUEST['po_date'],
-                            ':po_prepare_id' => $_REQUEST['po_prepare_id'],
-			                ':branch_id' => $_SESSION['_user_branch'],
-                            ':supp_id' => $suppObj->supp_id,
-                            ':po_type' => 'PI-PO',
-                            ':po_remarks' => 'Purchase indent based',
-                            ':modify_date_time' => '',
-                            ':modify_by' => '',
-                            ':po_status' => '0'
-
-                        );
-                        $stmt->execute($data);
-                        $po_last_id = $conn->lastInsertId();
-                        /*po head*/
-
-                        /* po other details */
-                        $delete_details1 =  "DELETE FROM tbl_purchase_order_others WHERE po_id = '" . $po_last_id . "'";
-                        $result1 = $conn->prepare($delete_details1);
-                        $result1->execute();
-                        $otherSql = " SELECT * FROM mst_po_settings WHERE status = 1 ORDER BY auto_id ASC ";
-                        $other_result = $conn->query($otherSql);
-                        if ($other_result->rowCount() > 0) {
-                            while ($other = $other_result->fetch()) {
-                                if ($_REQUEST['po_desc_' . $other->po_setting_id . '_' . $suppObj->supp_id] == '') {
-                                    $_REQUEST['po_desc_' . $other->po_setting_id . '_' . $suppObj->supp_id] = '';
-                                }
-                                $stmt = null;
-                                $stmt = $conn->prepare("INSERT INTO tbl_purchase_order_others (po_id, po_setting_id, other_val) VALUES (:po_id, :po_setting_id, :other_val)");
-                                $data = array(
-                                    ':po_id' => $po_last_id,
-                                    ':po_setting_id' => $other->auto_id,
-                                    ':other_val' => $_REQUEST['po_desc_' . $other->po_setting_id . '_' . $suppObj->supp_id]
-                                );
-                                $stmt->execute($data);
-                            }
-                        }
-
-                        /* po other details */
-
-
-                        /* po details */
-                        $delete_details =  "DELETE FROM tbl_purchase_order_details WHERE po_id = '" . $po_last_id . "'";
-                        $result1 = $conn->prepare($delete_details);
-                        $result1->execute();
-                        $detsSql = " SELECT * FROM tbl_po_prepare
-											LEFT JOIN tbl_po_prepare_dets ON tbl_po_prepare.po_prepare_id = tbl_po_prepare_dets.po_prepare_id	
-											WHERE tbl_po_prepare.po_prepare_id	= " . $_REQUEST['po_prepare_id'] . " AND supp_id = " . $suppObj->supp_id . " ORDER BY tbl_po_prepare_dets.item_id ASC ";
-                        $dets_result = $conn->query($detsSql);
-                        if ($dets_result->rowCount() > 0) {
-                            $po_value = 0;
-                            $tax_value = 0;
-                            while ($pod = $dets_result->fetch()) {
-                                $wx_po_id = $dbconn->GetSingleReconrd("tbl_purchase_order", "po_id", "po_prepare_id", $_REQUEST['po_prepare_id']);
-                                $details_id = $dbconn->GetSingleReconrd("tbl_purchase_order_details", "details_id", "item_id ='" . $pod->item_id . "' AND po_prepare_id ", $_REQUEST['po_prepare_id']);
-                                //if($details_id == ''){	
-                                // $uom = $dbconn->GetSingleReconrd("tbl_item_details", "item_uom", "item_id", $pod->item_id);
-                                // $item_uom = $dbconn->GetSingleReconrd("mst_uom", "uom_code", "uom_status='1' AND uom_id", $uom);
-
-                                $si_unit = $dbconn->GetSingleReconrd("tbl_store_indent_details","si_unit","item_id = '".$pod->item_id."' AND si_id",$pod->si_id);
-
-
-                                if($si_unit == 0 || $si_unit == '' || $si_unit == 'NULL'){
-                                    $uom = $dbconn->GetSingleReconrd("tbl_item_details", "item_uom", "item_id", $pod->item_id);
-                                    $item_uom = $dbconn->GetSingleReconrd("mst_uom", "uom_code", "uom_status='1' AND uom_id", $uom);
-                                }else{
-                                    $item_uom = $dbconn->GetSingleReconrd("mst_uom","uom_code","uom_id",$si_unit);	// 2026-11-13 code (the name was cut to 4 letters: LITE, ROLL)
-
-                                }
-                                //$unit_price = $dbconn->GetSingleReconrd("tbl_item_details","item_selling_price","item_id",$pod->item_id);
-                                // $branch_item_cost_price = $dbconn->GetSingleReconrd("mst_branch","branch_item_cost_price","branch_id",$_SESSION['_user_branch']);
-                                // $unit_price =  $dbconn->GetSingleReconrd("tbl_item_stock","$branch_item_cost_price","item_id",$pod->item_id);
-
-                                $branch_item_discount = $dbconn->GetSingleReconrd("mst_branch","branch_item_discount","branch_id",$_SESSION['_user_branch']);
-                                $item_discount =  $dbconn->GetSingleReconrd("tbl_item_stock","$branch_item_discount","item_id",$pod->item_id);
-
-                                $branch_item_price = $dbconn->GetSingleReconrd("mst_branch","branch_item_price","branch_id",$_SESSION['_user_branch']);
-                                $item_price =  $dbconn->GetSingleReconrd("tbl_item_stock","$branch_item_price","item_id",$pod->item_id);
-                                // 2026-11-11 indented in an extra unit: list price of that unit (was the main unit's)
-                                $main_uom = $dbconn->GetSingleReconrd("tbl_item_details", "item_uom", "item_id", $pod->item_id);
-                                if ($si_unit > 0 && $si_unit != $main_uom) {
-                                    $uom_price = fnItemUomPrice($conn, $pod->item_id, $si_unit, $gen_branch > 0 ? $gen_branch : $_SESSION['_user_branch']);	// the indent's branch
-                                    $item_price = $uom_price ? $uom_price->item_price : 0;
-                                }
-
-
-                                // $unit_price = $dbconn->GetSingleReconrd("tbl_item_details", "item_cost_price", "item_id", $pod->item_id);
-                                $price = $pod->unit_price * $pod->si_qty;
-
-                                $item_hsn = $dbconn->GetSingleReconrd("tbl_item_details", "item_hsn", "item_id", $pod->item_id);
-                                $vat  = $dbconn->GetSingleReconrd("mst_hsn", "igst", "hsn_status = '1' AND hsn_id", $item_hsn);
-
-                                $tax = $price * $vat / 100;
-                                $net_amt = $price + $tax;
-                                $stmt = null;
-                                $stmt = $conn->prepare("INSERT INTO tbl_purchase_order_details (po_id, po_prepare_id, item_id, po_qty, po_unit, cost_price, discount_per, item_price, vat, po_value,
-                                 tax_value, net_value) VALUES (:po_id, :po_prepare_id, :item_id, :po_qty, :po_unit, :cost_price, :discount_per, :item_price, :vat, :po_value, :tax_value, :net_value)");
-                                $data = array(
-                                    ':po_id' => $po_last_id,
-                                    ':po_prepare_id' => $_REQUEST['po_prepare_id'],
-                                    ':item_id' => $pod->item_id,
-                                    ':po_qty' => $pod->si_qty,
-                                    ':po_unit' => $item_uom,
-                                    ':cost_price' => $pod->unit_price,
-                                    ':discount_per' => $pod->item_discount,
-                                    ':item_price' => $item_price,
-                                    ':vat' => $vat,
-                                    ':po_value' => $price,
-                                    ':tax_value' => $tax,
-                                    ':net_value' => $net_amt
-                                );
-                                $stmt->execute($data);
-                                $po_value = $po_value + $net_amt;
-
-                                $update_po = $conn->prepare("UPDATE  tbl_po_prepare_dets SET gen_po_status = :gen_po_status WHERE po_prepare_id = :po_prepare_id  AND item_id = :item_id ");
-                                $data1 = array(
-                                    ':gen_po_status' => 1,
-                                    ':po_prepare_id' => $_REQUEST['po_prepare_id'],
-                                    ':item_id' => $pod->item_id
-                                );
-                                $update_po->execute($data1);
-                                // }
-                            }
-                            /* po details */
-
-                            $update_po = $conn->prepare("UPDATE  tbl_purchase_order SET po_value = :po_value WHERE po_id = :po_id");
-                            $data1 = array(
-                                ':po_id' => $po_last_id,
-                                ':po_value' => $po_value
-                            );
-                            $update_po->execute($data1);
-                        }
-                    }
-                }
-            }
-        }
+        $refs = fnPoGenerate($conn, $dbconn, $gen_id);
     } catch (Exception $e) {
-    	fnLogError($e);
-        $str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-        $_SESSION['_msg_err'] = $str;
+        fnSaveFail($conn, $e, 'po_prepare_print.php?po_prepare_id=' . $gen_id);
     }
-
+    $_SESSION['_msg'] = implode(', ', $refs) . (count($refs) > 1 ? " are" : " is") . " made as draft - open and send for approval..!";
     header("Location:lst_direct_po.php");
     die();
-
-    //exit;
 }
 
 ?>
@@ -323,7 +128,7 @@ if (isset($_REQUEST['GEN_PO'])) {
         //     return false;
         // }
 
-        document.thisForm.submit();
+        return true;	// 2026-12-24 the button sends the form (submit() here sent it a second time)
     }
 
     $(function() {
@@ -381,6 +186,7 @@ if (isset($_REQUEST['GEN_PO'])) {
                     <div class="col-md-12">
                         <!-- This Form UI Starts here --->
                         <form name='thisForm' id="validate" class="form-horizontal" method='post' action="po_prepare_print.php" onSubmit="return fnValidate();" enctype="multipart/form-data">
+                        <?php csrf_fields('po_generate'); ?>
 
                         <div class="card">
                             <div class="card-header bg-pgheader text-white header-elements-inline">
@@ -434,7 +240,7 @@ if (isset($_REQUEST['GEN_PO'])) {
                                                         <?php
                                                         $posql = "SELECT * FROM tbl_po_prepare
                                                             LEFT JOIN tbl_po_prepare_dets ON tbl_po_prepare.po_prepare_id = tbl_po_prepare_dets.po_prepare_id	
-                                                            WHERE tbl_po_prepare.po_prepare_id	= " . $_REQUEST['po_prepare_id'] . " AND tbl_po_prepare_dets.gen_po_status != 1 GROUP BY tbl_po_prepare_dets.supp_id ";
+                                                            WHERE tbl_po_prepare.po_prepare_id	= " . $_REQUEST['po_prepare_id'] . " AND tbl_po_prepare_dets.gen_po_status != 1 AND tbl_po_prepare_dets.si_qty > 0 AND tbl_po_prepare_dets.item_prepare_status = 3 GROUP BY tbl_po_prepare_dets.supp_id ";
                                                         $result = $conn->query($posql);
                                                         if ($result->rowCount() > 0) 
                                                         {
@@ -526,7 +332,7 @@ if (isset($_REQUEST['GEN_PO'])) {
                                                                         <?php
                                                                         $detsSql = " SELECT * FROM tbl_po_prepare
                                                                         LEFT JOIN tbl_po_prepare_dets ON tbl_po_prepare.po_prepare_id = tbl_po_prepare_dets.po_prepare_id	
-                                                                        WHERE tbl_po_prepare.po_prepare_id	= " . $_REQUEST['po_prepare_id'] . " AND supp_id = " . $suppObj->supp_id . "  ORDER BY tbl_po_prepare_dets.item_id ASC ";
+                                                                        WHERE tbl_po_prepare.po_prepare_id	= " . $_REQUEST['po_prepare_id'] . " AND supp_id = " . $suppObj->supp_id . " AND gen_po_status = 0 AND si_qty > 0 AND item_prepare_status = 3 ORDER BY tbl_po_prepare_dets.item_id ASC ";
 
                                                                             $dets_result = $conn->query($detsSql);
 

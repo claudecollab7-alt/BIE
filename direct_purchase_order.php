@@ -2,6 +2,7 @@
 ob_start();
 session_start();
 require_once("inc/common/userclass.php");
+require_once("inc/common/po.php");
 // require_once ("inc/common/dbrowiterator.php");	
 
 isAdmin();
@@ -19,527 +20,28 @@ $conn = new dbconnect();
 $dbconn = new dbhandler();
 
 $po_date = date("Y-m-d");
+$po_remarks = '';
 
-// 2026-11-17 saving a direct PO (draft, update, finalize) needs Task Settings PURCHASE_ORDER creator for the user's branch
-// (the list hides the New PO button and edit links, the posts were open)
-if ((isset($_POST['Draft']) || isset($_POST['UPDATE']) || isset($_POST['FINALIZE'])) && !fnTaskCan('PURCHASE_ORDER', 'C', $_SESSION['_user_branch'])) {
-	fnAccessDenied(false, 'lst_direct_po.php');
-}
-
-if (isset($_POST['Draft'])) {
+// 2026-12-24 Draft, UPDATE and Send for Approval go through fnPoSave() (inc/common/po.php): creator of the PO's branch, edit lock once sent
+// or approved, same-time edit warning, one save at a time, item / qty / price checked and amounts worked out on the server
+$po_id = empty($_REQUEST['po_id']) ? 0 : (int)$_REQUEST['po_id'];
+$_REQUEST['po_id'] = $po_id > 0 ? $po_id : '';
+if (isset($_POST['Draft']) || isset($_POST['UPDATE']) || isset($_POST['FINALIZE'])) {
+	$save_id = isset($_POST['Draft']) ? 0 : (int)$_POST['txtHid'];
+	if (!fnTaskCan('PURCHASE_ORDER', 'C', $_SESSION['_user_branch']) && $save_id == 0) {
+		fnAccessDenied(false, 'lst_direct_po.php');
+	}
 	if (!csrf_check('direct_po')) {
 		csrf_fail('lst_direct_po.php');
 	}
 	try {
-		db_begin($conn);
-		$_REQUEST['po_date'] = date("Y-m-d", strtotime($_REQUEST['po_date']));
-
-		$_REQUEST['po_slno'] = $dbconn->GetMaxValue('tbl_purchase_order', 'po_slno', 'branch_id="'.$_SESSION['_user_branch'].'" AND 1 ', 1) + 1;
-		$_REQUEST['po_finyr'] = $dbconn->GetSingleReconrd("mst_finyear", "finyr", "finyr_active", 1);
-		$po_approve_id = fnTaskDefaultUser('PURCHASE_ORDER', 'A', $_SESSION['_user_branch']);
-		$_REQUEST['branch'] = $dbconn->GetSingleReconrd("mst_branch", "branch_code", "branch_id='".$_SESSION['_user_branch']."' AND branch_status", 1);
-
-		$_REQUEST['po_refno'] = 'PO/' . leadingZeros($_REQUEST['po_slno'], 4) . '/BIE/'.$_REQUEST['branch'].'/' . $_REQUEST['po_finyr'];
-
-		// $_REQUEST['payment_code'] = 'P'.leadingZeros($_REQUEST['payment_slno'],4);
-
-		$_REQUEST['modify_date_time'] = date('Y-m-d H:i:s');
-		$_REQUEST['modify_by'] = $_SESSION['_user_id'];
-
-		$stmt = null;
-		$stmt = $conn->prepare("INSERT INTO tbl_purchase_order (po_finyr, po_slno, po_refno, po_date, supp_id, po_type, po_remarks, branch_id, po_approve_id, modify_date_time, modify_by, po_status)
-				 VALUES (:po_finyr, :po_slno, :po_refno, :po_date, :supp_id, :po_type, :po_remarks, :branch_id, :po_approve_id, :modify_date_time, :modify_by, :po_status)");
-		$data = array(
-			':po_finyr' => $_REQUEST['po_finyr'],
-			':po_slno' => $_REQUEST['po_slno'],
-			':po_refno' => $_REQUEST['po_refno'],
-			':po_date' => $_REQUEST['po_date'],
-			':supp_id' => $_REQUEST['supp_id'],
-			':po_type' => 'D',
-			':po_remarks' => $_REQUEST['po_remarks'],
-			':branch_id' => $_SESSION['_user_branch'],
-			':po_approve_id' => $po_approve_id,
-			':modify_date_time' => $_REQUEST['modify_date_time'],
-			':modify_by' => $_REQUEST['modify_by'],
-			':po_status' => 0
-		);
-		$stmt->execute($data);
-		$last_id = $conn->lastInsertId();
-		/* ------------ SAVE tbl_po_details  -----------*/
-		$delete_details =  "DELETE FROM tbl_purchase_order_details WHERE po_id = '" . $last_id . "'";
-		$result = $conn->prepare($delete_details);
-		$result->execute();
-
-		/* details */
-		$po_value = 0;
-		if (isset($_REQUEST['temp_item_id'])) {
-			for ($x = 0; $x < fnRowCount('temp_item_id'); $x++) {
-
-				//echo fnRowCount('temp_item_id');
-				$item_value = $item_taxval = $item_total = 0;
-				$stmt1 = null;
-				$stmt1 = $conn->prepare("INSERT INTO tbl_purchase_order_details (po_id, item_id, po_qty, po_unit, item_price, cost_price, vat, cgst_per, cgst_val, sgst_per, sgst_val, igst_per, 
-				igst_val, discount_per, discount_val, po_value, tax_value, net_value) 
-				VALUES (:po_id, :item_id, :po_qty, :po_unit, :item_price, :cost_price, :vat, :cgst_per, :cgst_val, :sgst_per, :sgst_val, :igst_per, :igst_val, :discount_per, :discount_val, 
-				:po_value, :tax_value, :net_value)");
-
-				$data = array(
-					':po_id' => $last_id,
-					':item_id' => $_REQUEST['temp_item_id'][$x],
-					':po_qty' => $_REQUEST['temp_qty'][$x],
-					':po_unit' => $_REQUEST['temp_unit'][$x],
-					':item_price' => $_REQUEST['temp_item_price'][$x],
-					':cost_price' => $_REQUEST['temp_cost_price'][$x],
-					':vat' => $_REQUEST['temp_vat'][$x],
-					':cgst_per' => $_REQUEST['temp_cgst'][$x],
-					':cgst_val' => $_REQUEST['temp_cgst_val'][$x],
-					':sgst_per' => $_REQUEST['temp_sgst'][$x],
-					':sgst_val' => $_REQUEST['temp_sgst_val'][$x],
-					':igst_per' => $_REQUEST['temp_vat'][$x],
-					':igst_val' => $_REQUEST['temp_vat_val'][$x],
-					':discount_per' => $_REQUEST['temp_discount_per'][$x],
-					':discount_val' => $_REQUEST['temp_discount_val'][$x],
-					':po_value' => $_REQUEST['temp_po_price'][$x],
-					':tax_value' => $_REQUEST['temp_vat_val'][$x],
-					':net_value' => $_REQUEST['temp_net_amt'][$x]
-				);
-
-				print_r($data);
-				$stmt1->execute($data);
-				$po_value = $po_value + $_REQUEST['temp_net_amt'][$x];
-			}
-		}
-
-		/* details */
-
-		/* details */
-		$delete_details =  "DELETE FROM tbl_po_print_details WHERE po_id = '" . $last_id . "'";
-		$result = $conn->prepare($delete_details);
-		$result->execute();
-		if (isset($_REQUEST['temp_pr_id'])) {
-			for ($x = 0; $x < fnRowCount('temp_pr_id'); $x++) {
-
-				//echo fnRowCount('temp_item_id');
-				$stmt1 = null;
-				$stmt1 = $conn->prepare("INSERT INTO  tbl_po_print_details (po_id, pr_id, pr_name, pr_desc, pr_sort) 
-								VALUES (:po_id, :pr_id, :pr_name, :pr_desc, :pr_sort)");
-
-				$data = array(
-					':po_id' => $last_id,
-					':pr_id' => $_REQUEST['temp_pr_id'][$x],
-					':pr_name' => $_REQUEST['temp_pr_name'][$x],
-					':pr_desc' => $_REQUEST['temp_pr_desc'][$x],
-					':pr_sort' => $_REQUEST['temp_pr_sort'][$x]
-				);
-
-				$stmt1->execute($data);
-			}
-		}
-
-		/* details */
-
-
-		$update_po = $conn->prepare("UPDATE  tbl_purchase_order SET po_value = :po_value WHERE po_id = :po_id");
-		$data1 = array(
-			':po_id' => $last_id,
-			':po_value' => $po_value
-		);
-		$update_po->execute($data1);
-		db_commit($conn);
+		$refno = fnPoSave($conn, $save_id, isset($_POST['FINALIZE']));
 	} catch (Exception $e) {
-		fnLogError($e);
-		db_rollback($conn);
-		$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-		$_SESSION['_msg_err'] = $str;
+		fnSaveFail($conn, $e, 'direct_purchase_order.php' . ($save_id > 0 ? '?po_id=' . $save_id : ''));
 	}
-
-
-
-	$_SESSION['_msg'] = "Direct Purchase Order succesfully Saved..!";
+	$_SESSION['_msg'] = $refno . (isset($_POST['FINALIZE']) ? " sent for approval..!" : " saved as draft..!");
 	header("location:lst_direct_po.php");
 	die();
-}
-
-
-if (isset($_POST['UPDATE'])) {
-	if (!csrf_check('direct_po')) {
-		csrf_fail('lst_direct_po.php');
-	}
-	$update_id = $_REQUEST['txtHid'];
-	try {
-		db_begin($conn);
-		$_REQUEST['po_date'] = date("Y-m-d", strtotime($_REQUEST['po_date']));
-		$po_approve_id = fnTaskDefaultUser('PURCHASE_ORDER', 'A', $_SESSION['_user_branch']);
-		$_REQUEST['modify_date_time'] = date('Y-m-d H:i:s');
-		$_REQUEST['modify_by'] = $_SESSION['_user_id'];
-		$stmt = null;
-		$stmt = $conn->prepare("UPDATE  tbl_purchase_order SET po_date = :po_date, supp_id = :supp_id, po_remarks = :po_remarks, po_approve_id = :po_approve_id, 
-		 modify_date_time = :modify_date_time, modify_by = :modify_by, po_approve_status = :po_approve_status, po_approve_sent_dtm = :po_approve_sent_dtm, po_approve_by = :po_approve_by, po_status = :po_status	WHERE po_id = :po_id");
-		$data = array(
-			':po_id' => $update_id,
-			':po_date' => $_REQUEST['po_date'],
-			':supp_id' => $_REQUEST['supp_id'],
-			':po_remarks' =>  $_REQUEST['po_remarks'],
-			
-			':po_approve_id' => $po_approve_id,
-			':modify_date_time' => $_REQUEST['modify_date_time'],
-			':modify_by' => $_REQUEST['modify_by'],
-			':po_approve_status' => '0',
-			':po_approve_sent_dtm' => '',
-			':po_approve_by' => '0',
-			':po_status' => 0
-		);
-		//':branch_id' => $_SESSION['_user_branch'],
-
-		$stmt->execute($data);
-
-		$sql =  "DELETE FROM tbl_purchase_order_details WHERE po_id = '" . $update_id . "'";
-		$result = $conn->prepare($sql);
-		$result->execute();
-
-		/* details */
-		$po_value = 0;
-		for ($x = 0; $x < fnRowCount('temp_item_id'); $x++) {
-
-			echo fnRowCount('temp_item_id');
-			$item_value = $item_taxval = $item_total = 0;
-			$stmt1 = null;
-			$stmt1 = $conn->prepare("INSERT INTO tbl_purchase_order_details (po_id, item_id, po_qty, po_unit, item_price, cost_price, vat, cgst_per, cgst_val, sgst_per, sgst_val, igst_per, 
-				igst_val, discount_per, discount_val, po_value, tax_value, net_value) 
-				VALUES (:po_id, :item_id, :po_qty, :po_unit, :item_price, :cost_price, :vat, :cgst_per, :cgst_val, :sgst_per, :sgst_val, :igst_per, :igst_val, :discount_per, :discount_val, 
-				:po_value, :tax_value, :net_value)");
-
-
-			$data = array(
-				':po_id' => $update_id,
-				':item_id' => $_REQUEST['temp_item_id'][$x],
-				':po_qty' => $_REQUEST['temp_qty'][$x],
-				':po_unit' => $_REQUEST['temp_unit'][$x],
-				':item_price' => $_REQUEST['temp_item_price'][$x],
-				':cost_price' => $_REQUEST['temp_cost_price'][$x],
-				':vat' => $_REQUEST['temp_vat'][$x],
-				':cgst_per' => $_REQUEST['temp_cgst'][$x],
-				':cgst_val' => $_REQUEST['temp_cgst_val'][$x],
-				':sgst_per' => $_REQUEST['temp_sgst'][$x],
-				':sgst_val' => $_REQUEST['temp_sgst_val'][$x],
-				':igst_per' => $_REQUEST['temp_vat'][$x],
-				':igst_val' => $_REQUEST['temp_vat_val'][$x],
-				':discount_per' => $_REQUEST['temp_discount_per'][$x],
-				':discount_val' => $_REQUEST['temp_discount_val'][$x],
-				':po_value' => $_REQUEST['temp_po_price'][$x],
-				':tax_value' => $_REQUEST['temp_vat_val'][$x],
-				':net_value' => $_REQUEST['temp_net_amt'][$x]
-			);
-
-			//print_r($data);
-			$stmt1->execute($data);
-			$po_value = $po_value + $_REQUEST['temp_net_amt'][$x];
-
-		}
-
-		/* details */
-
-		/* details */
-		$delete_details =  "DELETE FROM tbl_po_print_details WHERE po_id = '" . $update_id . "'";
-		$result = $conn->prepare($delete_details);
-		$result->execute();
-		if (isset($_REQUEST['temp_pr_id'])) {
-			for ($x = 0; $x < fnRowCount('temp_pr_id'); $x++) {
-
-				//echo fnRowCount('temp_item_id');
-				$stmt1 = null;
-				$stmt1 = $conn->prepare("INSERT INTO  tbl_po_print_details (po_id, pr_id, pr_name, pr_desc, pr_sort) 
-									VALUES (:po_id, :pr_id, :pr_name, :pr_desc, :pr_sort)");
-
-				$data = array(
-					':po_id' => $update_id,
-					':pr_id' => $_REQUEST['temp_pr_id'][$x],
-					':pr_name' => $_REQUEST['temp_pr_name'][$x],
-					':pr_desc' => $_REQUEST['temp_pr_desc'][$x],
-					':pr_sort' => $_REQUEST['temp_pr_sort'][$x]
-				);
-
-				$stmt1->execute($data);
-			}
-		}
-
-		/* details */
-		$update_po = $conn->prepare("UPDATE  tbl_purchase_order SET po_value = :po_value WHERE po_id = :po_id");
-		$data1 = array(
-			':po_id' => $update_id,
-			':po_value' => $po_value
-		);
-		$update_po->execute($data1);
-		db_commit($conn);
-	} catch (Exception $e) {
-		fnLogError($e);
-		db_rollback($conn);
-		$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-		$_SESSION['_msg_err'] = $str;
-	}
-	$_SESSION['_msg'] = "Direct Purchase Order succesfully Updated..!";
-	header("location:lst_direct_po.php");
-	die();
-}
-
-
-if (isset($_POST['FINALIZE'])) {
-	if (!csrf_check('direct_po')) {
-		csrf_fail('lst_direct_po.php');
-	}
-	$update_id = $_REQUEST['txtHid'];
-	if ($_REQUEST['txtHid'] != '' && $_REQUEST['txtHid'] > 0) {
-		try {
-			db_begin($conn);
-			$_REQUEST['po_date'] = date("Y-m-d", strtotime($_REQUEST['po_date']));
-			$po_approve_id = fnTaskDefaultUser('PURCHASE_ORDER', 'A', $_SESSION['_user_branch']);
-			$_REQUEST['modify_date_time'] = date('Y-m-d H:i:s');
-			$_REQUEST['modify_by'] = $_SESSION['_user_id'];
-			$stmt = null;
-			$stmt = $conn->prepare("UPDATE  tbl_purchase_order SET po_date = :po_date, supp_id = :supp_id, po_remarks = :po_remarks, po_approve_id = :po_approve_id, 
-			modify_date_time = :modify_date_time, modify_by = :modify_by, po_approve_status = :po_approve_status, po_approve_sent_dtm = :po_approve_sent_dtm, po_approve_date_time = :po_approve_date_time,
-			po_approve_by = :po_approve_by, po_approve_remarks = :po_approve_remarks, po_status = :po_status WHERE po_id = :po_id");
-			$data = array(
-				':po_id' => $update_id,
-				':po_date' => $_REQUEST['po_date'],
-				':supp_id' => $_REQUEST['supp_id'],
-				':po_remarks' =>  $_REQUEST['po_remarks'],
-				':po_approve_id' => $po_approve_id,
-				':modify_date_time' => $_REQUEST['modify_date_time'],
-				':modify_by' => $_REQUEST['modify_by'],
-				':po_approve_status' => '0',
-				':po_approve_sent_dtm' => $_REQUEST['modify_date_time'],
-				':po_approve_date_time' => '',
-				':po_approve_by' => '0',
-				':po_approve_remarks' => '',
-				':po_status' => 3
-			);
-
-			$stmt->execute($data);
-
-			$sql =  "DELETE FROM tbl_purchase_order_details WHERE po_id = '" . $update_id . "'";
-			$result = $conn->prepare($sql);
-			$result->execute();
-
-			/* details */
-			$po_value = 0;
-			for ($x = 0; $x < fnRowCount('temp_item_id'); $x++) {
-
-				//echo fnRowCount('temp_item_id');
-				$item_value = $item_taxval = $item_total = 0;
-				$stmt1 = null;
-				$stmt1 = $conn->prepare("INSERT INTO tbl_purchase_order_details (po_id, item_id, po_qty, po_unit, item_price, cost_price, vat, cgst_per, cgst_val, sgst_per, sgst_val, igst_per, 
-				igst_val, discount_per, discount_val, po_value, tax_value, net_value) 
-				VALUES (:po_id, :item_id, :po_qty, :po_unit, :item_price, :cost_price, :vat, :cgst_per, :cgst_val, :sgst_per, :sgst_val, :igst_per, :igst_val, :discount_per, :discount_val, 
-				:po_value, :tax_value, :net_value)");
-
-
-				$data = array(
-					':po_id' => $update_id,
-					':item_id' => $_REQUEST['temp_item_id'][$x],
-					':po_qty' => $_REQUEST['temp_qty'][$x],
-					':po_unit' => $_REQUEST['temp_unit'][$x],
-					':item_price' => $_REQUEST['temp_item_price'][$x],
-					':cost_price' => $_REQUEST['temp_cost_price'][$x],
-					':vat' => $_REQUEST['temp_vat'][$x],
-					':cgst_per' => $_REQUEST['temp_cgst'][$x],
-					':cgst_val' => $_REQUEST['temp_cgst_val'][$x],
-					':sgst_per' => $_REQUEST['temp_sgst'][$x],
-					':sgst_val' => $_REQUEST['temp_sgst_val'][$x],
-					':igst_per' => $_REQUEST['temp_vat'][$x],
-					':igst_val' => $_REQUEST['temp_vat_val'][$x],
-					':discount_per' => $_REQUEST['temp_discount_per'][$x],
-					':discount_val' => $_REQUEST['temp_discount_val'][$x],
-					':po_value' => $_REQUEST['temp_po_price'][$x],
-					':tax_value' => $_REQUEST['temp_vat_val'][$x],
-					':net_value' => $_REQUEST['temp_net_amt'][$x]
-				);
-
-				print_r($data);
-				$stmt1->execute($data);
-				$po_value = $po_value + $_REQUEST['temp_net_amt'][$x];
-
-			}
-
-			/* details */
-
-			/* details */
-			$delete_details =  "DELETE FROM tbl_po_print_details WHERE po_id = '" . $update_id . "'";
-			$result = $conn->prepare($delete_details);
-			$result->execute();
-			if (isset($_REQUEST['temp_pr_id'])) {
-				for ($x = 0; $x < fnRowCount('temp_pr_id'); $x++) {
-
-					//echo fnRowCount('temp_item_id');
-					$stmt1 = null;
-					$stmt1 = $conn->prepare("INSERT INTO  tbl_po_print_details (po_id, pr_id, pr_name, pr_desc, pr_sort) 
-								VALUES (:po_id, :pr_id, :pr_name, :pr_desc, :pr_sort)");
-
-					$data = array(
-						':po_id' => $update_id,
-						':pr_id' => $_REQUEST['temp_pr_id'][$x],
-						':pr_name' => $_REQUEST['temp_pr_name'][$x],
-						':pr_desc' => $_REQUEST['temp_pr_desc'][$x],
-						':pr_sort' => $_REQUEST['temp_pr_sort'][$x]
-					);
-
-					$stmt1->execute($data);
-				}
-			}
-
-			/* details */
-			$update_po = $conn->prepare("UPDATE  tbl_purchase_order SET po_value = :po_value WHERE po_id = :po_id");
-			$data1 = array(
-				':po_id' => $update_id,
-				':po_value' => $po_value
-			);
-			$update_po->execute($data1);
-
-			db_commit($conn);
-			$_SESSION['_msg'] = "Direct Purchase Order succesfully Sent..!";
-			header("location:lst_direct_po.php");
-			die();
-		} catch (Exception $e) {
-			fnLogError($e);
-			db_rollback($conn);
-			$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-			$_SESSION['_msg_err'] = $str;
-		}
-	} else {
-		try {
-			db_begin($conn);
-			$_REQUEST['po_date'] = date("Y-m-d", strtotime($_REQUEST['po_date']));
-
-			$_REQUEST['po_slno'] = $dbconn->GetMaxValue('tbl_purchase_order', 'po_slno', 'branch_id="'.$_SESSION['_user_branch'].'" AND 1 ', 1) + 1;
-			$_REQUEST['po_finyr'] = $dbconn->GetSingleReconrd("mst_finyear", "finyr", "finyr_active", 1);
-			$_REQUEST['branch'] = $dbconn->GetSingleReconrd("mst_branch", "branch_code", "branch_id='".$_SESSION['_user_branch']."' AND branch_status", 1);
-			$po_approve_id = fnTaskDefaultUser('PURCHASE_ORDER', 'A', $_SESSION['_user_branch']);
-
-
-			$_REQUEST['po_refno'] = 'PO/' . leadingZeros($_REQUEST['po_slno'], 4) . '/BIE/'.$_REQUEST['branch'].'/' . $_REQUEST['po_finyr'];
-
-			// $_REQUEST['payment_code'] = 'P'.leadingZeros($_REQUEST['payment_slno'],4);
-
-			$_REQUEST['modify_date_time'] = date('Y-m-d H:i:s');
-			$_REQUEST['modify_by'] = $_SESSION['_user_id'];
-
-			$stmt = null;
-			$stmt = $conn->prepare("INSERT INTO tbl_purchase_order (po_finyr, po_slno, po_refno, po_date, supp_id, po_type, po_remarks, branch_id, po_approve_id, modify_date_time, modify_by, po_approve_status, 
-					po_approve_sent_dtm, po_approve_date_time, po_approve_by, po_approve_remarks, po_status)
-					 VALUES (:po_finyr, :po_slno, :po_refno, :po_date, :supp_id, :po_type, :po_remarks, :branch_id, :po_approve_id, :modify_date_time, :modify_by, :po_approve_status, 
-					 :po_approve_sent_dtm, :po_approve_date_time, :po_approve_by, :po_approve_remarks, :po_status)");
-			$data = array(
-				':po_finyr' => $_REQUEST['po_finyr'],
-				':po_slno' => $_REQUEST['po_slno'],
-				':po_refno' => $_REQUEST['po_refno'],
-				':po_date' => $_REQUEST['po_date'],
-				':supp_id' => $_REQUEST['supp_id'],
-				':po_type' => 'D',
-				':po_remarks' => $_REQUEST['po_remarks'],
-				':branch_id' => $_SESSION['_user_branch'],
-				':po_approve_id' => $po_approve_id,
-				':modify_date_time' => $_REQUEST['modify_date_time'],
-				':modify_by' => $_REQUEST['modify_by'],
-				':po_approve_status' => '0',
-				':po_approve_sent_dtm' => $_REQUEST['modify_date_time'],
-				':po_approve_date_time' => '',
-				':po_approve_by' => '0',
-				':po_approve_remarks' => '',
-				':po_status' => 3
-			);
-			$stmt->execute($data);
-			$last_id = $conn->lastInsertId();
-			/* ------------ SAVE tbl_po_details  -----------*/
-			$delete_details =  "DELETE FROM tbl_purchase_order_details WHERE po_id = '" . $last_id . "'";
-			$result = $conn->prepare($delete_details);
-			$result->execute();
-
-			/* details */
-			$po_value = 0;
-			for ($x = 0; $x < fnRowCount('temp_item_id'); $x++) {
-
-				//echo fnRowCount('temp_item_id');
-				$item_value = $item_taxval = $item_total = 0;
-				$stmt1 = null;
-				$stmt1 = $conn->prepare("INSERT INTO tbl_purchase_order_details (po_id, item_id, po_qty, po_unit, item_price, cost_price, vat, cgst_per, cgst_val, sgst_per, sgst_val, igst_per, 
-				igst_val, discount_per, discount_val, po_value, tax_value, net_value) 
-				VALUES (:po_id, :item_id, :po_qty, :po_unit, :item_price, :cost_price, :vat, :cgst_per, :cgst_val, :sgst_per, :sgst_val, :igst_per, :igst_val, :discount_per, :discount_val, 
-				:po_value, :tax_value, :net_value)");
-
-
-				$data = array(
-					':po_id' => $last_id,
-					':item_id' => $_REQUEST['temp_item_id'][$x],
-					':po_qty' => $_REQUEST['temp_qty'][$x],
-					':po_unit' => $_REQUEST['temp_unit'][$x],
-					':item_price' => $_REQUEST['temp_item_price'][$x],
-					':cost_price' => $_REQUEST['temp_cost_price'][$x],
-					':vat' => $_REQUEST['temp_vat'][$x],
-					':cgst_per' => $_REQUEST['temp_cgst'][$x],
-					':cgst_val' => $_REQUEST['temp_cgst_val'][$x],
-					':sgst_per' => $_REQUEST['temp_sgst'][$x],
-					':sgst_val' => $_REQUEST['temp_sgst_val'][$x],
-					':igst_per' => $_REQUEST['temp_vat'][$x],
-					':igst_val' => $_REQUEST['temp_vat_val'][$x],
-					':discount_per' => $_REQUEST['temp_discount_per'][$x],
-					':discount_val' => $_REQUEST['temp_discount_val'][$x],
-					':po_value' => $_REQUEST['temp_po_price'][$x],
-					':tax_value' => $_REQUEST['temp_vat_val'][$x],
-					':net_value' => $_REQUEST['temp_net_amt'][$x]
-				);
-
-				print_r($data);
-				$stmt1->execute($data);
-				$po_value = $po_value + $_REQUEST['temp_net_amt'][$x];
-
-			}
-
-			/* details */
-
-			/* details */
-			$delete_details =  "DELETE FROM tbl_po_print_details WHERE po_id = '" . $last_id . "'";
-			$result = $conn->prepare($delete_details);
-			$result->execute();
-			if (isset($_REQUEST['temp_pr_id'])) {
-				for ($x = 0; $x < fnRowCount('temp_pr_id'); $x++) {
-
-					//echo fnRowCount('temp_item_id');
-					$stmt1 = null;
-					$stmt1 = $conn->prepare("INSERT INTO  tbl_po_print_details (po_id, pr_id, pr_name, pr_desc, pr_sort) 
-								VALUES (:po_id, :pr_id, :pr_name, :pr_desc, :pr_sort)");
-
-					$data = array(
-						':po_id' => $last_id,
-						':pr_id' => $_REQUEST['temp_pr_id'][$x],
-						':pr_name' => $_REQUEST['temp_pr_name'][$x],
-						':pr_desc' => $_REQUEST['temp_pr_desc'][$x],
-						':pr_sort' => $_REQUEST['temp_pr_sort'][$x]
-					);
-
-					$stmt1->execute($data);
-				}
-			}
-
-			/* details */
-
-			$update_po = $conn->prepare("UPDATE  tbl_purchase_order SET po_value = :po_value WHERE po_id = :po_id");
-			$data1 = array(
-				':po_id' => $last_id,
-				':po_value' => $po_value
-			);
-
-			$update_po->execute($data1);
-			db_commit($conn);
-			$_SESSION['_msg'] = "Direct Purchase Order succesfully Sent..!";
-			header("location:lst_direct_po.php");
-			die();
-		} catch (Exception $e) {
-			fnLogError($e);
-			db_rollback($conn);
-			$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-			$_SESSION['_msg_err'] = $str;
-		}
-	}
 }
 
 $branch_id=1;
@@ -554,6 +56,13 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 		}
 		$po_remarks = $get->po_remarks;
 		$branch_id = $get->branch_id;
+	}
+	// 2026-12-24 a PO sent for approval or approved does not open for editing
+	$locked = fnPoLocked($conn, isset($get) ? $get : false);
+	if ($locked != '') {
+		$_SESSION['_msg_err'] = fnMsgText($locked);
+		header("location:lst_direct_po.php");
+		die();
 	}
 }
 
@@ -588,7 +97,7 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 			return false;
 		}
 
-		document.thisForm.submit();
+		return true;	// 2026-12-24 the button sends the form (submit() here sent it a second time)
 	}
 
 	function fnValidate2() {
@@ -604,7 +113,7 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 			return false;
 		}
 
-		document.thisForm.submit();
+		return true;	// 2026-12-24 the button sends the form (submit() here sent it a second time)
 	}
 
 	$(function() {
@@ -644,8 +153,8 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 			$("#show_table2 tr").each(function() {
 				arr.push(this.id);
 			});
-			if (jQuery.inArray(pr_id, arr) != -1) {
-				$('#' + pr_id).remove();
+			if (jQuery.inArray('prd' + pr_id, arr) != -1) {
+				$('#prd' + pr_id).remove();
 			}
 
 			$.ajax({
@@ -682,7 +191,7 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 				$('#item_code').focus();
 				return false;
 			}
-			if ($('#po_qty').val() == "") {
+			if (!(parseFloat($('#po_qty').val()) > 0)) {
 				alert("Please enter the PO Quantity ...!");
 				$('#po_qty').focus();
 				return false;
@@ -836,6 +345,7 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 				url: "inc/cis_ajax/jquery_select_po_item.php",
 				data: {
 					item_id: item_id,
+					po_id: <?php echo $po_id; ?>,
 					mode: 'item_val'
 				}
 			}).done(function(msg) {
@@ -885,6 +395,7 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 		    item_price = po_unit_price * qty;
 	        tax_val = 0;
 	        cost_price = item_price;
+	        tax_igst = tax_cgst = tax_sgst = dis_val = 0;
 
 	        //if(po_dis > 0){
 		      //  dis_val = ((item_price * po_dis) / 100);
@@ -906,7 +417,7 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
         	$('#po_net_amt').val(net_val.toFixed(2));
         	$('#po_cgst_val').val(tax_cgst.toFixed(2));
         	$('#po_sgst_val').val(tax_sgst.toFixed(2));
-        	$('#po_vat_val').val(tax_sgst.toFixed(2));
+        	$('#po_vat_val').val(tax_igst.toFixed(2));
         	$('#po_dis_val').val(dis_val.toFixed(2));
         	
 		});
@@ -1009,7 +520,7 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 
 							</div>
 							<form name='thisForm' class="form-horizontal" method='POST' action="">
-								<?php csrf_fields('direct_po'); ?>
+								<?php csrf_fields('direct_po'); fnEditStampField($conn, 'PO', $po_id); ?>
 								<input type="hidden" name="po_items" id="po_items" value="-1">
 								<input type="hidden" name="gst" id="gst" value="">
 								<input type="hidden" name="item_hsn" id="item_hsn" value="">
@@ -1018,7 +529,7 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 									if ($_REQUEST['po_id'] != "") {
 										$po_no = leadingZeros($dbconn->GetSingleReconrd('tbl_purchase_order', 'po_slno', 'po_id', $_REQUEST['po_id']), 4);
 									} else {
-										$po_no = leadingZeros($dbconn->GetMaxValue('tbl_purchase_order', 'po_slno', ' 1 ', 1) + 1, 4);
+										$po_no = leadingZeros(fnPoNextNo($conn, $dbconn->GetSingleReconrd("mst_finyear", "finyr", "finyr_active", 1)), 4);	// 2026-12-24 next number of the year
 										// $po_no = leadingZeros($dbconn->GetMaxValue('tbl_purchase_order', 'po_slno', 'branch_id="'.$_SESSION['_user_branch'].'" AND 1 ', 1) + 1, 4);
 									}
 									?>
@@ -1155,10 +666,10 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 																			<input type="hidden" class="temp_item_id" name="temp_item_id[]" value="' . $itm->item_id . '" />
 																		</td>
 																		<td>' . $item_code . '
-																			<input type="hidden" class="item_code" name="item_code[]" value="' . $item_code . '" />
+																			<input type="hidden" class="item_code" name="item_code[]" value="' . htmlspecialchars($item_code) . '" />
 																		</td>
 																		<td>' . $item_desciption . '
-																			<input type="hidden" class="item_desciption" name="item_desciption[]" value="' . $item_desciption . '" />
+																			<input type="hidden" class="item_desciption" name="item_desciption[]" value="' . htmlspecialchars($item_desciption) . '" />
 																		</td>
 																		<td class="text-right">' . $itm->po_qty . '
 																			<input type="hidden" class="temp_qty" name="temp_qty[]" value="' . $itm->po_qty . '" />
@@ -1280,8 +791,8 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 																			<input type="hidden" class="temp_pr_sort" name="temp_pr_sort[]" value="' . $itm->pr_sort . '" />
 																			<input type="hidden" class="temp_pr_id" name="temp_pr_id[]" value="' . $itm->pr_id . '" />
 																		</td>
-																		<td>' . $itm->pr_desc . '
-																			<input type="hidden" class="temp_pr_desc" name="temp_pr_desc[]" value="' . $itm->pr_desc . '" />
+																		<td>' . htmlspecialchars($itm->pr_desc) . '
+																			<input type="hidden" class="temp_pr_desc" name="temp_pr_desc[]" value="' . htmlspecialchars($itm->pr_desc) . '" />
 																		</td>
 																		<td class="text-center">
 																			<a href="javascript:remove_item_print_details(' . $itm->pr_id . ');" class="" rel="' . $itm->pr_id . '"  title="Remove"><i class="icon-bin bg-delete mr-2"></i></a>
@@ -1304,7 +815,7 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 
 										<div class="form-group pl-0 col-md-12 pt-4">
 											<label>Purchase Order Note <span class="text-mandatory"></span></label>
-											<textarea name="po_remarks" maxlength="500" id="po_remarks" class="form-control"><?php echo $get->po_remarks; ?></textarea>
+											<textarea name="po_remarks" maxlength="500" id="po_remarks" class="form-control"><?php echo htmlspecialchars($po_remarks); ?></textarea>
 										</div>
 
 									</div>	
