@@ -26,11 +26,11 @@ if ($_REQUEST['inv_id'] != "") {
 	if ($result->rowCount() > 0) {
 		$obj = $result->fetch(PDO::FETCH_OBJ);
 
-		$supp_name = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_name", "supp_status = 1 AND supp_id ", $obj->supp_id);
+		$supp_name = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_name", "supp_id", $obj->supp_id);
 
-		$supp_gst = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_gst", "supp_status = 1 AND supp_id ", $obj->supp_id);
+		$supp_gst = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_gst", "supp_id", $obj->supp_id);
 
-		$supp_pan = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_pan", "supp_status = 1 AND supp_id ", $obj->supp_id);
+		$supp_pan = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_pan", "supp_id", $obj->supp_id);
 		
 		$so_refno = $dbconn->GetSingleReconrd("tbl_sales_order", "so_refno", "so_status = 5 AND so_id ", $obj->so_id);
 
@@ -321,9 +321,9 @@ if ($_REQUEST['inv_id'] != "") {
                                                 </tr>
 												<tr>
 													<td colspan="2" style="background-color: #D3D3D3;"><b>STATE CODE</b></td>
-                                                    <td colspan="4" align="left"><?php echo $state_code; ?></td>
+                                                    <td colspan="4" align="left"><?php echo $branch_state_code;	// 2026-12-24 our own code, was the customer's ?></td>
 													<td colspan="2" style="background-color: #D3D3D3;"><b>TIME OF INVOICE</b></td>
-                                                    <td colspan="2" align="left"><?php echo date('h:i:s'); ?></td>
+                                                    <td colspan="2" align="left"><?php echo date('h:i:s A', strtotime($obj->modify_date_time)); ?></td>
 													<td colspan="2" style="background-color: #D3D3D3;"><b>TRANSPORT CHARGES</b></td>
                                                     <td colspan="3" align="left"><?php echo $obj->inv_trans_charge; ?></td>
                                                 </tr>
@@ -438,9 +438,8 @@ if ($_REQUEST['inv_id'] != "") {
 
 														$hsn = $dbconn->GetSingleReconrd("mst_hsn", "hsn_code", "hsn_status='1' AND hsn_id", $gst_id);
 
-														$cgst = $dbconn->GetSingleReconrd("mst_hsn", "cgst", "hsn_status = '1' AND hsn_id", $gst_id);
-														$sgst = $dbconn->GetSingleReconrd("mst_hsn", "sgst", "hsn_status = '1' AND hsn_id", $gst_id);
-														$igst = $dbconn->GetSingleReconrd("mst_hsn", "igst", "hsn_status = '1' AND hsn_id", $gst_id);
+														$igst = $inv->vat;	// 2026-12-24 the GST saved on the invoice, was today's rate of the item's HSN
+														$cgst = $sgst = $igst / 2;
 
 
 														$taxable_val = ($inv->unit_price * $inv->inv_qty);
@@ -563,20 +562,18 @@ if ($_REQUEST['inv_id'] != "") {
 	                                                        }
 	                                                        
 	                                                        
-	                                                        $hsn_sql = $conn->query("SELECT * FROM mst_hsn WHERE hsn_code = '" . $pack->gst_id . "'");
-                                                       		 $hsn = $hsn_sql->fetch(PDO::FETCH_OBJ);
-                                                       		 
-	                                                        if ($state_code == $branch_state_code) {
-	                                                            $cgst_vat = $hsn->cgst;
-	                                                            $cgst_val = (((float)$inv_pack_val * (float)$cgst_vat) / 100);
-	                                                            $sgst_vat = $hsn->sgst;
-	                                                            $sgst_val = (((float)$inv_pack_val * (float)$sgst_vat) / 100);
-	                                                        } else {
-	                                                            $igst_vat = $igst;
-	                                                            $igst_val = (((float)$inv_pack_val * (float)$igst_vat) / 100);
-	                                                        }
+	                                                        // 2026-12-24 GST % saved on the charge. IGST took the rate of the last item, and an HSN with two rates took the first
+																if ($state_code == $branch_state_code) {
+																	$cgst_vat = $sgst_vat = $pack->inv_pack_vat / 2;
+																	$cgst_val = $sgst_val = (float)$inv_pack_val * $cgst_vat / 100;
+																	$igst_vat = $igst_val = 0;
+																} else {
+																	$igst_vat = $pack->inv_pack_vat;
+																	$igst_val = (float)$inv_pack_val * $igst_vat / 100;
+																	$cgst_vat = $cgst_val = $sgst_vat = $sgst_val = 0;
+																}
 
-	                                                        echo "<tr>
+																echo "<tr>
 	                                                                <td colspan='3' align='right'>" . strtoupper($description) . "</td>
 	                                                                <td></td>
 	                                                                <td align='center'>" . $pack->gst_id . "</td>";
@@ -641,9 +638,9 @@ if ($_REQUEST['inv_id'] != "") {
 
 												 $net_total = $item_val_no_tax + $tax_val1 + $tax_val2 + $tax_va3+$final_pack_tot;
 												 $round_amt = round($net_total);
-												 $round_val = $net_total - $round_amt;
+												 $round_val = $round_amt - $net_total;	// 2026-12-24 the sign was the wrong way round
 												 $total_in_words = 'RUPEES '.ucwords(number_to_words(number_format($net_total,0,".",""))). "";
-												 $tax_amt = $tax_val1+$tax_val2+$tax_va3;
+												 $tax_amt = round($over_all_tot1+$over_all_tot2+$over_all_tot3, 2);	// 2026-12-24 to the paisa, and with the GST of the charges
 												
 												 $total_tax_amt = '<b>Total Tax Value : Rs.'.$tax_amt.'</b> &nbsp;&nbsp; RUPEES '.ucwords(number_to_words($tax_amt))."";
 

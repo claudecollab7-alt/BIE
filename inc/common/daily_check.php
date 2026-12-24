@@ -26,9 +26,9 @@ function fnDailyChecks()
 	return array(
 		array(
 			'title' => 'Stock below zero',
-			'note' => 'More was sold than was in stock, or a GRN is not entered yet. As of now, for every date.',
+			'note' => 'More was sold than was in stock, or a GRN is not entered yet. As of now, for every date. Labour is left out.',
 			'sql' => "SELECT i.item_purchase_code AS `Item code`, i.item_desciption AS `Description`, s.ho_stock AS `HO`, s.kl_stock AS `Kerala`, s.rjpm_stock AS `Rajapalayam`
-					  FROM tbl_item_stock s JOIN tbl_item_details i ON i.item_id = s.item_id WHERE s.ho_stock < 0 OR s.kl_stock < 0 OR s.rjpm_stock < 0 ORDER BY i.item_purchase_code",
+					  FROM tbl_item_stock s JOIN tbl_item_details i ON i.item_id = s.item_id WHERE i.item_type <> 8 AND (s.ho_stock < 0 OR s.kl_stock < 0 OR s.rjpm_stock < 0) ORDER BY i.item_purchase_code",
 		),
 		array(
 			'title' => 'Stock not matching its last movement',
@@ -42,10 +42,25 @@ function fnDailyChecks()
 		),
 		array(
 			'title' => 'Invoice line without a stock entry',
-			'note' => 'The invoice did not reduce the stock of this item.',
+			'note' => 'The saved invoice did not reduce the stock of this item.',
 			'sql' => "SELECT v.inv_refno AS `Invoice`, DATE_FORMAT(v.inv_date, '%d-%m-%Y') AS `Date`, i.item_purchase_code AS `Item code`, d.inv_qty AS `Qty`, CONCAT('invoice_print.php?inv_id=', v.inv_id) AS url
 					  FROM tbl_invoice v JOIN tbl_invoice_details d ON d.inv_id = v.inv_id JOIN tbl_item_details i ON i.item_id = d.item_id
-					  WHERE v.inv_date BETWEEN :from AND :to AND d.inv_qty > 0 AND NOT EXISTS (SELECT 1 FROM tbl_stock_flow f WHERE f.item_id = d.item_id AND f.trans_type = 'INV' AND f.trans_id = v.inv_id)",
+					  WHERE v.inv_status = 1 AND v.inv_date BETWEEN :from AND :to AND d.inv_qty > 0 AND NOT EXISTS (SELECT 1 FROM tbl_stock_flow f WHERE f.item_id = d.item_id AND f.trans_type = 'INV' AND f.trans_id = v.inv_id)",
+		),
+		array(
+			'title' => 'Invoice and stock not the same quantity',
+			'note' => 'The stock went down more or less than the invoice says, for example twice. Count the item and correct it by a stock adjustment.',
+			'sql' => "SELECT v.inv_refno AS `Invoice`, DATE_FORMAT(v.inv_date, '%d-%m-%Y') AS `Date`, i.item_purchase_code AS `Item code`, x.moved AS `Stock reduced`,
+						(SELECT IFNULL(SUM(d.inv_qty), 0) FROM tbl_invoice_details d WHERE d.inv_id = x.trans_id AND d.item_id = x.item_id) AS `Invoice qty`, CONCAT('invoice_print.php?inv_id=', v.inv_id) AS url
+					  FROM (SELECT trans_id, item_id, SUM(trans_qty) AS moved FROM tbl_stock_flow WHERE trans_type = 'INV' GROUP BY trans_id, item_id) x
+					  JOIN tbl_invoice v ON v.inv_id = x.trans_id JOIN tbl_item_details i ON i.item_id = x.item_id WHERE v.inv_date BETWEEN :from AND :to HAVING `Stock reduced` <> `Invoice qty`",
+		),
+		array(
+			'title' => 'Invoice left as draft',
+			'note' => 'Draft for more than 3 days: its goods are still in stock. Open it and click Save Invoice.',
+			'sql' => "SELECT v.inv_refno AS `Invoice`, DATE_FORMAT(v.inv_date, '%d-%m-%Y') AS `Date`, c.supp_name AS `Customer`, v.inv_tot_value AS `Value`,
+						CONCAT(CASE v.invoice_type WHEN 'Q' THEN 'quo_invoice' WHEN 'D' THEN 'dc_invoice' ELSE 'mng_invoice' END, '.php?inv_id=', v.inv_id) AS url
+					  FROM tbl_invoice v LEFT JOIN mst_supplier_new c ON c.supp_id = v.supp_id WHERE v.inv_status = 0 AND v.inv_date < DATE_SUB(CURDATE(), INTERVAL 3 DAY) ORDER BY v.inv_date DESC",
 		),
 		array(
 			'title' => 'Discount above the limit - quotation',

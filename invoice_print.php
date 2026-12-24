@@ -24,11 +24,11 @@ if ($_REQUEST['inv_id'] != "") {
 	if ($result->rowCount() > 0) {
 		$obj = $result->fetch(PDO::FETCH_OBJ);
 
-		$supp_name = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_name", "supp_status = 1 AND supp_id ", $obj->supp_id);
+		$supp_name = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_name", "supp_id", $obj->supp_id);
 
-		$supp_gst = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_gst", "supp_status = 1 AND supp_id ", $obj->supp_id);
+		$supp_gst = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_gst", "supp_id", $obj->supp_id);
 
-		$supp_pan = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_pan", "supp_status = 1 AND supp_id ", $obj->supp_id);
+		$supp_pan = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_pan", "supp_id", $obj->supp_id);
 
 		if ($obj->inv_date != "0000-00-00" && $obj->inv_date != "") {
 			$inv_date = date("d-m-Y", strtotime($obj->inv_date));
@@ -284,7 +284,7 @@ if ($_REQUEST['inv_id'] != "") {
 													<td colspan="2" style="background-color: #D3D3D3;"><b>STATE CODE</b></td>
                                                     <td colspan="4" align="left"><?php echo $branch_state_code; ?></td>
 													<td colspan="2" style="background-color: #D3D3D3;"><b>TIME OF INVOICE</b></td>
-                                                    <td colspan="2" align="left"><?php echo date('h:i:s'); ?></td>
+                                                    <td colspan="2" align="left"><?php echo date('h:i:s A', strtotime($obj->modify_date_time)); ?></td>
 													<td colspan="2" style="background-color: #D3D3D3;"><b>TRANSPORT CHARGES</b></td>
                                                     <td colspan="3" align="left"><?php echo $obj->inv_trans_charge; ?></td>
                                                 </tr>
@@ -293,7 +293,7 @@ if ($_REQUEST['inv_id'] != "") {
 													<td colspan="2" style="background-color: #D3D3D3;"><b>DC NO.</b></td>
                                                     <td colspan="2" align="left"><?php echo $obj->inv_dc_no; ?></td>
 													<td colspan="2" style="background-color: #D3D3D3;"><b>DC DATE</b></td>
-                                                    <td colspan="3" align="left"><?php echo date('d-m-Y', strtotime($obj->inv_dc_date)); ?></td>
+                                                    <td colspan="3" align="left"><?php echo $dc_date; ?></td>
                                                 </tr>
 
 												<tr>
@@ -394,9 +394,8 @@ if ($_REQUEST['inv_id'] != "") {
 
 														$hsn = $dbconn->GetSingleReconrd("mst_hsn", "hsn_code", "hsn_status='1' AND hsn_id", $gst_id);
 
-														$cgst = $dbconn->GetSingleReconrd("mst_hsn", "cgst", "hsn_status = '1' AND hsn_id", $gst_id);
-														$sgst = $dbconn->GetSingleReconrd("mst_hsn", "sgst", "hsn_status = '1' AND hsn_id", $gst_id);
-														$igst = $dbconn->GetSingleReconrd("mst_hsn", "igst", "hsn_status = '1' AND hsn_id", $gst_id);
+														$igst = $inv->vat;	// 2026-12-24 the GST saved on the invoice, was today's rate of the item's HSN
+														$cgst = $sgst = $igst / 2;
 
 
 														// $taxable_val = ($selling_price * $inv->inv_qty);
@@ -492,9 +491,9 @@ if ($_REQUEST['inv_id'] != "") {
 												 echo'<tr></tr>';
 												 $net_total = $item_val_no_tax + $tax_val1 + $tax_val2 + $tax_va3;
 												 $round_amt = round($net_total);
-												 $round_val = $net_total - $round_amt;
+												 $round_val = $round_amt - $net_total;	// 2026-12-24 the sign was the wrong way round
 												 $total_in_words = 'RUPEES '.ucwords(number_to_words(number_format($net_total,0,".",""))). "";
-												 $tax_amt = $tax_val1+$tax_val2+$tax_va3;
+												 $tax_amt = round($tax_val1+$tax_val2+$tax_va3, 2);	// 2026-12-24 to the paisa
 												
 												 $total_tax_amt = '<b>Total Tax Value : Rs.'.$tax_amt.'</b> &nbsp;&nbsp; RUPEES '.ucwords(number_to_words($tax_amt))."";
 

@@ -45,23 +45,23 @@ if ($searchByCode != '') {
     $searchQuery .= " and (a.inv_refno like '%" . $searchByCode . "%' ) ";
 }
 if ($searchBySupp != '') {
-    $searchQuery .= " and (a.supp_id = " . $searchBySupp . ") ";
+    $searchQuery .= " and (a.supp_id = " . (int)$searchBySupp . ") ";
 }
 if ($searchByInv != '') {
     if($searchByInv == 1){
-        $searchQuery .= " and (a.invoice_type =7) ";
+        $searchQuery .= " and (a.pay_id = 7) ";
     }else{
-         $searchQuery .= " and (a.invoice_type != 7) ";
+         $searchQuery .= " and (a.pay_id NOT IN (0, 7)) ";
      }
 }
 
 if ($searchByBranch != '') {
     
-    $searchQuery .= " and (a.branch_id =".$searchByBranch.") ";
+    $searchQuery .= " and (a.branch_id =".(int)$searchByBranch.") ";
 }
 if ($searchByYear != '') {
     
-    $searchQuery .= " and (a.inv_finyr =".$searchByYear.") ";
+    $searchQuery .= " and (a.inv_finyr =".(int)$searchByYear.") ";
 }
 
 
@@ -103,7 +103,7 @@ else
 
 }
 
-$sno = 1;
+$sno = $row + 1;	// 2026-12-24 goes on from the page before
 $itemRecords = $conn->query($itemQuery);
 $data = array();
 

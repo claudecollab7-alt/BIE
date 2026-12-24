@@ -8,6 +8,32 @@ dated one-liner near the top, just above the commented-out `ini_set` lines. Deta
 
 ---
 
+## 2026-12-24 - Invoice checked (direct, from quotation, from DC)
+
+Fourth round of the everyday-forms bug check. One optional script: `db/post_upload_241226_invoice_gst.sql` (GST amounts of old lines).
+
+**The three invoice forms** (`mng_invoice.php`, `quo_invoice.php`, `dc_invoice.php`, rules in the new `inc/common/invoice.php`)
+- A saved invoice cannot be changed or saved again. Its stock was reduced a second time; 16 old invoices show this. Another branch's invoice,
+  quotation or DC is refused.
+- A quotation or DC is invoiced once, and only when approved. Its item lines are read on the server and cannot be changed from the page.
+- Direct invoice: price is read on the server, discount follows the item's Min-Max (admin any), an item only once, quantity above zero.
+- Stock is checked at Save Invoice for direct and quotation invoices, labour left out. DC invoices are not checked, the goods have left.
+- GST of a line is worked out after the discount. The total is saved rounded to the rupee, as printed.
+- Pay mode: its own fields are needed. Cash is accepted when the notes cover the bill (it never was).
+- A draft keeps its own date. The discount was lost when an item was added. DC charges: 1,750 was saved as 1; the same charge replaces its line.
+- The form was sent twice on one click. "Saved" was shown when the save failed. Same-time edit warning.
+
+**Prints** (`invoice_print.php`, `quo_invoice_print.php`): GST % saved on the invoice, not today's HSN rate; IGST of a charge at its own rate;
+total tax with the GST of the charges; our own state code (quotation and DC invoices printed the customer's); sign of the round off;
+time of saving, not of printing; name and GST no. of an inactive customer; no 30-11--0001 for a blank DC date.
+**Amount in words** (`number_to_words`): fourteen, forty, ninety spelt right; paise no longer read as rupees.
+**List** (`inc/datatable/ajaxInvoiceList.php`): the Cash / Credit filter works, row numbers go on over the pages.
+**Daily Check**: two new checks, invoice and stock not the same quantity, invoice left as draft. Labour is not listed as stock below zero.
+
+Tests: `tests/invoice_test.php` new.
+
+---
+
 ## 2026-12-24 - Store Indent checked
 
 Third round of the everyday-forms bug check. No database script.

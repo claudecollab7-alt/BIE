@@ -21,6 +21,7 @@ function fnEditDoc($doc)
 		'PO_PREPARE' => array('id' => 'po_prepare_id', 'name' => 'PO Prepare', 'tables' => array('tbl_po_prepare', 'tbl_po_prepare_dets')),
 		'STORE_INDENT' => array('id' => 'si_id', 'name' => 'Store Indent', 'tables' => array('tbl_store_indent', 'tbl_store_indent_details')),
 		'GRN' => array('id' => 'grn_id', 'name' => 'GRN', 'tables' => array('tbl_grn', 'tbl_grn_details')),
+		'INVOICE' => array('id' => 'inv_id', 'name' => 'Invoice', 'tables' => array('tbl_invoice', 'tbl_invoice_details', 'tbl_invoice_pack_details', 'tbl_invoice_denomination_details')),
 	);
 	return $docs[$doc];
 }
