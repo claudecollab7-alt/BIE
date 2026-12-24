@@ -24,6 +24,7 @@ function fnEditDoc($doc)
 		'GRN_PAY' => array('id' => 'grn_id', 'name' => 'GRN payment', 'tables' => array('tbl_grn', 'tbl_grn_pay_receipt')),
 		'DC' => array('id' => 'dc_id', 'name' => 'DC', 'tables' => array('tbl_dc', 'tbl_dc_details', 'tbl_package_box_details')),
 		'QUOTATION' => array('id' => 'quo_id', 'name' => 'Quotation', 'tables' => array('tbl_quotation', 'tbl_quotation_details', 'tbl_quo_pack_details')),
+		'SO' => array('id' => 'so_id', 'name' => 'Sales Order', 'tables' => array('tbl_sales_order', 'tbl_sales_order_details', 'tbl_sales_order_pack_dts')),
 		'INVOICE' => array('id' => 'inv_id', 'name' => 'Invoice', 'tables' => array('tbl_invoice', 'tbl_invoice_details', 'tbl_invoice_pack_details', 'tbl_invoice_denomination_details')),
 	);
 	return $docs[$doc];

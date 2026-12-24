@@ -182,6 +182,9 @@ foreach ($quo_page as $row) {
    
     
 
+    if (!$own && $gen_so != '') {	// 2026-12-24 nor made into a sales order of the wrong branch
+        $gen_so = '<i class="fa fa-shopping-bag bg-edit-disabled mr-2"></i>';
+    }
     if (!$own && $invoice != '') {
         $invoice = '<i class="fa fa-list-alt bg-edit-disabled mr-2"></i>';
     }

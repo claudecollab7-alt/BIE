@@ -11,32 +11,18 @@ require_once("../common/dbhandler.php");
 $conn = new dbconnect();
 $dbconn = new dbhandler();
 
-$so_id = $_POST['id'];
-
-$supp_id = $dbconn->GetSingleReconrd("tbl_sales_order", "supp_id", "so_id", $so_id);
-// $supplier = $dbconn->GetSingleReconrd("mst_supplier_new", "concat(supp_name)", "supp_id", $supp_id);
-$so_slno = $dbconn->GetSingleReconrd("tbl_sales_order", "so_slno", "so_id", $so_id);
-$so_finyr = $dbconn->GetSingleReconrd("mst_finyear", "finyr", "finyr_active", 1);
-
-// $so_id = $_GET['so_id'];
-
-if ($so_id != "") {
-
-	$result = $conn->query("SELECT * FROM tbl_sales_order WHERE so_id = " . $so_id);
-
-	if ($result->rowCount() > 0) {
-		$obj = $result->fetch(PDO::FETCH_OBJ);
-
-		$supp_name = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_name", "supp_status = 1 AND supp_id ", $obj->supp_id);
-	}
+// 2026-12-24 the real sales order number (it was made up from the serial no. and this year)
+$so_id = isset($_POST['id']) ? (int)$_POST['id'] : 0;
+$obj = $conn->query("SELECT * FROM tbl_sales_order WHERE so_id = " . $so_id)->fetch(PDO::FETCH_OBJ);
+if (!$obj) {
+	die('Sales order not found~');
 }
-
-
+$supp_name = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_name", "supp_id", $obj->supp_id);
 
 $sales = '
 <div class=" row" id="">
    <div class="col-lg-7">
-		<label class="" style="text-align:left;">Approval for Credit Sales - <b>' .(leadingZeros($so_slno, 3)). '/BEN/SO' .$so_finyr.'</b></label>
+		<label class="" style="text-align:left;">Approval for Credit Sales - <b>' . $obj->so_refno . '</b></label>
     </div>
 	
 <div>';
@@ -49,15 +35,15 @@ $Credit = '
 
 		<table width="100%">
 
-			<tr><td width="30%">Customer</td><td>: <strong style="color:blue;">' . $supp_name . '</strong></td></tr>
+			<tr><td width="30%">Customer</td><td>: <strong style="color:blue;">' . htmlspecialchars($supp_name) . '</strong></td></tr>
 
-			<tr><td>SO No</td><td>: <strong style="color:blue;">' . leadingZeros($obj->so_slno, 3) . '</strong></td></tr>
+			<tr><td>SO No</td><td>: <strong style="color:blue;">' . $obj->so_refno . '</strong></td></tr>
 
 			<tr><td>SO Date</td><td>: <strong style="color:blue;">' . date("d-m-Y", strtotime($obj->so_date)) . '</strong></td></tr>
 
 			<tr><td>SO Value</td><td>: <strong style="color:red;">' . number_format($obj->item_net_val, 2) . '</strong></td></tr>
 
-			<tr><td>Accounts Remarks</td><td>: <strong style="color:blue;">' . $obj->pay_remarks . '</strong></td></tr>
+			<tr><td>Accounts Remarks</td><td>: <strong style="color:blue;">' . htmlspecialchars((string)$obj->pay_remarks) . '</strong></td></tr>
 
 		</table>
 

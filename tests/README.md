@@ -21,6 +21,7 @@ does not contain `test`. Do not upload this folder to the live server.
 | `php quotation_test.php` | Quotation: wrong values, prices, discount, GST, charges, edit lock, requote numbers, two users at once, print, list |
 | `php grn_pay_test.php` | GRN Payment: bill, bill copy, wrong payments, balance, one bill on several GRNs, branches, two users at once, list |
 | `php dc_test.php` | Delivery Challan: qty and stock limits, sales order, edit, packing, branches, two users at once, print, package list, list |
+| `php so_test.php` | Sales Order: values from the quotation, number, edit, accounts, approve, reject, cancel, branches, two users at once, print, list |
 | `php admin_pages_test.php` | Error Log and Daily Check pages, changed ids in the address |
 
 Every line says `ok` or `FAIL`; the last line gives the count.

@@ -8,6 +8,8 @@ $conn = new dbconnect();
 $dbconn = new dbhandler();
 // 2026-11-03 part qty (0.5, 1.25 - up to 3 decimals) shown without trailing zeros (fnQty); qty columns are decimal (db/post_upload_031126.sql)
 
+// 2026-12-24 own branch, staff who see every branch or the approver; GST from the sales order (it took today's rate, and for the charges the rate of the last item);
+//            discount and GST with decimals, round off to the paisa, sales order ref, the approver's own name
 // 2026-10-13 approve / reject for approvers in Task Settings (SALES_ORDER A) - was admin
 // 2026-10-13 approve / reject buttons follow the same role - they showed to every user (every user holds it to begin with)
 // 2026-10-15 revoke button for Revokers (SALES_ORDER R) once approved - back to in approval
@@ -16,6 +18,14 @@ $dbconn = new dbhandler();
 // ini_set('display_startup_errors', '1');
 // error_reporting(E_ALL);
 
+
+$_REQUEST['so_id'] = empty($_REQUEST['so_id']) ? 0 : (int)$_REQUEST['so_id'];
+$so_branch = db_value($conn, "SELECT bie_branch_id FROM tbl_sales_order WHERE so_id = :s", array(':s' => $_REQUEST['so_id']));
+if ($so_branch === '' || !($so_branch == $_SESSION['_user_branch'] || fnTaskCan('SALES_ORDER', 'W', $so_branch) || fnTaskCan('SALES_ORDER', 'A', $so_branch) || fnTaskCan('CREDIT_SALES', 'A', $so_branch) || fnTaskCan('SALES_RECEIPT', 'V', $so_branch))) {
+    $_SESSION['_msg_err'] = "Sales order not found, or it is of another branch..!";
+    header("location:lst_sales_order.php");
+    die();
+}
 
 $dis_count_val = $dbconn->GetSingleReconrd("tbl_sales_order_details", "so_discount", "so_id", $_REQUEST['so_id']);
 $dis_count = $dbconn->GetCount("tbl_sales_order_details", "so_discount>0 AND so_id", $_REQUEST['so_id']);
@@ -233,7 +243,7 @@ if ($obj->branch_id > 0) {
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta type="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-    <title><?php echo PAGE_TITLE; ?> - Direct Sales Order</title>
+    <title><?php echo PAGE_TITLE; ?> - Sales Order</title>
     <link rel="icon" href="favicon.ico" type="image/x-icon" />
     <?php include_once("inc/common/css-js.php"); ?>
 
@@ -249,7 +259,7 @@ if ($obj->branch_id > 0) {
             var element = document.getElementById('print_content1');
             var opt = {
                 margin: 0.5,
-                filename: '<?php echo $obj->quo_refno; ?>' + '.pdf',
+                filename: '<?php echo str_replace('/', '-', $obj->so_refno); ?>' + '.pdf',
                 image: {
                     type: 'jpeg',
                     quality: 1
@@ -338,7 +348,7 @@ if ($obj->branch_id > 0) {
                                                 </tr>
                                                 <tr>
                                                     <td colspan="3"><b>SO DATE</b></td>
-                                                    <td colspan="5"><?php echo date('d-m-Y', strtotime($sales_date)); ?></td>
+                                                    <td colspan="5"><?php echo date('d-m-Y', strtotime($sales_date)) . (trim($obj->so_ref) != '' ? ' &nbsp; <b>REF :</b> ' . htmlspecialchars($obj->so_ref) : ''); ?></td>
                                                 </tr>
                                                 </tr>
                                                 <tr>
@@ -379,7 +389,7 @@ if ($obj->branch_id > 0) {
                                                     <td width="<?php echo $pre_hsn; ?>">HSN Code</td>
                                                     <td width="<?php echo $pre_rte; ?>">Rate</td>
                                                     <td width="<?php echo $pre_qty; ?>">Qty</td>
-                                                    <td colspan="" width="<?php echo $pre_unit; ?>"">Unit</td>
+                                                    <td colspan="" width="<?php echo $pre_unit; ?>">Unit</td>
                                                    
                                                    
                                                    <?php
@@ -454,14 +464,14 @@ if ($obj->branch_id > 0) {
                                                         $igst = $quo->vat;
 
                                                         if ($common_state == $branch_state_code) {
-                                                            $hsn->cgst = $hsn->sgst = $hsn->igst / 2;
+                                                            $hsn->cgst = $hsn->sgst = $quo->so_vat / 2;
 
                                                             $gst1 = $hsn->cgst;
                                                             $val1 = (($item_value * $gst1) / 100);
                                                             $gst2 = $hsn->sgst;
                                                             $val2 = (($item_value * $gst2) / 100);
                                                         } else {
-                                                            $gst3 = $hsn->igst;
+                                                            $gst3 = $quo->so_vat;
                                                             $val3 = (($item_value * $gst3) / 100);
                                                         }
 
@@ -489,7 +499,7 @@ if ($obj->branch_id > 0) {
 
                                                         if ($dis_count > 0) {
 
-                                                            echo ' <td colspan = "1"  align="center">' . number_format($quo->so_discount, 0) . "%" . '</td>';
+                                                            echo ' <td colspan = "1"  align="center">' . (float)$quo->so_discount . "%" . '</td>';
                                                         }
 
                                                         echo ' <td colspan = "2" align="right">' . number_format($quo->so_value, 2) . '</td>';
@@ -532,7 +542,7 @@ if ($obj->branch_id > 0) {
 
 
                                                     <tr>
-                                                        <td colspan="9" <?php echo $col_su_tot; ?>" align="right"><b>SUB TOTAL</b></td>
+                                                        <td colspan="9" align="right"><b>SUB TOTAL</b></td>
                                                         <td align="right"><b><?php echo ($item_val_no_tax > 0) ? number_format($item_val_no_tax, 2) : ''; ?></b></td>
                                                         <?php
                                                         if ($common_state == $branch_state_code) {  ?>
@@ -601,12 +611,12 @@ if ($obj->branch_id > 0) {
 
 
                                                         if ($common_state == $branch_state_code) {
-                                                            $cgst_vat = $hsn->cgst;
+                                                            $cgst_vat = $pack->pack_vat / 2;
                                                             $cgst_val = (($taxable_charge * $cgst_vat) / 100);
-                                                            $sgst_vat = $hsn->sgst;
+                                                            $sgst_vat = $pack->pack_vat / 2;
                                                             $sgst_val = (($taxable_charge * $sgst_vat) / 100);
                                                         } else {
-                                                            $igst_vat = $hsn->igst;
+                                                            $igst_vat = $pack->pack_vat;
                                                             $igst_val = (($taxable_charge * $igst_vat) / 100);
                                                         }
 
@@ -638,10 +648,10 @@ if ($obj->branch_id > 0) {
                                                                 echo "
                                                                 <td colspan='2'align = 'right'>" . number_format($taxable_charge, 2) . "</td>
 
-                                                                <td colspan='1' align = 'center'>" . number_format($cgst_vat) . "%</td>
+                                                                <td colspan='1' align = 'center'>" . (float)$cgst_vat . "%</td>
 
                                                                    <td colspan='1' align = 'right'>" . number_format($cgst_val, 2) . "</td>
-                                                                   <td colspan='1' align = 'center'>" . number_format($sgst_vat) . "%</td>
+                                                                   <td colspan='1' align = 'center'>" . (float)$sgst_vat . "%</td>
                                                                    <td colspan='2' align = 'right'>" . number_format($sgst_val, 2) . "</td>";
                                                             } else {
 
@@ -649,7 +659,7 @@ if ($obj->branch_id > 0) {
 
                                                                 
 
-                                                                <td colspan='2' align = 'center'>" . number_format($igst_vat) . "%</td>
+                                                                <td colspan='2' align = 'center'>" . (float)$igst_vat . "%</td>
 
                                                                   <td  colspan='3' align = 'right'>" . number_format($igst_val, 2) . "</td>";
                                                             }
@@ -677,13 +687,13 @@ if ($obj->branch_id > 0) {
 
                                                             if ($common_state == $branch_state_code) {
 
-                                                                echo " <td colspan='2' align = 'right'>" . number_format($cgst_vat) . "%</td>
+                                                                echo " <td colspan='2' align = 'right'>" . (float)$cgst_vat . "%</td>
                                                                    <td colspan='1' align = 'right'>" . number_format($cgst_val, 2) . "</td>
-                                                                   <td colspan='1' align = 'right'>" . number_format($sgst_vat) . "%</td>
+                                                                   <td colspan='1' align = 'right'>" . (float)$sgst_vat . "%</td>
                                                                    <td colspan='2' align = 'right'>" . number_format($sgst_val, 2) . "</td>";
                                                             } else {
 
-                                                                echo "<td  colspan='3' align = 'center'>" . number_format($igst_vat) . "%</td>
+                                                                echo "<td  colspan='3' align = 'center'>" . (float)$igst_vat . "%</td>
 
                                                                   <td  colspan='3' align = 'right'>" . number_format($igst_val, 2) . "</td>";
                                                             }
@@ -710,7 +720,7 @@ if ($obj->branch_id > 0) {
 
                                                     <tr>
 
-                                                        <td colspan="9" <?php echo $col_tot; ?>" align="right"><b>TOTAL</b></td>
+                                                        <td colspan="9" align="right"><b>TOTAL</b></td>
                                                         <td align="right"><b><?php echo  number_format($taxable_tot, 2); ?></b></td>
                                                         <?php
                                                         if ($common_state == $branch_state_code) {  ?>
@@ -752,9 +762,7 @@ if ($obj->branch_id > 0) {
 
                                                 $tax_in_word = 'RUPEES ' . ucwords(number_to_words(number_format($net_tax_total, 0, ".", ""))) . "Rupees ONLY Only";
 
-                                                $number = $net_total;
-                                                $precision = 2;
-                                                $net_total = substr(number_format($number, $precision + 1, '.', ''), 0, -1);
+                                                $net_total = round($net_total, 2);
 
                                                 $round_amt = round($net_total);
                                                 $round_val = $round_amt - $net_total;
@@ -764,14 +772,14 @@ if ($obj->branch_id > 0) {
                                                 <?php if ($dis_count > 0) { ?>
                                                     <tr>
                                                         <?php if ($common_state == $branch_state_code) { ?>
-                                                            <td height="" colspan="13" <?php echo $col_rou; ?>" align="right"><b>Round Off (+/-)</b></td>
+                                                            <td height="" colspan="13" align="right"><b>Round Off (+/-)</b></td>
                                                             <td align="right" colspan=""><?php echo number_format($round_val, 2); ?></td>
 
 
                                                         <?php } else { ?>
 
 
-                                                            <td colspan="13" <?php echo $col_rou; ?>" align="right"><b>Round Off (+/-)</b></td>
+                                                            <td colspan="13" align="right"><b>Round Off (+/-)</b></td>
                                                             <td align="right" colspan=" "><?php echo number_format($round_val, 2); ?></td>
 
 
@@ -796,7 +804,7 @@ if ($obj->branch_id > 0) {
                                                 <?php } ?>
                                                 <tr>
                                                     <?php if ($dis_count > 0) { ?>
-                                                        <td colspan="13" <?php echo $col_rou; ?>" align="right"><b>GRAND TOTAL VALUE (In Figure)</b></td>
+                                                        <td colspan="13" align="right"><b>GRAND TOTAL VALUE (In Figure)</b></td>
                                                         <td align="right" colspan="2"><b><?php echo number_format(round($net_total), 2) ?></b></td>
                                                     <?php } else { ?>
                                                         <td colspan="<?php echo $col_rou; ?>" align="right"><b>GRAND TOTAL VALUE (In Figure)</b></td>
@@ -943,16 +951,13 @@ if ($obj->branch_id > 0) {
                                         
                                         <br>
                                         <div class="row">
-                                            <?php if ($obj->pay_status != 3 && $obj->pay_status != 4 && $obj->so_credit_days <= 0) { ?>
-
                                                 <div class="col-md-12">
                                                     <div class="form-group">
                                                         <label>Remarks </label>
-                                                        <textarea name="so_remarks" id="so_remarks" class="form-control" rows="2" maxlength="250"><?php echo $obj->so_remarks; ?></textarea>
+                                                        <textarea name="so_remarks" id="so_remarks" class="form-control" rows="2" maxlength="250"></textarea>
                                                     </div>
                                                 </div>
                                         </div>
-                                        <?php } ?>
                                         <?php
                                     }
                                 } ?>
@@ -986,7 +991,7 @@ if ($obj->branch_id > 0) {
                                 <?php
                                 if ($obj->so_approve_status != 0) {
                                 ?>
-                                    <div class="rec_create_dets"><b>Approved by : </b><?php echo $dbconn->GetSingleReconrd("tbl_user", "usr_name", "usr_id ", $obj->so_id) . ' on ' . date('d-M-y @ H:i', strtotime($obj->so_approve_date_time)); ?></b>
+                                    <div class="rec_create_dets"><b><?php echo $obj->so_approve_status == 2 ? 'Rejected' : 'Approved'; ?> by : </b><?php echo $dbconn->GetSingleReconrd("tbl_user", "usr_name", "usr_id", $obj->so_approve_by) . ' on ' . date('d-M-y @ H:i', strtotime($obj->so_approve_date_time)); ?></b>
                                     </div>
                                 <?php
                                 }
@@ -1045,7 +1050,7 @@ if ($obj->branch_id > 0) {
 
     $('#REJECT').click(function() {
 
-        if ($('#so_remarks').val() == '') {
+        if ($.trim($('#so_remarks').val() || '') == '') {
             alert("Please enter the  Rejection Remarks..!");
             $('#so_remarks').focus();
             return false;

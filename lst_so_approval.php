@@ -9,9 +9,9 @@ $conn = new dbconnect();
 $dbconn = new dbhandler();
 
 // 2026-10-13 list limited to the branches the user approves for (CREDIT_APPROVE in task_queues.php), the same rule as its dashboard tile
-    ini_set('display_errors', '1');
-    ini_set('display_startup_errors', '1');
-    error_reporting(E_ALL);
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
 ?>
 
 

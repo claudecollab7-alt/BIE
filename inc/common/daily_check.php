@@ -56,6 +56,15 @@ function fnDailyChecks()
 					  JOIN tbl_invoice v ON v.inv_id = x.trans_id JOIN tbl_item_details i ON i.item_id = x.item_id WHERE v.inv_date BETWEEN :from AND :to HAVING `Stock reduced` <> `Invoice qty`",
 		),
 		array(
+			'title' => 'Sales order left waiting',
+			'note' => 'Not approved for more than 7 days. Send it on, approve it, or cancel it when the customer does not want it.',
+			'sql' => "SELECT o.so_refno AS `Sales order`, DATE_FORMAT(o.so_date, '%d-%m-%Y') AS `Date`, s.supp_name AS `Customer`, o.item_net_val AS `Value`,
+						CASE WHEN o.so_status = 4 THEN 'Rejected' WHEN o.accounts_status = 0 THEN 'Not sent to accounts' WHEN o.so_verify_status = 0 THEN 'In accounts' WHEN o.pay_status = 3 THEN 'Credit approval' ELSE 'In approval' END AS `Waiting at`,
+						CONCAT('print_sales_order.php?so_id=', o.so_id) AS url
+					  FROM tbl_sales_order o LEFT JOIN mst_supplier_new s ON s.supp_id = o.supp_id
+					  WHERE o.so_cancel_status = 0 AND o.so_status IN (1, 4) AND NOT (o.so_approve_status = 3 AND o.pay_status = 4) AND o.so_date < DATE_SUB(CURDATE(), INTERVAL 7 DAY) ORDER BY o.so_date DESC",
+		),
+		array(
 			'title' => 'Delivery challan not invoiced',
 			'note' => 'Not invoiced for more than 3 days. The goods are still in stock here, they go out when the invoice is saved.',
 			'sql' => "SELECT c.dc_refno AS `DC`, DATE_FORMAT(c.dc_date, '%d-%m-%Y') AS `Date`, s.supp_name AS `Customer`,

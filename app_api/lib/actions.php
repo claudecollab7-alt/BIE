@@ -33,7 +33,7 @@ function bie_update($me, $sql, $params, $done)
 // inc/cis_ajax/jquery_so_approval.php
 function bie_act_so_approve($id, $remarks, $in, $me)
 {
-	return bie_update($me, "UPDATE tbl_sales_order SET so_approve_status = 1, so_approve_by = :by, so_approve_date_time = :dtm, so_remarks = :rem, so_status = 5
+	return bie_update($me, "UPDATE tbl_sales_order SET so_approve_status = 1, so_approve_by = :by, so_approve_date_time = :dtm, so_remarks = COALESCE(NULLIF(:rem, ''), so_remarks), so_status = 5
 							WHERE so_id = :id AND so_verify_status = 1 AND so_status = 1",
 		array(':by' => $me['uid'], ':dtm' => date('Y-m-d H:i:s'), ':rem' => $remarks, ':id' => $id), 'Sales Order approved.');
 }

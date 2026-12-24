@@ -8,6 +8,40 @@ dated one-liner near the top, just above the commented-out `ini_set` lines. Deta
 
 ---
 
+## 2026-12-24 - Sales Order checked
+
+Eighth round of the everyday-forms bug check. No database script.
+
+**Sales Order form** (`gen_so.php`, rules in the new `inc/common/so.php`)
+- Items, quantities, prices, charges, customer and total come from the approved quotation at each save. They were taken from the page and could be changed there.
+- An edit keeps its number. It could take the last number of the year again, so two sales orders could have one number. Two saves at the same moment too.
+- One quotation gives one sales order. A quotation that is not approved, deleted, invoiced or of another branch is refused.
+- A sales order in accounts, approved or cancelled cannot be changed by its address.
+- "Sales Order Ref" is saved, shown and printed. It was never saved: blank on every sales order.
+- The date of a new sales order starts with today. It started with the date of the quotation. It can still be changed.
+- "Send to Accounts" saves what was typed before it sends. The typed changes were lost.
+- A rejected sales order shows the reason and can be sent for approval again with "Send for Approval". It was stuck.
+- A fixed charge such as "1,750 - FA" keeps its value. It was saved as 1. The amounts were right.
+- The branch can only be a branch of the customer. Same-time edit warning.
+
+**Approval and cancel** (`print_sales_order.php`, `inc/cis_ajax/jquery_so_approval.php`, `modal_so_reject_dets.php`)
+- A rejection needs a reason and its date is saved. Approved without remarks, the remarks of the sales order stay (also in `app_api`).
+- Cancel needs a reason, works once, and only until a DC is made.
+
+**Sales Order print** (`print_sales_order.php`)
+- GST of each item and charge is the one saved on the sales order, not the rate of today.
+- Discount and GST with decimals, round off, customer reference, right name at "Approved by", file name of the PDF.
+- Not for users of another branch who do not see every branch.
+
+**List** (`inc/datatable/ajaxSaleslist.php`): a cancelled or rejected sales order with credit days was shown as Approved; a second draft DC as Despatched. Row numbers go on over the pages, search by date as shown, links of the own branch only.
+**Popups**: the real sales order number; they showed a made-up one. The money received is shown before a cancel.
+**Quotation list**: no "Generate Sales Order" for a quotation of another branch.
+**Daily Check**: new check, sales order not approved for more than 7 days.
+
+Tests: `tests/so_test.php` new.
+
+---
+
 ## 2026-12-24 - Delivery Challan checked
 
 Seventh round of the everyday-forms bug check. No database script.
