@@ -17,6 +17,7 @@ isAdmin();
 //ini_set('display_errors', '1');ini_set('display_startup_errors', '1');error_reporting(E_ALL);
 
 $conn = new dbconnect();
+fnPrintFound($conn, 'tbl_purchase_order', 'po_id', 'PO', 'lst_direct_po.php');	// 2026-12-25
 $dbconn = new dbhandler();
 
 $po_date = date("Y-m-d");

@@ -211,12 +211,13 @@ else
                                     echo '<table class="table table-xs invoice_tbl" id="rpt_db_table">
 										  <thead>
 										    <tr style="display:none">
-												<th colspan="10"><center><b>Item Stock History - Item Stock - Report</b><br>as on '
+												<th colspan="11"><center><b>Item Stock History - Item Stock - Report</b><br>as on '
                                         . date("d-M-Y", strtotime($from_dt)) . ' - ' . date("d-M-Y", strtotime($to_dt)) . '' . $itemName . ' </center></th>
 											</tr>
 															<tr class="rpt_heading">
 																<th><b>#</b></th>
 																<th><b>Date</b></th>
+												<th><b>Branch</b></th>
 																<th><b>Type</b></th>
 																<th><b>Ref Code</b></th>
 																<th><b>Before Qty</b></th>
@@ -232,6 +233,7 @@ else
 
 
 
+                                    $m_branch = $dbconn->GetMap("SELECT branch_id, branch_name FROM mst_branch");	// 2026-12-25 every branch is listed here, so the branch is shown
                                     $SQL = " SELECT * FROM tbl_stock_flow
 											 WHERE trans_qty > 0 AND trans_date between '" . $from_dt . "' AND '" . $to_dt . "'
                                              AND item_id ='" . $_REQUEST['item_id'] . "' ORDER BY auto_id asc ";
@@ -313,6 +315,7 @@ else
 
 												       <td>' . $Sno . '</td>
 												        <td align="center">' . date('d-m-y', strtotime($obj->trans_date)) . '</td>
+												<td align="center">' . $dbconn->MapValue($m_branch, $obj->branch_id) . '</td>
 												        <td align="center">' . $trans_type . '</td>
 												        <td align="center">' . $trans_code . '</td>
 												        <td>' . $obj->before_qty . '</td>
@@ -326,7 +329,7 @@ else
                                         }
                                     } else {
                                         echo ' <tr class="font-weight-semibold rpt_footer ">
-											            <td colspan="9" align="center">No History found..!</td>
+											            <td colspan="10" align="center">No History found..!</td>
 											  </tr>';
                                     }
 

@@ -10,6 +10,7 @@ isAdmin();
 //ini_set('display_errors', '1');ini_set('display_startup_errors', '1');error_reporting(E_ALL);
 
 $conn = new dbconnect();
+fnPrintFound($conn, 'tbl_invoice', 'inv_id', 'Invoice', 'invoice_list.php');	// 2026-12-25
 $dbconn = new dbhandler();
 // 2026-10-30 invoice qty may be a part qty (0.5) - shown up to 3 decimals without trailing zeros (fnQty)
 // 2026-11-11 Created by / on from created_by / created_dtm (modify_by is now the last change); no date shown when the row has none

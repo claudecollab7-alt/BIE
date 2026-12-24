@@ -186,7 +186,7 @@ else
                                         $branch_name =  $dbconn->GetSingleReconrd("mst_branch", "branch_name", "branch_id", $_REQUEST['branch_id']);
 
                                         if ($_REQUEST['keyword'] != '')
-                                            $keyword = " | " . $_REQUEST['keyword'];
+                                            $keyword = " | " . fnV($_REQUEST['keyword']);
                                         else
                                             $keyword = '';
 

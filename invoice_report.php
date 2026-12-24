@@ -210,7 +210,7 @@ else
                                         else
                                             $customer = '';
                                         if ($_REQUEST['keyword'] != '')
-                                            $keyword = " | " . $_REQUEST['keyword'];
+                                            $keyword = " | " . fnV($_REQUEST['keyword']);
                                         else
                                             $keyword = '';
 
@@ -259,7 +259,7 @@ else
                                         $SQL = "SELECT *,a.supp_id as supp_id, b.supp_name FROM tbl_invoice AS a LEFT JOIN mst_supplier_new AS b ON b.supp_id = a.supp_id  WHERE a.inv_status = '1'";
 
                                         if ($_REQUEST['keyword'] != "") {
-                                            $SQL .= " AND (a.inv_slno = '" . fnSqlText($_REQUEST['keyword']) . "' )";
+                                            $SQL .= " AND (a.inv_slno = '" . fnSqlText($_REQUEST['keyword']) . "' OR a.inv_refno = '" . fnSqlText($_REQUEST['keyword']) . "')";	// 2026-12-25 the full number can be typed too
                                         }
 
                                         if ($_REQUEST['supp_id'] != "") {

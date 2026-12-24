@@ -26,7 +26,7 @@ if (preg_match('#/inc/(cis_ajax|datatable|auto|popup)/#', str_replace('\\', '/',
 function fnIdGuard($data)
 {
 	foreach ($data as $k => $v) {
-		if (!preg_match('/(^|_)ids?$|^(txtHid|atten_year|atten_month|start|length)$/i', (string)$k) || stripos((string)$k, 'mail') !== false) {
+		if (!preg_match('/(^|_)ids?$|^(txtHid|atten_year|atten_month|start|length|searchBy(Branch|Department|Designation|EmployeeType|Year))$/i', (string)$k) || stripos((string)$k, 'mail') !== false) {
 			continue;
 		}
 		foreach ((array)$v as $x) {
@@ -45,6 +45,18 @@ fnIdGuard($_POST);
 if (!headers_sent()) {
 	header('X-Frame-Options: SAMEORIGIN');
 	header('X-Content-Type-Options: nosniff');
+}
+
+// 2026-12-25 a print opened with a number that is not there (old link, no number) stopped half way: back to the list instead
+function fnPrintFound($conn, $table, $col, $name, $list)
+{
+	$id = isset($_REQUEST[$col]) ? (int)$_REQUEST[$col] : 0;
+	if ($conn->query("SELECT COUNT(*) FROM " . $table . " WHERE " . $col . " = " . $id)->fetchColumn() == 0) {
+		$_SESSION['_msg_err'] = $name . " not found..!";
+		header("location:" . $list);
+		die();
+	}
+	$_REQUEST[$col] = $id;
 }
 
 // 2026-12-25 User Rights: pages of Settings, Masters, HR, item prices and stock open only for a user who has the menu.
@@ -125,7 +137,8 @@ function fnSqlText($s)
 // sort column sent by a list: a plain column name (or alias.column), else the first selected column
 function fnSqlColumn($s)
 {
-	return preg_match('/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$/', (string)$s) ? $s : '1';
+	// 2026-12-25 the S.No column is only counted on the screen, a click on its heading stopped the list
+	return (string)$s != 'sno' && preg_match('/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$/', (string)$s) ? $s : '1';
 }
 
 // sort direction sent by a list: asc or desc only

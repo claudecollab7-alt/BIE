@@ -5,6 +5,7 @@ require_once("inc/common/userclass.php");
 isAdmin();
 
 $conn = new dbconnect();
+fnPrintFound($conn, 'tbl_proforma', 'pro_id', 'Proforma', 'lst_quotation.php');	// 2026-12-25
 $dbconn = new dbhandler();
 // 2026-12-24 sales order no. and date of a credit sales order printed too - they were blank until it had the second approval
 // 2026-11-03 part qty (0.5, 1.25 - up to 3 decimals) shown without trailing zeros (fnQty); qty columns are decimal (db/post_upload_031126.sql)

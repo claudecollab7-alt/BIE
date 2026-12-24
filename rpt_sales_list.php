@@ -270,21 +270,18 @@ else
                                             WHERE c.item_status = 1   ORDER BY c.supp_id asc ";
                                     }*/
 
-                                    $SQL = "SELECT *,b.supp_id as suppid FROM tbl_invoice_details as a 
-                                            LEFT JOIN tbl_invoice as b ON a.inv_id = b.inv_id
-                                            LEFT JOIN mst_supplier_new as d ON b.supp_id = d.supp_id
-                                            LEFT JOIN tbl_item_details as c on a.item_id = c.item_id 
-                                            WHERE 1 = 1";
+                                    // 2026-12-25 one row for each invoice with its total (every item line was shown as an invoice)
+                                    $SQL = "SELECT b.*, b.supp_id as suppid, b.inv_tot_value as net_value FROM tbl_invoice as b WHERE b.inv_status = 1";
 
                                     if ($_REQUEST['supp_id'] != '') {
-                                        $SQL .= " AND d.supp_id=" . $_REQUEST['supp_id'];
+                                        $SQL .= " AND b.supp_id=" . $_REQUEST['supp_id'];
                                     }
                                       if ($_REQUEST['pay_id'] != '') {
 
                                         $SQL .= " AND b.pay_id=" . $_REQUEST['pay_id'];
                                     }
 
-                                    $SQL .= " AND inv_date between '" . $from_dt . "' AND '" . $to_dt . "' order by b.supp_id asc";
+                                    $SQL .= " AND inv_date between '" . $from_dt . "' AND '" . $to_dt . "' order by b.supp_id asc, b.inv_id";
 
 
                                     //echo $SQL;

@@ -7,6 +7,7 @@ isAdmin();
 
 
 $conn = new dbconnect();
+fnPrintFound($conn, 'tbl_po_prepare', 'po_prepare_id', 'PO Prepare', 'po_prepare_list.php');	// 2026-12-25
 $dbconn = new dbhandler();
 
 // 2026-10-13 _userid (never set at login) replaced by _user_id

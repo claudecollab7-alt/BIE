@@ -10,6 +10,7 @@ isAdmin();
 
 
 $conn = new dbconnect();
+fnPrintFound($conn, 'tbl_invoice', 'inv_id', 'Invoice', 'invoice_list.php');	// 2026-12-25
 $dbconn = new dbhandler();
 // 2026-12-24 sales order no. and date of a credit sales order printed too - they were blank until it had the second approval
 // 2026-10-30 invoice qty may be a part qty (0.5) - shown up to 3 decimals without trailing zeros (fnQty)
