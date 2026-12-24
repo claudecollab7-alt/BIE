@@ -56,6 +56,38 @@ function fnDailyChecks()
 					  JOIN tbl_invoice v ON v.inv_id = x.trans_id JOIN tbl_item_details i ON i.item_id = x.item_id WHERE v.inv_date BETWEEN :from AND :to HAVING `Stock reduced` <> `Invoice qty`",
 		),
 		array(
+			'title' => 'Sales order left waiting',
+			'note' => 'Not approved for more than 7 days. Send it on, approve it, or cancel it when the customer does not want it.',
+			'sql' => "SELECT o.so_refno AS `Sales order`, DATE_FORMAT(o.so_date, '%d-%m-%Y') AS `Date`, s.supp_name AS `Customer`, o.item_net_val AS `Value`,
+						CASE WHEN o.so_status = 4 THEN 'Rejected' WHEN o.accounts_status = 0 THEN 'Not sent to accounts' WHEN o.so_verify_status = 0 THEN 'In accounts' WHEN o.pay_status = 3 THEN 'Credit approval' ELSE 'In approval' END AS `Waiting at`,
+						CONCAT('print_sales_order.php?so_id=', o.so_id) AS url
+					  FROM tbl_sales_order o LEFT JOIN mst_supplier_new s ON s.supp_id = o.supp_id
+					  WHERE o.so_cancel_status = 0 AND o.so_status IN (1, 4) AND NOT (o.so_approve_status = 3 AND o.pay_status = 4) AND o.so_date < DATE_SUB(CURDATE(), INTERVAL 7 DAY) ORDER BY o.so_date DESC",
+		),
+		array(
+			'title' => 'Received more than the sales order',
+			'note' => 'The receipts are more than Rs. 10 above the value of the sales order. The same payment may be entered twice.',
+			'sql' => "SELECT o.so_refno AS `Sales order`, s.supp_name AS `Customer`, o.item_net_val AS `Value`, SUM(r.pay_amount) AS `Received`, DATE_FORMAT(MAX(r.pay_date), '%d-%m-%Y') AS `Last receipt`,
+						CONCAT('pay_receipt.php?so_id=', o.so_id) AS url
+					  FROM tbl_sales_order o JOIN tbl_receipt r ON r.so_id = o.so_id AND r.pay_status = 0 LEFT JOIN mst_supplier_new s ON s.supp_id = o.supp_id
+					  GROUP BY o.so_id HAVING `Received` > `Value` + 10 AND MAX(r.pay_date) BETWEEN :from AND :to ORDER BY MAX(r.pay_date) DESC",
+		),
+		array(
+			'title' => 'Credit sales past the due date',
+			'note' => 'The credit days are over and no full receipt is entered. Ask for the money, or enter the receipt when it is paid. As of now, for every date.',
+			'sql' => "SELECT o.so_refno AS `Sales order`, s.supp_name AS `Customer`, o.item_net_val AS `Value`, o.bal_value AS `Balance`, DATE_FORMAT(o.so_credit_due_date, '%d-%m-%Y') AS `Due date`,
+						CONCAT('pay_receipt.php?so_id=', o.so_id) AS url
+					  FROM tbl_sales_order o LEFT JOIN mst_supplier_new s ON s.supp_id = o.supp_id
+					  WHERE o.so_cancel_status = 0 AND o.pay_status = 4 AND o.bal_value > 10 AND o.so_credit_due_date BETWEEN '2000-01-01' AND DATE_SUB(CURDATE(), INTERVAL 1 DAY) ORDER BY o.so_credit_due_date DESC",
+		),
+		array(
+			'title' => 'Delivery challan not invoiced',
+			'note' => 'Not invoiced for more than 3 days. The goods are still in stock here, they go out when the invoice is saved.',
+			'sql' => "SELECT c.dc_refno AS `DC`, DATE_FORMAT(c.dc_date, '%d-%m-%Y') AS `Date`, s.supp_name AS `Customer`,
+						CASE WHEN c.dc_approve_status = 1 THEN 'Approved' WHEN c.dc_approve_status = 2 THEN 'Rejected' WHEN c.dc_verify_status = 1 THEN 'In approval' ELSE 'Draft' END AS `Status`, CONCAT('dc_print.php?dc_id=', c.dc_id) AS url
+					  FROM tbl_dc c LEFT JOIN mst_supplier_new s ON s.supp_id = c.supp_id WHERE c.dc_status = 1 AND c.dc_inv_status = 0 AND c.dc_date < DATE_SUB(CURDATE(), INTERVAL 3 DAY) ORDER BY c.dc_date DESC",
+		),
+		array(
 			'title' => 'Invoice left as draft',
 			'note' => 'Draft for more than 3 days: its goods are still in stock. Open it and click Save Invoice.',
 			'sql' => "SELECT v.inv_refno AS `Invoice`, DATE_FORMAT(v.inv_date, '%d-%m-%Y') AS `Date`, c.supp_name AS `Customer`, v.inv_tot_value AS `Value`,
@@ -123,6 +155,18 @@ function fnDailyChecks()
 			'note' => 'Draft for more than 3 days: its goods are not in stock. Save it or cancel it.',
 			'sql' => "SELECT g.grn_ref_code AS `GRN`, DATE_FORMAT(g.grn_date, '%d-%m-%Y') AS `Date`, p.po_refno AS `PO`, CONCAT('grn_add.php?grn_id=', g.grn_id) AS url
 					  FROM tbl_grn g LEFT JOIN tbl_purchase_order p ON p.po_id = g.po_id WHERE g.grn_status < 2 AND g.grn_cancel_status <> 1 AND g.grn_date < DATE_SUB(CURDATE(), INTERVAL 3 DAY) ORDER BY g.grn_date DESC",
+		),
+		array(
+			'title' => 'Supplier bill entered on two GRNs',
+			'note' => 'The bills of these GRNs, which have the same party bill no., come to more than their goods as per PO. The bill may be entered twice, or paid twice.',
+			'sql' => "SELECT c.supp_name AS `Supplier`, g.grn_refno AS `Party bill`, GROUP_CONCAT(g.grn_ref_code, ': ', g.grn_pay_amount, IF(g.grn_pay_finished_status = 3, ' paid', '') ORDER BY g.grn_id SEPARATOR ', ') AS `GRN and bill`,
+						SUM(g.grn_pay_amount) AS `Bills`, ROUND(SUM(v.goods), 2) AS `Goods as per PO`, CONCAT('grn_pay_receipt.php?grn_id=', MAX(g.grn_id)) AS url
+					  FROM tbl_grn g JOIN mst_supplier_new c ON c.supp_id = g.supp_id
+					  JOIN (SELECT d.grn_id, SUM(d.grn_accepted_qty * x.unit_net) AS goods FROM tbl_grn_details d JOIN tbl_grn h ON h.grn_id = d.grn_id
+						JOIN (SELECT po_id, item_id, SUM(net_value) / NULLIF(SUM(po_qty), 0) AS unit_net FROM tbl_purchase_order_details GROUP BY po_id, item_id) x ON x.po_id = h.po_id AND x.item_id = d.grn_item_id
+						GROUP BY d.grn_id) v ON v.grn_id = g.grn_id
+					  WHERE g.grn_status = 2 AND g.grn_pay_amount > 1 AND TRIM(g.grn_refno) <> '' GROUP BY g.supp_id, TRIM(g.grn_refno)
+					  HAVING COUNT(*) > 1 AND `Bills` > `Goods as per PO` * 1.05 + 100 AND MAX(g.grn_date) BETWEEN :from AND :to ORDER BY MAX(g.grn_date) DESC",
 		),
 		$twice('Same quotation number twice', 'tbl_quotation', 'quo_refno', 'quo_date', 'rec_del_status = 0'),
 		$twice('Same sales order number twice', 'tbl_sales_order', 'so_refno', 'so_date', '1 = 1'),

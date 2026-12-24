@@ -10,6 +10,7 @@ require_once("../common/access.php");
 $conn = new dbconnect();
 $dbconn = new dbhandler();
 
+// 2026-12-24 row numbers go on over the pages; blank party bill date is not shown as 01-01-1970; search also by party bill no.
 // 2026-10-27 search / sort input through fnSqlText / fnSqlColumn / fnSqlDir - a ' in a search box broke the query
 // 2026-10-13 all branches for viewers in Task Settings (GRN_PAYMENT W) - was admin or head office
 // 2026-12-09 Completed by a debit note shows a Debit Note badge
@@ -47,7 +48,7 @@ $searchQuery = "";
 
 if ($searchByCode != '') {
     $like = $conn->quote('%' . $searchByCode . '%');
-    $searchQuery .= " and (a.grn_slno like " . $like . " OR b.supp_name like " . $like . " OR a.grn_ref_code like " . $like . ") ";
+    $searchQuery .= " and (a.grn_slno like " . $like . " OR b.supp_name like " . $like . " OR a.grn_ref_code like " . $like . " OR a.grn_refno like " . $like . ") ";
 }
 
 if ($searchByBranch != '') {
@@ -75,7 +76,7 @@ if (fnTaskCan('GRN_PAYMENT', 'W')){
     $records = $sel->fetch();
     $totalRecordwithFilter = $records->allcount;
 
-    $cusQuery = "SELECT *  from tbl_grn as a LEFT JOIN mst_supplier_new b ON a.supp_id=b.supp_id  where a.grn_status = 2 " . $searchQuery . " GROUP BY a.grn_id order by " . $columnName . " " . $columnSortOrder . " limit " . $row . "," . $rowperpage;
+    $cusQuery = "SELECT *  from tbl_grn as a LEFT JOIN mst_supplier_new b ON a.supp_id=b.supp_id  where a.grn_status = 2 " . $searchQuery . " GROUP BY a.grn_id order by " . $columnName . " " . $columnSortOrder . ", a.grn_id desc limit " . $row . "," . $rowperpage;
 }else{
     $sel = $conn->query("SELECT count(*) as allcount FROM tbl_grn as a  LEFT JOIN mst_supplier_new b ON a.supp_id=b.supp_id  WHERE a.grn_status = 2 AND a.branch_id=".$_SESSION['_user_branch']);
     $records = $sel->fetch();
@@ -85,7 +86,7 @@ if (fnTaskCan('GRN_PAYMENT', 'W')){
     $records = $sel->fetch();
     $totalRecordwithFilter = $records->allcount;
 
-    $cusQuery = "SELECT * from tbl_grn as a LEFT JOIN mst_supplier_new b ON a.supp_id=b.supp_id   where a.grn_status = 2 AND a.branch_id=".$_SESSION['_user_branch']." " . $searchQuery . " GROUP BY a.grn_id order by " . $columnName . " " . $columnSortOrder . " limit " . $row . "," . $rowperpage;   
+    $cusQuery = "SELECT * from tbl_grn as a LEFT JOIN mst_supplier_new b ON a.supp_id=b.supp_id   where a.grn_status = 2 AND a.branch_id=".$_SESSION['_user_branch']." " . $searchQuery . " GROUP BY a.grn_id order by " . $columnName . " " . $columnSortOrder . ", a.grn_id desc limit " . $row . "," . $rowperpage;   
 }
 
 
@@ -93,7 +94,7 @@ if (fnTaskCan('GRN_PAYMENT', 'W')){
 $cusRecords = $conn->query($cusQuery);
 $data = array();
 
-$iSno = 1;
+$iSno = $row + 1;
 while ($obj = $cusRecords->fetch()) {
     // echo "<pre>";
     // print_r($row);
@@ -106,7 +107,7 @@ while ($obj = $cusRecords->fetch()) {
 
     $grn_due_date =  date("Y-m-d", strtotime($obj->party_bill_date. '+'.$obj->supp_credit_days.' day'));
 
-    if($obj->party_bill_date == "0000-00-00"){
+    if($obj->party_bill_date < "2000-01-01"){
         $next_dt = "";
     }
     else{
@@ -141,7 +142,7 @@ while ($obj = $cusRecords->fetch()) {
     // status as saved - the bill and payment saves keep it in step with the payments
     if($obj->grn_bill_status == 1 && $obj->grn_pay_amount > 0 && $obj->grn_pay_finished_status == 3){
 
-        $next_dt = "<span class='badge bg-success'>". date("d-m-Y", strtotime($grn_due_date)) ."</span>";
+        $next_dt = $next_dt == "" ? "" : "<span class='badge bg-success'>". date("d-m-Y", strtotime($grn_due_date)) ."</span>";
         $pay_status = "<span class='badge bg-success'>Completed</span>"
             . ((isset($obj->grn_dn_amount) && (float)$obj->grn_dn_amount > 0) ? " <span class='badge' style='background:#ff9800;color:#fff;' title='Balance " . number_format($obj->grn_dn_amount, 2) . " closed by a debit note'>Debit Note</span>" : "")	// 2026-12-09
             . "<br/>".$sub_grn_nos;
@@ -207,7 +208,7 @@ while ($obj = $cusRecords->fetch()) {
         "grn_date" =>  date("d-m-Y", strtotime($obj->grn_date)),
         "supp_id" => $obj->supp_name,
         "party_bill_no" => $obj->grn_refno,
-        "party_bill_date" => date("d-m-Y", strtotime($obj->party_bill_date)),
+        "party_bill_date" => $obj->party_bill_date < "2000-01-01" ? "" : date("d-m-Y", strtotime($obj->party_bill_date)),
         "no_item" =>  ($next_dt==""? "": $next_dt),
         "bill_amt" =>  $bill_amt,
         "paid_amt" =>  $paid_amt,

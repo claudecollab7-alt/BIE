@@ -7,6 +7,7 @@ isAdmin();
 $conn = new dbconnect();
 $dbconn = new dbhandler();
 
+// 2026-12-24 search box text: the date is typed as shown
 // 2026-10-13 branch filter for viewers in Task Settings (DC W) - was head office
 // ini_set('display_errors', '1');
 // ini_set('display_startup_errors', '1');
@@ -71,7 +72,7 @@ $searchByYear=$dbconn->GetSingleReconrd("mst_finyear","finyr","finyr_active",1);
                                     <div class="col-md-4">
                                         <div class="form-group">
                                             <label>Search</label>
-                                            <input type='text' class="form-control" id='searchByCode' name="searchByCode" placeholder='Dc No. / Dealer Name / Dc Date ( Y-m-d )'>
+                                            <input type='text' class="form-control" id='searchByCode' name="searchByCode" placeholder='Dc No. / Dealer Name / Dc Date (dd-mm-yyyy)'>
                                         </div>
                                     </div>
                                      <?php if (fnTaskCan('DC', 'W')) { ?>

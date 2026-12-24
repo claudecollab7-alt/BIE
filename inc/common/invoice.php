@@ -139,37 +139,39 @@ function fnInvoicePostedLines($conn, $inv, $branch_id, $supp_id)
 }
 
 // one charge (packing, freight, ...): a percent of the item amount or a fixed amount, with its GST
-function fnInvoicePack($desc_id, $type, $text, $hsn, $vat, $item_total)
+function fnCharge($id, $type, $text, $hsn, $vat, $item_total)
 {
 	$taxable = $type == 1 ? round($item_total * (float)$text / 100, 2) : round((float)$text, 2);
 	$tax = round($taxable * (float)$vat / 100, 2);
-	return array('inv_pack_decp' => $desc_id, 'inv_pack_percent' => $type, 'inv_pack_text' => $text, 'inv_pack_taxable_val' => $taxable, 'gst_id' => $hsn, 'inv_pack_vat' => $vat,
-		'inv_pack_value' => $tax, 'inv_pack_total' => round($taxable + $tax, 2));
+	return array('id' => $id, 'type' => $type, 'text' => $text, 'taxable' => $taxable, 'hsn' => $hsn, 'vat' => $vat, 'tax' => $tax, 'total' => round($taxable + $tax, 2));
 }
 
-// the charges posted by the DC invoice form
-function fnInvoicePostedPacks($conn, $item_total)
+// the charges posted by the quotation and the DC invoice form. $doc: the name for the messages
+function fnPostedCharges($conn, $item_total, $doc)
 {
-	$packs = array();
+	$out = array();
 	for ($x = 0; $x < fnRowCount('pack_id'); $x++) {
 		$id = (int)$_REQUEST['pack_id'][$x];
+		if ($id == 0 && (float)$_REQUEST['quo_pack_total'][$x] == 0) {	// blank rows of quotations before October 2026
+			continue;
+		}
 		$name = db_value($conn, "SELECT quo_pack_decp FROM mst_quo_details WHERE quo_id = :i", array(':i' => $id));
 		$type = (int)$_REQUEST['quo_pack_per_fa'][$x];
 		$text = trim(str_replace(array(',', '%', '- FA'), '', (string)$_REQUEST['quo_pack_per_fa_value'][$x]));
 		$hsn = (string)$_REQUEST['quo_pack_gst_id'][$x];
 		$vat = $_REQUEST['quo_pack_gst_per'][$x];
-		if ($name == '' || isset($packs[$id])) {
-			throw new SaveRefused("Invoice not saved - " . ($name == '' ? "a charge was not found" : $name . " is added twice") . ". Remove it..!");
+		if ($name == '' || isset($out[$id])) {
+			throw new SaveRefused($doc . " not saved - " . ($name == '' ? "a charge was not found" : $name . " is added twice") . ". Remove it..!");
 		}
 		if (!in_array($type, array(1, 2), true) || !is_numeric($text) || $text <= 0 || ($type == 1 && $text > 100)) {
-			throw new SaveRefused("Invoice not saved - check the amount of " . $name . "..!");
+			throw new SaveRefused($doc . " not saved - check the amount of " . $name . "..!");
 		}
 		if (!is_numeric($vat) || db_value($conn, "SELECT COUNT(*) FROM mst_hsn WHERE hsn_code = :h AND igst = :v", array(':h' => $hsn, ':v' => $vat)) == 0) {
-			throw new SaveRefused("Invoice not saved - select the HSN of " . $name . " again..!");
+			throw new SaveRefused($doc . " not saved - select the HSN of " . $name . " again..!");
 		}
-		$packs[$id] = fnInvoicePack($id, $type, $text, $hsn, $vat, $item_total);
+		$out[$id] = fnCharge($id, $type, $text, $hsn, $vat, $item_total);
 	}
-	return array_values($packs);
+	return array_values($out);
 }
 
 // pay mode and its details, only those of the chosen mode. $total: the invoice value
@@ -313,7 +315,10 @@ function fnInvoiceSave($conn, $type, $inv_id, $source_id, $final)
 	// charges below the items: typed on the DC form, copied from the quotation, none on the direct form
 	$packs = array();
 	if ($type == 'D') {
-		$packs = fnInvoicePostedPacks($conn, $amount);
+		foreach (fnPostedCharges($conn, $amount, 'Invoice') as $c) {
+			$packs[] = array('inv_pack_decp' => $c['id'], 'inv_pack_percent' => $c['type'], 'inv_pack_text' => $c['text'], 'inv_pack_taxable_val' => $c['taxable'], 'gst_id' => $c['hsn'],
+				'inv_pack_vat' => $c['vat'], 'inv_pack_value' => $c['tax'], 'inv_pack_total' => $c['total']);
+		}
 	} elseif ($type == 'Q') {
 		$sql = $inv ? "SELECT inv_pack_decp, inv_pack_percent, inv_pack_text, inv_pack_taxable_val, gst_id, inv_pack_vat, inv_pack_value, inv_pack_total FROM tbl_invoice_pack_details WHERE inv_id = " . (int)$inv_id . " ORDER BY pack_inv_details_id"
 			: "SELECT quo_pack_decp AS inv_pack_decp, quo_pack_percent AS inv_pack_percent, quo_pack_text AS inv_pack_text, quo_pack_taxable_val AS inv_pack_taxable_val, gst_id, quo_pack_vat AS inv_pack_vat,

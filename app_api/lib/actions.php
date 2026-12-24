@@ -33,7 +33,7 @@ function bie_update($me, $sql, $params, $done)
 // inc/cis_ajax/jquery_so_approval.php
 function bie_act_so_approve($id, $remarks, $in, $me)
 {
-	return bie_update($me, "UPDATE tbl_sales_order SET so_approve_status = 1, so_approve_by = :by, so_approve_date_time = :dtm, so_remarks = :rem, so_status = 5
+	return bie_update($me, "UPDATE tbl_sales_order SET so_approve_status = 1, so_approve_by = :by, so_approve_date_time = :dtm, so_remarks = COALESCE(NULLIF(:rem, ''), so_remarks), so_status = 5
 							WHERE so_id = :id AND so_verify_status = 1 AND so_status = 1",
 		array(':by' => $me['uid'], ':dtm' => date('Y-m-d H:i:s'), ':rem' => $remarks, ':id' => $id), 'Sales Order approved.');
 }
@@ -86,8 +86,8 @@ function bie_act_credit_approve($id, $remarks, $in, $me)
 		throw new ApiRefused('Credit days must be a whole number from 0 to 365.');
 	}
 	$so_date = api_value("SELECT so_date FROM tbl_sales_order WHERE so_id = :id", array(':id' => $id));
-	return bie_update($me, "UPDATE tbl_sales_order SET so_credit_approval_remarks = :rem, so_credit_days = :days, so_credit_due_date = :due, so_approve_status = '3',
-							so_approve_by = :by, pay_status = '4', so_approve_date_time = :dtm WHERE so_id = :id AND pay_status = 3",
+	return bie_update($me, "UPDATE tbl_sales_order SET so_credit_approval_remarks = :rem, so_credit_days = :days, so_credit_due_date = :due, so_approve_status = IF(so_status = 5, so_approve_status, 3),
+							so_approve_by = IF(so_status = 5, so_approve_by, :by), so_approve_date_time = IF(so_status = 5, so_approve_date_time, :dtm), pay_status = 4 WHERE so_id = :id AND pay_status = 3 AND so_status IN (1, 5) AND so_cancel_status = 0",
 		array(':rem' => $remarks, ':days' => (int)$days, ':due' => date('Y-m-d', strtotime($so_date . ' + ' . (int)$days . ' days')),
 			  ':by' => $me['uid'], ':dtm' => date('Y-m-d H:i:s'), ':id' => $id), 'Credit approved for ' . (int)$days . ' days.');
 }

@@ -16,6 +16,8 @@ require_once("inc/common/db_txn.php");
 $conn = new dbconnect();
 $dbconn= new dbhandler();
 
+// 2026-12-24 back to the credit approval list with a message (it went to the receipts, a menu the approver may not have, without a word); not on a cancelled or rejected order;
+//            an order the sales order approver approved already stays approved (it went out of the Sales Order report)
 // 2026-10-01 csrf + form token guard, transaction rollback, errors logged
 // 2026-10-06 loads its own csrf and txn helpers - opened on its own it died on csrf_fields()
 // 2026-10-13 session started when posted directly - every confirm failed the csrf check since 2026-10-01
@@ -31,7 +33,7 @@ $dbconn= new dbhandler();
 if (isset($_POST['CONFIRM']))
 {
 	if (!csrf_check('modal_so_det')) {
-		csrf_fail('lst_sales_receipt.php');
+		csrf_fail('lst_so_approval.php');
 	}
 	if (!fnTaskCan('CREDIT_SALES', 'A', $dbconn->GetSingleReconrd("tbl_sales_order", "bie_branch_id", "so_id", (int)$_REQUEST['so_id']))) {
 		fnAccessDenied(false, 'lst_so_approval.php');
@@ -48,15 +50,13 @@ if (isset($_POST['CONFIRM']))
 		$so_date = $dbconn->GetSingleReconrd("tbl_sales_order","so_date","so_id",$_REQUEST['so_id']);
 		$_REQUEST['so_credit_due_date'] = date('Y-m-d', strtotime($so_date. ' + '.$_REQUEST['so_credit_days'].' days')); 
 		$stmt = null;				
-		$stmt = $conn->prepare("UPDATE tbl_sales_order SET so_credit_approval_remarks = :so_credit_approval_remarks, so_credit_days = :so_credit_days, so_credit_due_date = :so_credit_due_date, so_approve_status = :so_approve_status, so_approve_by = :so_approve_by, pay_status = :pay_status ,so_approve_date_time = :so_approve_date_time WHERE so_id = :so_id AND pay_status = 3");
+		$stmt = $conn->prepare("UPDATE tbl_sales_order SET so_credit_approval_remarks = :so_credit_approval_remarks, so_credit_days = :so_credit_days, so_credit_due_date = :so_credit_due_date, so_approve_status = IF(so_status = 5, so_approve_status, 3), so_approve_by = IF(so_status = 5, so_approve_by, :so_approve_by), so_approve_date_time = IF(so_status = 5, so_approve_date_time, :so_approve_date_time), pay_status = 4 WHERE so_id = :so_id AND pay_status = 3 AND so_status IN (1, 5) AND so_cancel_status = 0");
 		$data = array(
 			'so_id'=>$_REQUEST['so_id'],
 			':so_credit_days' => $_REQUEST['so_credit_days'],
 			':so_credit_due_date' => $_REQUEST['so_credit_due_date'],
 			':so_credit_approval_remarks' => $_REQUEST['so_credit_approval_remarks'],
-			':so_approve_status' => '3',
 			':so_approve_by' => $_SESSION['_user_id'],
-			':pay_status' =>'4',
 			':so_approve_date_time' => date('Y-m-d H:i:s')
 		);
 		$stmt->execute($data);
@@ -64,17 +64,17 @@ if (isset($_POST['CONFIRM']))
 			throw new Exception("This sales order is not waiting for credit approval..!");
 		}
 		db_commit($conn);
-		header("location:lst_sales_receipt.php");	
+		$_SESSION['_msg'] = "Credit sales approved for " . $_REQUEST['so_credit_days'] . " days..!";
+		header("location:lst_so_approval.php");
 		die();
-		// print_r($data);die();
 	} catch (Exception $e) {
-		if (strpos($e->getMessage(), 'Credit days') === false) {	// 2026-11-17 a wrong entry is not an error
+		if (strpos($e->getMessage(), 'Credit days') === false && strpos($e->getMessage(), 'not waiting') === false) {	// 2026-11-17 a wrong entry is not an error
 			fnLogError($e);
 		}
 		db_rollback($conn);
-		$_SESSION['_msg_err'] = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
+		$_SESSION['_msg_err'] = htmlspecialchars(str_replace("'", '', $e->getMessage()), ENT_NOQUOTES);
 	}
-	header("location:lst_sales_receipt.php");
+	header("location:lst_so_approval.php");
 	die();
 }
 ?>

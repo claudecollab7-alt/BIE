@@ -12,6 +12,7 @@ require_once("../common/access.php");
 $conn = new dbconnect();
 $dbconn = new dbhandler();
 
+// 2026-12-24 date of a rejection saved (it was blank)
 // 2026-10-13 login + csrf + approver check - same rule as the approve button (admin or the dc's branch)
 // 2026-10-13 approver from Task Settings (DC A, per branch)
 // 2026-10-13 only a DC sent for approval and not yet decided
@@ -58,7 +59,7 @@ if ($task == 'DC_REJ') {
     $data = array(
         ':dc_approve_status' =>  "2",
         ':dc_approve_by' => $_SESSION['_user_id'],
-        ':dc_approve_date_time' => $_REQUEST['created_dtm'],
+        ':dc_approve_date_time' => date('Y-m-d H:i:s'),
         ':dc_remarks' => $remarks,
         ':dc_id' => $update_id
     );

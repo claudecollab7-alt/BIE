@@ -22,7 +22,7 @@ $dbconn = new dbhandler();
 
 ## Read value
 $draw = $_POST['draw'];
-$row = (int)($_POST['start']);
+$row = $rowstart = (int)($_POST['start']);
 $rowperpage = (int)($_POST['length']); // Rows display per page
 $columnIndex = $_POST['order'][0]['column']; // Column index
 $columnName = fnSqlColumn($_POST['columns'][$columnIndex]['data']); // Column name
@@ -37,17 +37,20 @@ $searchQuery = " ";
 
 // $app_qry = " ";
 if ($searchByCode != '') {
-    $searchQuery .= " and (b.supp_name like '%" . $searchByCode . "%' OR a.quo_refno like '%" . $searchByCode . "%'  OR a.quo_date like '%" . $searchByCode . "%' ) ";
+    $searchQuery .= " and (b.supp_name like '%" . $searchByCode . "%' OR a.quo_refno like '%" . $searchByCode . "%'  OR DATE_FORMAT(a.quo_date, '%d-%m-%Y') like '%" . $searchByCode . "%' ) ";
 }
 
 if ($searchByBranch != '') {
     
-    $searchQuery .= " and (a.bie_branch_id =".$searchByBranch.") ";
+    $searchQuery .= " and (a.bie_branch_id =".(int)$searchByBranch.") ";
 }
 
 if ($searchByYear != '') {
     
-    $searchQuery .= " and (a.quo_finyr =".$searchByYear.") ";
+    // 2026-12-24 a requote keeps the year of its quotation: found in the year of its date too
+    $fy = (int)$searchByYear;
+    $from = 2000 + (int)($fy / 100);
+    $searchQuery .= " and (a.quo_finyr = '" . $fy . "' OR a.quo_date BETWEEN '" . $from . "-04-01' AND '" . ($from + 1) . "-03-31') ";
 }
 
 
@@ -67,7 +70,7 @@ if (fnTaskCan('QUOTATION', 'W'))
     $records = $sel->fetch();
     $totalRecordwithFilter = $records->allcount;
 
-    $cusQuery = "SELECT @sno:=@sno+1 sno, a.quo_refno, a.quo_id,a.quo_date,a.quo_value,a.branch_id,a.quo_status,a.quo_des_edit,a.so_des_gen,b.supp_name,c.branch_name,c.branch_add2,a.inv_gen_status,a.quo_verify_status,a.quo_approve_status,a.quo_inv_id,a.so_gen_status,a.quo_so_id FROM (SELECT @sno:= 0) AS sno ,  tbl_quotation as a LEFT JOIN  mst_supplier_new as b  ON a.supp_id = b.supp_id LEFT JOIN  mst_customer_branch as c  ON a.branch_id = c.branch_id WHERE a.rec_del_status = 0 " . $searchQuery." order by ".$columnName." ".$columnSortOrder." limit ".$row.",".$rowperpage;
+    $cusQuery = "SELECT @sno:=@sno+1 sno, a.quo_refno, a.quo_id,a.bie_branch_id,a.quo_date,a.quo_value,a.branch_id,a.quo_status,a.quo_des_edit,a.so_des_gen,b.supp_name,c.branch_name,c.branch_add2,a.inv_gen_status,a.quo_verify_status,a.quo_approve_status,a.quo_inv_id,a.so_gen_status,a.quo_so_id FROM (SELECT @sno:= 0) AS sno ,  tbl_quotation as a LEFT JOIN  mst_supplier_new as b  ON a.supp_id = b.supp_id LEFT JOIN  mst_customer_branch as c  ON a.branch_id = c.branch_id WHERE a.rec_del_status = 0 " . $searchQuery." order by ".$columnName." ".$columnSortOrder." limit ".$row.",".$rowperpage;
 }
 else
 {
@@ -85,7 +88,7 @@ else
     $records = $sel->fetch();
     $totalRecordwithFilter = $records->allcount;
 
-    $cusQuery = "SELECT @sno:=@sno+1 sno, a.quo_refno, a.quo_id,a.quo_date,a.quo_value,a.branch_id,a.quo_status,a.quo_des_edit,a.so_des_gen,b.supp_name,c.branch_name,c.branch_add2,a.inv_gen_status,a.quo_verify_status,a.quo_approve_status,a.quo_inv_id,a.so_gen_status,a.quo_so_id FROM (SELECT @sno:= 0) AS sno ,  tbl_quotation as a LEFT JOIN  mst_supplier_new as b  ON a.supp_id = b.supp_id LEFT JOIN  mst_customer_branch as c  ON a.branch_id = c.branch_id WHERE a.rec_del_status = 0 AND bie_branch_id=".$_SESSION['_user_branch']." " . $searchQuery." order by ".$columnName." ".$columnSortOrder." limit ".$row.",".$rowperpage;
+    $cusQuery = "SELECT @sno:=@sno+1 sno, a.quo_refno, a.quo_id,a.bie_branch_id,a.quo_date,a.quo_value,a.branch_id,a.quo_status,a.quo_des_edit,a.so_des_gen,b.supp_name,c.branch_name,c.branch_add2,a.inv_gen_status,a.quo_verify_status,a.quo_approve_status,a.quo_inv_id,a.so_gen_status,a.quo_so_id FROM (SELECT @sno:= 0) AS sno ,  tbl_quotation as a LEFT JOIN  mst_supplier_new as b  ON a.supp_id = b.supp_id LEFT JOIN  mst_customer_branch as c  ON a.branch_id = c.branch_id WHERE a.rec_del_status = 0 AND bie_branch_id=".$_SESSION['_user_branch']." " . $searchQuery." order by ".$columnName." ".$columnSortOrder." limit ".$row.",".$rowperpage;
 }
 
 
@@ -100,7 +103,9 @@ foreach ($quo_page as $r) {
 }
 $m_pro = $dbconn->GetMap("SELECT quo_id, pro_id FROM tbl_proforma WHERE quo_id IN (" . implode(',', array_unique($quo_ids)) . ") ORDER BY pro_id");
 
+$sno = $rowstart;	// 2026-12-24 row numbers go on over the pages
 foreach ($quo_page as $row) {
+    $own = $row->bie_branch_id == $_SESSION['_user_branch'];	// a quotation is edited and invoiced in its own branch
     $gen_so ='';
     $invoice ='';
     if ($row->quo_verify_status == 0) 
@@ -132,6 +137,10 @@ foreach ($quo_page as $row) {
     }
 
     
+    if (!$own) {
+        $edit_link = '<a href="javascript:;" data-popup="tooltip" title="Of another branch" data-original-title="Of another branch" ><i class="icon-pencil5 bg-edit-disabled mr-2"></i></a>';
+    }
+
     if ($row->quo_approve_status == 1 && $row->inv_gen_status==0 && $row->so_gen_status==0)
     {
         $gen_so = '<a href="gen_so.php?quo_id='.$row->quo_id.'"  data-popup="tooltip" title="Generate Sales Order" data-original-title="Print" ><i class="fa fa-shopping-bag bg-edit mr-2"></i></a>';
@@ -173,6 +182,13 @@ foreach ($quo_page as $row) {
    
     
 
+    if (!$own && $gen_so != '') {	// 2026-12-24 nor made into a sales order of the wrong branch
+        $gen_so = '<i class="fa fa-shopping-bag bg-edit-disabled mr-2"></i>';
+    }
+    if (!$own && $invoice != '') {
+        $invoice = '<i class="fa fa-list-alt bg-edit-disabled mr-2"></i>';
+    }
+
     $quo_print = '<a href="print_quotation.php?quo_id=' . $row->quo_id . '" data-popup="tooltip" title="Print" data-original-title="Print" ><i class="icon-printer bg-edit mr-2"></i></a>';
     // $approve_user_dat = $dbconn->GetSingleReconrd("tbl_task_user", "approve_id", "task_id", 3);
   
@@ -184,7 +200,7 @@ foreach ($quo_page as $row) {
     }
 
     $data[] = array(
-        "sno" => $row->sno,
+        "sno" => ++$sno,
         "quo_refno" => $row->quo_refno,
         "quo_date" => date("d-m-Y", strtotime($row->quo_date)),
         "supp_name" => '<b>' . $row->supp_name . '</b><br><small>' . $row->branch_name . '</small>' . $row->branch_add2 . '',

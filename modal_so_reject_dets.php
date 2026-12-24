@@ -12,19 +12,22 @@ require_once("inc/common/dbhandler.php");
 require_once("inc/common/csrf.php");
 require_once("inc/common/access.php");
 require_once("inc/common/db_txn.php");
+require_once("inc/common/save_guard.php");
+require_once("inc/common/so.php");
 
 $conn = new dbconnect();
 $dbconn= new dbhandler();
 
+// 2026-12-24 checked on the server (inc/common/so.php): not when a DC or invoice is made, reason needed; a second click did it again
 // 2026-10-01 csrf + form token guard, transaction rollback, errors logged
 // 2026-10-06 loads its own csrf and txn helpers - opened on its own it died on csrf_fields()
 // 2026-10-13 session started when posted directly - every confirm failed the csrf check since 2026-10-01
 // 2026-10-13 cancel allowed only for the user who sees the cancel link (admin); cancelled-by is the user, was always 1
 // 2026-10-13 cancel for Sales Order Cancel in Task Settings (SO_CANCEL A) - approving and cancelling are different people
 
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
 
 if (isset($_POST['CONFIRM']))
 {
@@ -36,40 +39,12 @@ if (isset($_POST['CONFIRM']))
 	}
 
 	try {
-		db_begin($conn);
-		$so_date = $dbconn->GetSingleReconrd("tbl_sales_order","so_date","so_id",$_REQUEST['so_id']);
-		// $_REQUEST['so_credit_due_date'] = date('Y-m-d', strtotime($so_date. ' + '.$_REQUEST['so_credit_days'].' days')); 
-		$stmt = null;				
-		$stmt = $conn->prepare("UPDATE tbl_sales_order SET so_cancel_by = :so_cancel_by, so_cancel_date_time = :so_cancel_date_time, so_cancel_reason = :so_cancel_reason, so_status = :so_status, 
-		so_approve_status = :so_approve_status, so_cancel_status = :so_cancel_status, so_credit_days = :so_credit_days, accounts_status = :accounts_status, pay_status = :pay_status WHERE so_id = :so_id");
-		$data = array(
-			'so_id'=>$_REQUEST['so_id'],
-			':so_cancel_by' => $_SESSION['_user_id'],
-			':so_cancel_date_time' => date('Y-m-d H:i:s'),
-			':so_cancel_reason' => $_REQUEST['so_cancel_reason'],
-			':so_status' => '6',
-			':so_approve_status' => '0',
-			':so_cancel_status' => '1', 
-			':so_credit_days' => '0', 
-			':accounts_status' => '0', 
-			':pay_status' => '0' 
-		
-		);
-   
-		$stmt->execute($data);
-	    // .
-
-	// print_r($data);die();
-		db_commit($conn);
-		header("location:lst_sales_order.php");	
-		die();
-	
+		fnSoCancel($conn, (int)$_REQUEST['so_id'], isset($_REQUEST['so_cancel_reason']) ? $_REQUEST['so_cancel_reason'] : '');
 	} catch (Exception $e) {
-		fnLogError($e);
-		db_rollback($conn);
-		$_SESSION['_msg_err'] = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
+		fnSaveFail($conn, $e, 'lst_sales_order.php');
 	}
-	header("location:lst_so_approval.php");
+	$_SESSION['_msg'] = "Sales order cancelled..!";
+	header("location:lst_sales_order.php");
 	die();
 }
 ?>
@@ -98,7 +73,7 @@ if (isset($_POST['CONFIRM']))
                 <div class="container">
 					<div style="text-align: center"><hr>
 	
-						<INPUT class="btn btn-danger" type="submit" name="CONFIRM" value="Cancelled">
+						<INPUT class="btn btn-danger" type="submit" name="CONFIRM" value="Cancel this Sales Order">
 						<INPUT class="btn btn-light mr-2" type="button" name="cancel" value="Close" onClick="javascript:window.location.href='lst_sales_order.php'">
 					
 					</div>

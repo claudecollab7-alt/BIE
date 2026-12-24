@@ -1,4 +1,5 @@
 <?php
+// 2026-12-24 GRNs billed on another GRN (Multiple) left out of GRN Payment Pending
 // 2026-10-13 dashboard tiles - one queue per verify / approve job; the tile count and the page it opens use the same rule
 // 2026-12-09 GRN debit note and PO transfer approval queues
 // 2026-10-13 sales repair queues counted by the repair's branch (company_id)
@@ -18,7 +19,7 @@ function fnTaskQueues()
 			'table' => 'tbl_sales_order', 'where' => "so_verify_status = 1 AND so_status = 1 AND so_approve_status = 0", 'branch' => 'bie_branch_id', 'page' => 'lst_pending.php?q=SO_APPROVE',
 			'id' => 'so_id', 'ref' => 'so_refno', 'date' => 'so_date', 'value' => 'item_net_val', 'open' => 'print_sales_order.php?so_id='),
 		'CREDIT_APPROVE' => array('task' => 'CREDIT_SALES', 'role' => 'A', 'label' => 'Credit Sales Order InApproval', 'icon' => 'icon-file-text2 icon-3x',
-			'table' => 'tbl_sales_order', 'where' => "pay_status = 3", 'branch' => 'bie_branch_id', 'page' => 'lst_so_approval.php'),
+			'table' => 'tbl_sales_order', 'where' => "pay_status = 3 AND so_status IN (1, 5) AND so_cancel_status = 0", 'branch' => 'bie_branch_id', 'page' => 'lst_so_approval.php'),
 		'PAY_CONFIRM' => array('task' => 'SALES_RECEIPT', 'role' => 'V', 'label' => 'Sales Order Payment to Confirm', 'icon' => 'fa fa-rupee', 'icon_size' => '36px',
 			'table' => 'tbl_sales_order', 'where' => "accounts_status = 1 AND pay_status = 0 AND so_status = 1 AND so_cancel_status = 0", 'branch' => 'bie_branch_id', 'page' => 'lst_pending.php?q=PAY_CONFIRM',
 			'id' => 'so_id', 'ref' => 'so_refno', 'date' => 'so_date', 'value' => 'item_net_val', 'open' => 'pay_receipt.php?so_id='),
@@ -37,7 +38,7 @@ function fnTaskQueues()
 		'ITEM_APPROVE' => array('task' => 'ITEM', 'role' => 'A', 'label' => 'New Item InApproval', 'icon' => 'fas fa-database', 'icon_size' => '36px',
 			'table' => 'tbl_item_details', 'where' => "branch_status = 0", 'branch' => null, 'page' => 'lst_item_approval.php'),
 		'GRN_PAY' => array('task' => 'GRN_PAYMENT', 'role' => 'A', 'label' => 'GRN Payment Pending', 'icon' => 'fas fa-database', 'icon_size' => '36px',
-			'table' => 'tbl_grn', 'where' => "grn_status = 2 AND grn_bill_status != '1' AND grn_pay_status != '1'", 'branch' => 'branch_id', 'page' => 'grn_payment_details_pending.php'),
+			'table' => 'tbl_grn', 'where' => "grn_status = 2 AND grn_bill_status != '1' AND grn_pay_status != '1' AND pay_type != 'N'", 'branch' => 'branch_id', 'page' => 'grn_payment_details_pending.php'),
 		// 2026-12-09 GRN payment debit notes and PO transfers waiting for approval
 		'GDN_APPROVE' => array('task' => 'GRN_DN', 'role' => 'A', 'label' => 'GRN Debit Note InApproval', 'icon' => 'icon-file-minus icon-3x',
 			'table' => 'tbl_grn_debit_note', 'where' => "gdn_status = 1 AND gdn_verify_status = 1 AND gdn_approve_status = 0", 'branch' => 'branch_id', 'page' => 'lst_pending.php?q=GDN_APPROVE',

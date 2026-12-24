@@ -6,6 +6,7 @@ session_start();
 require_once("../common/dbconnect.php");
 require_once("../common/functions.php");
 require_once("../common/dbhandler.php");
+require_once("../common/receipt.php");
 
 // ini_set('display_errors', '1');
 // ini_set('display_startup_errors', '1');
@@ -14,21 +15,20 @@ require_once("../common/dbhandler.php");
 $conn = new dbconnect();
 $dbconn = new dbhandler();
 
-$so_id = $_POST['id'];
-
-$so_slno = $dbconn->GetSingleReconrd("tbl_sales_order", "so_slno", "so_id", $so_id);
-$so_finyr = $dbconn->GetSingleReconrd("mst_finyear", "finyr", "finyr_active", 1);
-
+// 2026-12-24 the real sales order number and customer; Account Transfer named (it was shown as a credit note)
+$so_id = isset($_POST['id']) ? (int)$_POST['id'] : 0;
+$so_refno = $dbconn->GetSingleReconrd("tbl_sales_order", "so_refno", "so_id", $so_id);
 $inv_netamt = $dbconn->GetSingleReconrd("tbl_sales_order", "item_net_val", "so_id", $so_id);
 $supp_id = $dbconn->GetSingleReconrd("tbl_sales_order", "supp_id", "so_id", $so_id);
-$supplier = $dbconn->GetSingleReconrd("mst_supplier_new", "concat(supp_name,' - ',supp_mobile1)", "supp_id", $supp_id);
+$supplier = $dbconn->GetSingleReconrd("mst_supplier_new", "concat(supp_name,' - ',supp_mobile1)", "supp_id", (int)$supp_id);
+$total_amt = 0;
 
 
 $sales = '';
 $recno = '
 <div class=" row" id="">
    <div class="col-lg-7">
-		<label class="" style="text-align:left;">Receipt Details of - <b>'.(leadingZeros($so_slno, 3)). '/BEN/SO' .$so_finyr.'</b></label>
+		<label class="" style="text-align:left;">Receipt Details of - <b>' . $so_refno . '</b></label>
     </div>
 	
 
@@ -39,7 +39,7 @@ $recno = '
 
 $sales .= '<div class=" pb-2 pt-2" style="">
 <div class=" row" id="">
-		<label class="col-lg-7" style="text-align: left;"><h6><b>Supplier : </b><b style="color:blue;">' . $supplier . '</b></h6></label>
+		<label class="col-lg-7" style="text-align: left;"><h6><b>Customer : </b><b style="color:blue;">' . $supplier . '</b></h6></label>
 
 		<label class="col-lg-5" style="text-align:right;"><h6><b>SO Amt :</b><b style="color:red;" >'.(number_format($inv_netamt, 2)) .'</b></h6></label>
 	</div>									
@@ -68,26 +68,13 @@ $sales .= '<div class=" pb-2 pt-2" style="">
 					$sales .= '<tbody>';
 					while ($obj = $result->fetch()) {
 						
-						$remarks = '';
-						if ($obj->pay_type == "C") {
-							$pmode = "Cash";
-						} elseif ($obj->pay_type == 'Q') {
-							$pmode = "Cheque dt. " . MyFormatDate($obj->pay_chq_dt) . " No. " . $obj->pay_chq_no;
-						} elseif ($obj->pay_type == 'B') {
-							$pmode = "Card";
-						} elseif ($obj->pay_type == 'N') {
-							$pmode = "Net Banking";
-						} else {
-
-							$pmode = "Credit note againt invoice";
-							$remarks = 'Invoice ' . $invoice_no;
-						}
+						$pmode = fnReceiptMode($obj);
 
 						$sales .= '<tr class="align-left">						
 								<td>' . MyFormatDate($obj->pay_date) . '</td>
 								<td align="right">' . number_format($obj->pay_amount, 2) . '</td>
 								<td>' . $pmode . '</td>									
-								<td>' . $obj->pay_remarks .$remarks1.'</td>									
+								<td>' . htmlspecialchars(str_replace('~', '-', $obj->pay_remarks)) .'</td>									
 							</tr>';
 						$total_amt = $total_amt + $obj->pay_amount;
 						$Sno++;

@@ -8,6 +8,147 @@ dated one-liner near the top, just above the commented-out `ini_set` lines. Deta
 
 ---
 
+## 2026-12-24 - Receipt checked
+
+Ninth and last round of the everyday-forms bug check. No database script.
+
+**Receipt form** (`pay_receipt.php`, rules in the new `inc/common/receipt.php`)
+- Checked on the server: ledger, pay mode, reference no., dates (not after today, a cheque may be dated later) and the cash details, which must add up to the amount.
+- The same payment (mode, reference and amount) is refused a second time on one sales order. On another sales order it is saved and the user is told.
+- No receipt on a cancelled sales order, one not sent to accounts, or one paid in full. Save is not shown there.
+- Only for users with the menu Sales Order in Accounts or the Verifier role, in their branch.
+- The customer comes from the sales order, not from the page. Who entered it is saved. Two receipts at the same moment get two numbers. Same-time edit warning.
+- A credit sales order that was paid in full before its despatch lost its approval, so no DC could be made. It stays approved.
+- The real sales order number, the exceeded amount and the credit due date are shown. Amounts keep their paise.
+
+**Confirm payment and Mark as Credit Sales** (`so_verify.php`, `inc/cis_ajax/jquery_so_pay_status.php`)
+- Only for a sales order that waits in accounts. An approved or cancelled one could be set back by it.
+- Confirm needs a receipt, credit needs remarks. Who and when is saved also for Confirm payment and for a full payment.
+- A payment confirm that was revoked on a fully paid order can be confirmed again. It was stuck.
+
+**Credit approval** (`modal_so_det.php`, `lst_so_approval.php`, `app_api`)
+- Not for a rejected or cancelled sales order. A rejected one became approved by it.
+- An order that the sales order approver approved already stays approved.
+- Goes back to the credit list with a message. Credit days up to 365 can be typed (it stopped at 99). An order paid in full is not revoked.
+
+**Sales Order report** (`rpt_sales_order.php`): orders approved as credit sales are listed too. 11 orders of Rs 7,26,353 were missing.
+**Invoice and proforma print**: sales order no. and date of such an order are printed. They were blank.
+**List of receipts** (`inc/datatable/ajaxReceiptlist.php`): credit due date (red when it is over), credit waiting for approval, row numbers go on over the pages, search by date as shown, right sorting.
+**Payment of a credit invoice** (`mng_credit.php`): checked on the server, not more than the balance; it said "updated" also when nothing was saved.
+**Daily Check**: two new checks, received more than the sales order, and credit sales past the due date.
+
+Tests: `tests/receipt_test.php` new.
+
+---
+
+## 2026-12-24 - Sales Order checked
+
+Eighth round of the everyday-forms bug check. No database script.
+
+**Sales Order form** (`gen_so.php`, rules in the new `inc/common/so.php`)
+- Items, quantities, prices, charges, customer and total come from the approved quotation at each save. They were taken from the page and could be changed there.
+- An edit keeps its number. It could take the last number of the year again, so two sales orders could have one number. Two saves at the same moment too.
+- One quotation gives one sales order. A quotation that is not approved, deleted, invoiced or of another branch is refused.
+- A sales order in accounts, approved or cancelled cannot be changed by its address.
+- "Sales Order Ref" is saved, shown and printed. It was never saved: blank on every sales order.
+- The date of a new sales order starts with today. It started with the date of the quotation. It can still be changed.
+- "Send to Accounts" saves what was typed before it sends. The typed changes were lost.
+- A rejected sales order shows the reason and can be sent for approval again with "Send for Approval". It was stuck.
+- A fixed charge such as "1,750 - FA" keeps its value. It was saved as 1. The amounts were right.
+- The branch can only be a branch of the customer. Same-time edit warning.
+
+**Approval and cancel** (`print_sales_order.php`, `inc/cis_ajax/jquery_so_approval.php`, `modal_so_reject_dets.php`)
+- A rejection needs a reason and its date is saved. Approved without remarks, the remarks of the sales order stay (also in `app_api`).
+- Cancel needs a reason, works once, and only until a DC is made.
+
+**Sales Order print** (`print_sales_order.php`)
+- GST of each item and charge is the one saved on the sales order, not the rate of today.
+- Discount and GST with decimals, round off, customer reference, right name at "Approved by", file name of the PDF.
+- Not for users of another branch who do not see every branch.
+
+**List** (`inc/datatable/ajaxSaleslist.php`): a cancelled or rejected sales order with credit days was shown as Approved; a second draft DC as Despatched. Row numbers go on over the pages, search by date as shown, links of the own branch only.
+**Popups**: the real sales order number; they showed a made-up one. The money received is shown before a cancel.
+**Quotation list**: no "Generate Sales Order" for a quotation of another branch.
+**Daily Check**: new check, sales order not approved for more than 7 days.
+
+Tests: `tests/so_test.php` new.
+
+---
+
+## 2026-12-24 - Delivery Challan checked
+
+Seventh round of the everyday-forms bug check. No database script.
+
+**Delivery Challan form** (`dc_add.php`, rules in the new `inc/common/dc.php`; three copies of the save are now one)
+- Checked on the server at each save: not more than what is left on the sales order, not more than the free stock, at least one item, no minus. It took any quantity.
+- "In Stock" is now "Free Stock": goods on another DC that is not invoiced yet are taken off. The same stock could be promised on two DCs.
+- A DC waiting for approval, approved or invoiced cannot be changed by its address. Another branch's DC is refused.
+- A DC is made only from an approved sales order of the own branch, and one at a time: finish the open DC of the sales order first.
+- The DC number, customer and items come from the server, not from the page. Two saves at the same moment could take the same number.
+- An edit keeps the DC date; it went to today. The date is from the sales order date up to today.
+- Packing must be the same as This DC and the Box Count. A box shared by two items is counted once.
+- "Saved" is shown only when it is saved. Same-time edit warning. Page title was "Sales Order".
+
+**DC print** (`dc_print.php`)
+- YOUR ORDER NO and ORDER DATE are the customer's order number and the sales order date. They were the DC's own number and date. (The order number is still blank on every sales order, that is part of the Sales Order round.)
+- When the goods go to a branch of the customer: billed-to name, GSTIN and PAN are printed again, with the address of the branch. They were blank.
+- "Approved by" is the user who approved it, "Rejected by" when rejected. It took the DC number as the user.
+- Not for users of another branch who do not see every branch.
+
+**Package list** (`package_list.php`): one sheet for each box again (box 1 and 2 came as one sheet "1,2"); Wooden Crate was missing.
+**List** (`inc/datatable/ajaxDclist.php`): row numbers go on over the pages, search by DC no. and by the date as shown, the customer branch of the DC itself, reason of a rejection, no edit or invoice link for another branch.
+**DC approval**: the date of a rejection is saved.
+**Daily Check**: new check, delivery challan not invoiced for more than 3 days.
+
+Tests: `tests/dc_test.php` new.
+
+---
+
+## 2026-12-24 - GRN Payment checked
+
+Sixth round of the everyday-forms bug check. No database script.
+
+**GRN Payment form** (`grn_pay_receipt.php`, both saves in the new `inc/common/grn_pay.php`)
+- A payment is checked on the server: above zero, not more than the balance, pay mode with its number, date within the last 6 days. It took any value.
+- No payment before the bill is entered, on a paid bill, on a draft GRN, or on a GRN that is billed on another GRN.
+- Another branch's GRN is refused, also when its address is typed.
+- One supplier bill is entered once. The whole amount again on a second GRN with the same party bill no. is refused; splitting it by goods is allowed.
+- The form shows the goods value as per PO, and other GRNs with the same party bill no. It asks when the bill is over 10 % more than the goods.
+- Multiple GRN list: GRN and bill number shown, same bill no. first. A GRN already billed is refused with a message; it was left out silently.
+- A bill copy that cannot be taken stops the save; the bill was saved without it. Bill Copy is no longer marked as a must (it never was).
+- Net banking and account transfer numbers can have letters. Credit Note and Debit Note were called Credit Card and Debit Card.
+- Payments table shows paise. Only the fields of the pay mode picked are shown. Same-time edit warning.
+
+**List** (`inc/datatable/ajaxGrnPaymentList.php`): row numbers go on over the pages, search by party bill no., blank bill date stays blank.
+**GRN Payment Pending** (dashboard, page and approvals app): GRNs billed on another GRN are left out.
+**Daily Check**: new check, supplier bill entered on two GRNs.
+
+Tests: `tests/grn_pay_test.php` new.
+
+---
+
+## 2026-12-24 - Quotation checked
+
+Fifth round of the everyday-forms bug check. No database script.
+
+**Quotation form** (`quotation.php`, rules in the new `inc/common/quotation.php`; five copies of the save are now one)
+- A quotation waiting for approval, approved or invoiced cannot be changed by its address. Requote makes the new version, as before. Another
+  branch's quotation is refused.
+- Price, GST and totals are worked out on the server. They were taken from the page. The rates of the user's own branch are used for a group too.
+- Quantity must be above zero and keeps its decimals. An item is listed once: adding it again replaces its line, a group says which ones.
+- An edit keeps the quotation's own date. A requote of an old quotation keeps the year of that quotation; the new year's numbers no longer jump.
+- GST of a line is worked out after the discount. Extra charges: 1,750 was saved as 1, GST was sometimes missing, the same charge was added twice.
+- Terms of a second principal were not filled in. Two saves at the same moment could take the same number. Same-time edit warning.
+
+**Print** (`print_quotation.php`): GST % saved on the quotation, not today's HSN rate; a charge at its own rate; 12.5 % discount shown as 12.5;
+empty terms and charges left out; other branches refused.
+**List** (`inc/datatable/ajaxQuotationlist.php`): row numbers go on over the pages, search by the date as shown, no edit link for another branch.
+**DC invoice**: extra charges use the same code as the quotation (`fnPostedCharges`), no change on screen.
+
+Tests: `tests/quotation_test.php` new.
+
+---
+
 ## 2026-12-24 - Invoice checked (direct, from quotation, from DC)
 
 Fourth round of the everyday-forms bug check. One optional script: `db/post_upload_241226_invoice_gst.sql` (GST amounts of old lines).
