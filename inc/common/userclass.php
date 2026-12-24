@@ -6,4 +6,5 @@ require_once("inc/common/task_queues.php");	// dashboard tiles / pending queues
 require_once("inc/common/revoke.php");		// revoke a wrong approve / verify
 require_once("inc/common/db_txn.php");		// transaction helpers
 require_once("inc/common/form_rows.php");	// shared table row renderers
+require_once("inc/common/save_guard.php");	// save lock, edit lock, same-time edit warning
 require_once("inc/common/error_log.php");	// fnLogError()include_once("inc/common/active_menu.php");include_once("inc/common/images.php");?>

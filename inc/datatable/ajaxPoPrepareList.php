@@ -53,11 +53,11 @@ if ($searchByStatus != '') {
 
 if ($searchByBranch != '') {
     
-    $searchQuery .= " and (branch_id =".$searchByBranch.") ";
+    $searchQuery .= " and (branch_id =".(int)$searchByBranch.") ";
 }
 if ($searchByYear != '') {
     
-    $searchQuery .= " and (si_finyr =".$searchByYear.") ";
+    $searchQuery .= " and (si_finyr ='".$searchByYear."') ";
 }
 
 ## Fetch records
@@ -79,12 +79,12 @@ if (fnTaskCan('PO_PREPARE', 'W'))
 else
 {
     ## Total number of records without filtering
-    $sel = $conn->query("SELECT count(*) as allcount FROM tbl_store_indent  WHERE branch_id='".$_SESSION['_user_branch']."' ");
+    $sel = $conn->query("SELECT count(*) as allcount FROM tbl_store_indent  WHERE send_purchase_status > 0 AND branch_id='".$_SESSION['_user_branch']."' ");
     $records = $sel->fetch();
     $totalRecords = $records->allcount;
 
     ## Total number of records with filtering
-    $sel = $conn->query("SELECT count(*) as allcount FROM tbl_store_indent  WHERE branch_id='".$_SESSION['_user_branch']."' " . $searchQuery);
+    $sel = $conn->query("SELECT count(*) as allcount FROM tbl_store_indent  WHERE send_purchase_status > 0 AND branch_id='".$_SESSION['_user_branch']."' " . $searchQuery);
     $records = $sel->fetch();
     $totalRecordwithFilter = $records->allcount;
 

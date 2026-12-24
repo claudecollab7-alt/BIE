@@ -82,17 +82,17 @@ if(isset($_POST['pr_id']) && $_POST['mode']=='save_pr')
 	if($item_dets->rowCount() > 0 ){
 		
 		$itm = $item_dets->fetch();
-		$row .= '<tr id="'.$itm->pr_id.'" >
+		$row .= '<tr id="prd'.$itm->pr_id.'" >
 				<td>'.$itm->pr_name.'
 					<input type="hidden" class="temp_pr_name" name="temp_pr_name[]" value="'.$itm->pr_name.'" />
 					<input type="hidden" class="temp_pr_sort" name="temp_pr_sort[]" value="'.$itm->pr_sort.'" />
 					<input type="hidden" class="temp_pr_id" name="temp_pr_id[]" value="'.$_POST['pr_id'].'" />
 				</td>
-                <td>'.$_POST['po_pr_des'].'
+                <td>'.htmlspecialchars($_POST['po_pr_des']).'
                     <input type="hidden" class="temp_pr_desc" name="temp_pr_desc[]" value="'.htmlspecialchars($_POST['po_pr_des']).'" />
                 </td>
 				<td class="text-center">
-                    <a href="javascript:remove_item('.$itm->pr_id.');" class="" rel="'.$itm->pr_id.'"  title="Remove"><i class="icon-bin bg-delete mr-2"></i></a>
+                    <a href="javascript:remove_item_print_details('.$itm->pr_id.');" class="" rel="'.$itm->pr_id.'"  title="Remove"><i class="icon-bin bg-delete mr-2"></i></a>
                 </td>
 			</tr>';
 	}

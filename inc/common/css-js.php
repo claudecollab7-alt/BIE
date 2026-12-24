@@ -29,6 +29,20 @@
 			}
 		});
 	</script>
+	<script>
+		// 2026-12-24 double-save guard for every form: a second click on Save within 3 seconds is ignored (the server checks it too)
+		$(document).on('submit', 'form', function (e) {
+			if (e.isDefaultPrevented() || (this.method || '').toLowerCase() !== 'post') {
+				return;
+			}
+			var now = Date.now(), last = $(this).data('sentAt') || 0;
+			if (now - last < 3000) {
+				e.preventDefault();
+				return;
+			}
+			$(this).data('sentAt', now);
+		});
+	</script>
 	<script src="js/bootstrap.bundle.min.js"></script>
 	<script src="js/plugins/loaders/blockui.min.js"></script>
 	<script src="js/plugins/editors/ckeditor/ckeditor.js"></script>

@@ -8,6 +8,70 @@ dated one-liner near the top, just above the commented-out `ini_set` lines. Deta
 
 ---
 
+## 2026-12-24 - Store Indent checked
+
+Third round of the everyday-forms bug check. No database script.
+
+**Store Indent form** (`store_indent_add.php`, rules in the new `inc/common/indent.php`)
+- Opening an indent showed today's date, and saving it changed the indent's date. It now shows and keeps its own date.
+- An indent already sent to purchase cannot be changed or deleted (it could, after PO Prepare was made from it). Another branch's indent
+  can be changed only by staff who see every branch (Task Settings, Store Indent viewer).
+- Checked at save: item, qty above zero, MOQ, unit of the item, date not in the future, at least one item, an item only once.
+  In Stock and MOQ are read on the server.
+- Adding an item that is already in the list replaces its line, as was meant; it made a second line (13 old indents have one).
+- The form was sent twice on one click. "Saved" was shown when the save failed. Two users at once could take the same number.
+- Same-time edit warning. Item Code shows the purchase code, as on the print (747 items showed another code or none).
+
+**List** (`inc/datatable/ajax_SiList.php`): deleted indents are not listed, filters are safe, row numbers go on over the pages.
+**Print** (`store_indent_print.php`): own branch, or staff who see every branch; opened without an indent it goes to the list.
+
+**Delete links** (`inc/cis_ajax/jquery_delete_records.php`): the user needs the menu right of the screen the link is on. Any staff user could
+delete a user, supplier, branch or any other master with a hand-made call. Nobody can delete the own user or, unless admin, an admin.
+`fnMenuCan` also finds menu rows saved with a line break in the page name.
+
+Tests: `tests/indent_test.php` new.
+
+---
+
+## 2026-12-24 - PO Prepare and Purchase Order checked, save guards, Error Log and Daily Check pages
+
+Second round of the everyday-forms bug check. Run **`db/post_upload_241226_error_log_daily_check.sql`** (two menu rows).
+
+**For every form**
+- Double-save guard: a second click on Save within 3 seconds is ignored (`inc/common/css-js.php`); the server's form token stays as the second check.
+- `inc/common/save_guard.php` (new): one save at a time per document type, edit lock, and the same-time edit warning. When somebody else
+  saved the document after the form was opened, the second save is refused with their name and the time. In use on PO, PO Prepare and GRN;
+  each next form gets it in its own round.
+- `inc/common/error_log.php`: a page stopped by an error is now recorded and the user sees a message instead of a blank page. A save
+  refused by a rule is recorded too.
+- An id in the address or form holding spaces, quotes or brackets is refused (`fnIdGuard` in `inc/common/functions.php`).
+- Time zone name Asia/Calcutta -> Asia/Kolkata: a newer server does not know the old name and shows times 5:30 behind.
+
+**Settings > Error Log** (`error_log_view.php`) and **Settings > Daily Check** (`daily_check.php`, checks in `inc/common/daily_check.php`): admin only.
+The Daily Check lists odd records only, it changes nothing.
+
+- `quo_invoice.php`, `dc_invoice.php`, `quo_proforma.php`: after changing the customer, the first option of Customer Branch held "0||" as its value, which the
+  id check above would refuse. It is blank now.
+
+**PO form** (`direct_purchase_order.php`, rules in the new `inc/common/po.php`)
+- Item list of the supplier was empty (query error since 2026-11-17), so no item could be added. It also listed other suppliers' items (12 found 120, 412).
+- An approved PO, or one waiting for approval, cannot be changed (a save turned it back to draft).
+- Prices, GST and totals are worked out on the server. Qty must be above zero, supplier and date are needed, not a future date.
+- The line GST amount was saved as 0 or half; totals were right. "Saved" is shown only when it was saved.
+- A direct PO takes the next number of the year. Deleting a print detail no longer removes an item row.
+
+**PO Prepare** (`po_prepare.php`, `po_prepare_print.php`)
+- One PO Prepare per store indent. Minus qty, more than the indent, items not on the indent and "send to admin" without a supplier are refused.
+- What is already ordered is shown and cannot be changed; opening and saving a PO no longer brings its items back into PO Prepare.
+- The first supplier of the list is no longer chosen when none was saved. Remarks are saved.
+- Generate PO is a button with the form token: a supplier whose first line had no qty got no PO, and two clicks made two sets of POs.
+
+**PO list** (`inc/datatable/ajaxPoList.php`): drafts are counted, so the last rows can be reached; a row no longer shows the link of the row above.
+
+Tests: `tests/po_test.php`, `tests/admin_pages_test.php` new; `tests/grn_test.php` has the two-users check.
+
+---
+
 ## 2026-12-23 - Login gaps closed, GRN checks on the server, created / modified columns on all tables
 
 First round of the everyday-forms bug check. GRN is the most used form, so it was done first.

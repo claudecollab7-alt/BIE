@@ -14,6 +14,7 @@ $dbconn = new dbhandler();
 
 
 // 2026-10-27 search / sort input through fnSqlText / fnSqlColumn / fnSqlDir - a ' in a search box broke the query
+// 2026-12-24 drafts are counted too - the last POs of the list could not be reached
 // 2026-10-13 all branches for viewers in Task Settings (PURCHASE_ORDER W) - was admin or head office
 // 2026-10-13 edit links for creators in Task Settings (PURCHASE_ORDER C) - was admin or head office
 // ini_set('display_errors', '1');
@@ -48,19 +49,19 @@ if ($searchByCode != '') {
     $searchQuery .= " and (a.po_refno like '%" . $searchByCode . "%'  OR b.supp_name like '%" . $searchByCode . "%') ";
 }
 if ($searchByStatus != '') {
-    $searchQuery .= " and (a.po_status = " . $searchByStatus . ") ";
+    $searchQuery .= " and (a.po_status = " . (int)$searchByStatus . ") ";
 }
 if ($searchBySupp != '') {
-    $searchQuery .= " and (b.supp_id = " . $searchBySupp . ") ";
+    $searchQuery .= " and (b.supp_id = " . (int)$searchBySupp . ") ";
 }
 
 if ($searchByBranch != '') {
     
-    $searchQuery .= " and (a.branch_id =".$searchByBranch.") ";
+    $searchQuery .= " and (a.branch_id =".(int)$searchByBranch.") ";
 }
 if ($searchByYear != '') {
     
-    $searchQuery .= " and (a.po_finyr =".$searchByYear.") ";
+    $searchQuery .= " and (a.po_finyr ='".$searchByYear."') ";
 }
 /*
 $app_user = $dbconn->GetSingleReconrd("mst_task_setting","app_usr_id"," task_id", 1 );
@@ -70,12 +71,12 @@ if($app_user == $_SESSION['_user_id']){
 */
 
 ## Total number of records without filtering
-// $sel = $conn->query("SELECT count(*) as allcount FROM tbl_purchase_order a LEFT JOIN mst_supplier_new b ON a.supp_id=b.supp_id WHERE a.po_status > 0" . $searchQuery);
+// $sel = $conn->query("SELECT count(*) as allcount FROM tbl_purchase_order a LEFT JOIN mst_supplier_new b ON a.supp_id=b.supp_id WHERE 1 = 1" . $searchQuery);
 // $records = $sel->fetch();
 // $totalRecords = $records->allcount;
 
 ## Total number of records with filtering
-// $sel = $conn->query("SELECT count(*) as allcount FROM tbl_purchase_order a LEFT JOIN mst_supplier_new b ON a.supp_id=b.supp_id WHERE a.po_status > 0 " . $searchQuery);
+// $sel = $conn->query("SELECT count(*) as allcount FROM tbl_purchase_order a LEFT JOIN mst_supplier_new b ON a.supp_id=b.supp_id WHERE 1 = 1 " . $searchQuery);
 // $records = $sel->fetch();
 // $totalRecordwithFilter = $records->allcount;
 
@@ -83,12 +84,12 @@ if($app_user == $_SESSION['_user_id']){
 if (fnTaskCan('PURCHASE_ORDER', 'W'))
 {
     ## Total number of records without filtering
-    $sel = $conn->query("SELECT count(*) as allcount FROM tbl_purchase_order a LEFT JOIN mst_supplier_new b ON a.supp_id=b.supp_id WHERE a.po_status > 0" . $searchQuery);
+    $sel = $conn->query("SELECT count(*) as allcount FROM tbl_purchase_order a LEFT JOIN mst_supplier_new b ON a.supp_id=b.supp_id WHERE 1 = 1" . $searchQuery);
     $records = $sel->fetch();
     $totalRecords = $records->allcount;
 
     ## Total number of records with filtering
-    $sel = $conn->query("SELECT count(*) as allcount FROM tbl_purchase_order a LEFT JOIN mst_supplier_new b ON a.supp_id=b.supp_id WHERE a.po_status > 0 " . $searchQuery);
+    $sel = $conn->query("SELECT count(*) as allcount FROM tbl_purchase_order a LEFT JOIN mst_supplier_new b ON a.supp_id=b.supp_id WHERE 1 = 1 " . $searchQuery);
     $records = $sel->fetch();
     $totalRecordwithFilter = $records->allcount;
 
@@ -124,6 +125,7 @@ while ($row = $cusRecords->fetch()) {
 
     $supp_name = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_name", "supp_id", $row->supp_id);
     $po_print = '';
+    $edit_link = $del_link = '';	// 2026-12-24 a row without links showed the links of the row above it
     $grn_link = '';
     $grn_status= $final_grn='';
     $grn_details_qty = '';

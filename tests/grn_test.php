@@ -185,6 +185,20 @@ $f = $ho->form("grn_add.php?po_id=" . makePo(1, array($a => 10)));
 $ho->post("grn_add.php", fill($f, array(5)) + array('UPDATE' => '1'));
 check('Update without a GRN refused', (int)val("SELECT COUNT(*) FROM tbl_grn_details WHERE grn_id = 0") == $n);
 
+echo "Two users on the same GRN\n";
+$po = makePo(1, array($a => 10));
+$ho->post("grn_add.php?po_id=$po", fill($ho->form("grn_add.php?po_id=$po"), array(3)) + array('Draft' => '1'));
+$g = (int)val("SELECT grn_id FROM tbl_grn WHERE po_id = ?", array($po));
+$u2 = new Browser('stores');
+$f1 = $ho->form("grn_add.php?grn_id=$g");
+$f2 = $u2->form("grn_add.php?grn_id=$g");
+$ho->post("grn_add.php?grn_id=$g", array('common_remarks' => 'first') + $f1 + array('UPDATE' => '1'));
+sleep(1);
+$was = stock($a);
+$r = $u2->post("grn_add.php?grn_id=$g", array('common_remarks' => 'second') + $f2 + array('FINALIZE' => '1'));
+check('the second save is refused with a warning', strpos($r, 'after you opened it') !== false && stock($a) == $was);
+check('the first save stays', val("SELECT common_remarks FROM tbl_grn WHERE grn_id = ?", array($g)) === 'first', val("SELECT common_remarks FROM tbl_grn WHERE grn_id = ?", array($g)));
+
 echo "PO list\n";
 $po = makePo(1, array($a => 10));
 $ref = val("SELECT po_refno FROM tbl_purchase_order WHERE po_id = ?", array($po));

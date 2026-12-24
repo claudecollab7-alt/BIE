@@ -39,23 +39,24 @@ $searchByYear = fnSqlText(isset($_POST['searchByYear']) ? $_POST['searchByYear']
 
 
 ## Search 
+// 2026-12-24 deleted indents are not listed; filters as numbers; a sent indent has no edit link
 $searchQuery = " ";
 $app_qry = " ";
 if ($searchByCode != '') {
     $searchQuery .= " and (si_refno like '%" . $searchByCode . "%' OR si_date like '%" . $searchByCode . "%') ";
 }
 if ($searchByStatus != '') {
-    $searchQuery .= " and (send_purchase_status = " . $searchByStatus . ") ";
+    $searchQuery .= " and (send_purchase_status = " . (int)$searchByStatus . ") ";
 }
 
 
 if ($searchByBranch != '') {
     
-    $searchQuery .= " and (branch_id =".$searchByBranch.") ";
+    $searchQuery .= " and (branch_id =".(int)$searchByBranch.") ";
 }
 if ($searchByYear != '') {
     
-    $searchQuery .= " and (si_finyr =".$searchByYear.") ";
+    $searchQuery .= " and (si_finyr = '".$searchByYear."') ";
 }
 ## Fetch records
 if (fnTaskCan('STORE_INDENT', 'W'))
@@ -70,22 +71,22 @@ if (fnTaskCan('STORE_INDENT', 'W'))
     $records = $sel->fetch();
     $totalRecordwithFilter = $records->allcount;
 
-   $cusQuery = "SELECT * FROM tbl_store_indent  WHERE 1 = 1 " . $searchQuery .
+   $cusQuery = "SELECT * FROM tbl_store_indent  WHERE si_status > 0 " . $searchQuery .
     " order by " . $columnName . " " . $columnSortOrder . " limit " . $row . "," . $rowperpage;
 }
 else
 {
     ## Total number of records without filtering
-    $sel = $conn->query("SELECT count(*) as allcount FROM tbl_store_indent  WHERE branch_id='".$_SESSION['_user_branch']."' ");
+    $sel = $conn->query("SELECT count(*) as allcount FROM tbl_store_indent  WHERE branch_id='".$_SESSION['_user_branch']."' AND si_status > 0 ");
     $records = $sel->fetch();
     $totalRecords = $records->allcount;
 
     ## Total number of records with filtering
-    $sel = $conn->query("SELECT count(*) as allcount FROM tbl_store_indent  WHERE branch_id='".$_SESSION['_user_branch']."' " . $searchQuery);
+    $sel = $conn->query("SELECT count(*) as allcount FROM tbl_store_indent  WHERE branch_id='".$_SESSION['_user_branch']."' AND si_status > 0 " . $searchQuery);
     $records = $sel->fetch();
     $totalRecordwithFilter = $records->allcount;
 
-    $cusQuery = "SELECT * FROM tbl_store_indent  WHERE branch_id='".$_SESSION['_user_branch']."' AND 1 = 1 " . $searchQuery .
+    $cusQuery = "SELECT * FROM tbl_store_indent  WHERE branch_id='".$_SESSION['_user_branch']."' AND si_status > 0 " . $searchQuery .
     " order by " . $columnName . " " . $columnSortOrder . " limit " . $row . "," . $rowperpage;
 
 }
@@ -96,7 +97,7 @@ else
 $cusRecords = $conn->query($cusQuery);
 $data = array();
 
-$sno = 1;
+$sno = $row + 1;
 
 while ($row = $cusRecords->fetch()) {
     //   $edit_link = '<a href="store_indent_add.php?si_id=' . $row->si_id . '" data-popup="tooltip" title="Edit" data-original-title="Edit" ><i class="icon-pencil5 bg-edit mr-2"></i></a>';
@@ -114,7 +115,7 @@ while ($row = $cusRecords->fetch()) {
 
         $si_approval_status = '<span class="badge bg-success">Completed</span>';
 
-        $edit_link = '<a href="" data-popup="tooltip" title="Edit" data-original-title="Edit" ><i class="icon-pencil5 bg-edit-disabled mr-2"></i></a>';
+        $edit_link = '<i class="icon-pencil5 bg-edit-disabled mr-2" title="Sent to purchase"></i>';
 
 
 

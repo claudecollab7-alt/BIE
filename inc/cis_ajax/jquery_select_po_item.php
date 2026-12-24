@@ -17,8 +17,9 @@ $dbconn= new dbhandler();
 		$supp_id = $_POST["supp_id"];
 		$stmt = null;
 		// 2026-11-17 items of the supplier, or whose current supplier is this one (was on live only); term bound
-		$stmt = $conn->prepare("SELECT * FROM tbl_item_details WHERE (supp_id LIKE :s OR current_supp_id LIKE :s) ");
-		$stmt->execute(array(':s' => '%' . $supp_id . '%'));
+		// 2026-12-24 the list came empty: a bound name can be used only once; and supplier 12 also listed the items of supplier 120, 412, ...
+		$stmt = $conn->prepare("SELECT * FROM tbl_item_details WHERE (FIND_IN_SET(:s, supp_id) OR FIND_IN_SET(:c, current_supp_id)) ");
+		$stmt->execute(array(':s' => $supp_id, ':c' => $supp_id));
 		$string = "";
 		$string .= "" . "~" . "-- Select Item --" . "#";
 		$count = $stmt->rowCount();
@@ -34,7 +35,12 @@ $dbconn= new dbhandler();
 
     if(isset($_POST['item_id']) && $_POST['mode'] == 'item_val')
 	{
-		$item_id = $_POST["item_id"];
+		$item_id = (int)$_POST["item_id"];
+		// 2026-12-24 prices of the PO's own branch when a PO of another branch is edited
+		$price_branch = $_SESSION['_user_branch'];
+		if (!empty($_POST['po_id'])) {
+			$price_branch = (int)$dbconn->GetSingleReconrd("tbl_purchase_order", "branch_id", "po_id", (int)$_POST['po_id']);
+		}
 		$stmt = null;
 		$stmt = $conn->prepare("SELECT * FROM tbl_item_details as a  WHERE a.item_id = ".$item_id);
 		$stmt->execute();
@@ -48,12 +54,12 @@ $dbconn= new dbhandler();
                 $cgst  = $dbconn->GetSingleReconrd("mst_hsn","cgst","hsn_status = '1' AND hsn_id",$row['item_hsn']);
                 $sgst  = $dbconn->GetSingleReconrd("mst_hsn","sgst","hsn_status = '1' AND hsn_id",$row['item_hsn']);
 
-                $field_name = $dbconn->GetSingleReconrd("mst_branch","branch_stock_field","branch_id",$_SESSION['_user_branch']);
-                $branch_item_maq = $dbconn->GetSingleReconrd("mst_branch","branch_item_maq","branch_id",$_SESSION['_user_branch']);
-                $branch_item_discount = $dbconn->GetSingleReconrd("mst_branch","branch_item_discount","branch_id",$_SESSION['_user_branch']);
-                $branch_item_price = $dbconn->GetSingleReconrd("mst_branch","branch_item_price","branch_id",$_SESSION['_user_branch']);
-                $branch_item_selling_price = $dbconn->GetSingleReconrd("mst_branch","branch_item_selling_price","branch_id",$_SESSION['_user_branch']);
-                $branch_item_cost_price = $dbconn->GetSingleReconrd("mst_branch","branch_item_cost_price","branch_id",$_SESSION['_user_branch']);
+                $field_name = $dbconn->GetSingleReconrd("mst_branch","branch_stock_field","branch_id",$price_branch);
+                $branch_item_maq = $dbconn->GetSingleReconrd("mst_branch","branch_item_maq","branch_id",$price_branch);
+                $branch_item_discount = $dbconn->GetSingleReconrd("mst_branch","branch_item_discount","branch_id",$price_branch);
+                $branch_item_price = $dbconn->GetSingleReconrd("mst_branch","branch_item_price","branch_id",$price_branch);
+                $branch_item_selling_price = $dbconn->GetSingleReconrd("mst_branch","branch_item_selling_price","branch_id",$price_branch);
+                $branch_item_cost_price = $dbconn->GetSingleReconrd("mst_branch","branch_item_cost_price","branch_id",$price_branch);
                 $curr_stock = $dbconn->GetSingleReconrd("tbl_item_stock", "$field_name", "item_id", $item_id);
                 $item_order_min_qty = $dbconn->GetSingleReconrd("tbl_item_stock", "$branch_item_maq", "item_id", $item_id);
                 $item_discount = $dbconn->GetSingleReconrd("tbl_item_stock", "$branch_item_discount", "item_id", $item_id);

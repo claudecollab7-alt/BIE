@@ -5,7 +5,7 @@
 // 2026-11-13 fnIndentUnit, fnItemUomFactor, fnStockQtyInMainUnit - extra unit conversion for stock
 require_once(dirname(__FILE__) . '/error_log.php');
 ob_start();
-date_default_timezone_set('Asia/Calcutta');
+date_default_timezone_set('Asia/Kolkata');	// 2026-12-24 was the old name Asia/Calcutta - newer servers do not know it and use London time
 
 $ip=$_SERVER['REMOTE_ADDR']; 
 
@@ -21,6 +21,25 @@ if (preg_match('#/inc/(cis_ajax|datatable|auto|popup)/#', str_replace('\\', '/',
 	}
 }
 
+// 2026-12-24 an id (po_id, supp_id, id, ...) never holds spaces, quotes or brackets - many pages put it into the query as it comes,
+// so a changed address could read any table
+function fnIdGuard($data)
+{
+	foreach ($data as $k => $v) {
+		if (!preg_match('/(^|_)ids?$/i', (string)$k) || stripos((string)$k, 'mail') !== false) {
+			continue;
+		}
+		foreach ((array)$v as $x) {
+			if (is_string($x) && preg_match('#[\\s\'"();\\\\<>`]|/\*|\|\||&&#', trim($x))) {
+				fnLogRefused('not a valid ' . $k . ': ' . substr($x, 0, 60));
+				http_response_code(400);
+				die('Not a valid ' . htmlspecialchars((string)$k));
+			}
+		}
+	}
+}
+fnIdGuard($_GET);
+fnIdGuard($_POST);
 
 // logged in to this app: the login sets the user and the branch - a session holding only _user
 // (for example from another app on the same server) is not a BIE login

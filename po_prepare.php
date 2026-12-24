@@ -2,6 +2,7 @@
 ob_start();
 session_start();
 require_once("inc/common/userclass.php");
+require_once("inc/common/po.php");
 // require_once ("inc/common/dbrowiterator.php");	
 
 isAdmin();
@@ -22,304 +23,22 @@ $po_pre_date = date("Y-m-d");
 
 // 2026-11-11 fnPoPrepareLine / fnPoPrepareDetsData are in inc/common/functions.php (PO generation uses them too)
 
-// 2026-11-11 the qty of an item over all its supplier rows may not pass the store indent qty (was checked on the page only)
-function fnPoPrepareQtyCheck($conn, $dbconn, $si_id)
-{
-    $sum = array();
-    foreach ((array)$_POST['new_item_id'] as $k => $item_id) {
-        $item_id = (int)$item_id;
-        $sum[$item_id] = (isset($sum[$item_id]) ? $sum[$item_id] : 0) + (float)$_POST['pi_new_qty'][$k];
-    }
-    $over = array();
-    foreach ($sum as $item_id => $qty) {
-        $si_qty = (float)$dbconn->GetSingleReconrd("tbl_store_indent_details", "SUM(si_qty)", "item_id = '" . $item_id . "' AND si_id", (int)$si_id);
-        if (round($qty, 3) > round($si_qty, 3)) {
-            $over[] = $dbconn->GetSingleReconrd("tbl_item_details", "item_code", "item_id", $item_id) . ' (' . fnQty($qty) . ' for ' . fnQty($si_qty) . ')';
-        }
-    }
-    if (count($over) > 0) {
-        throw new Exception('Not saved - qty more than the store indent: ' . implode(', ', $over));
-    }
-}
-
-// 2026-11-11 a refused save goes back to the page with the reason; any other error is logged as before
-// 2026-11-24 item name / code / HSN read by id for a deleted item too - a document holding an item deleted later showed it blank
-function fnPoPrepareFail($conn, $e, $back)
-{
-    db_rollback($conn);
-    $msg = $e->getMessage();
-    if (strpos($msg, 'Not saved') !== 0 && strpos($msg, 'Not sent to admin') !== 0) {
-        fnLogError($e);
-    }
-    $_SESSION['_msg_err'] = str_replace("'", "", $msg);
-    header("location:" . $back);
-    die();
-}
-
-if (isset($_POST['SAVE'])) {
+// 2026-12-24 Save, Draft and Send to Admin go through fnPoPrepareSave() (inc/common/po.php): one PO Prepare per store indent, the part already
+// ordered is kept as it is and shown for reading only, same-time edit warning, own branch, supplier and qty checked on the server
+$prep_id = empty($_REQUEST['po_prepare_id']) ? 0 : (int)$_REQUEST['po_prepare_id'];
+$_REQUEST['po_prepare_id'] = $prep_id > 0 ? $prep_id : '';
+$_REQUEST['si_id'] = empty($_REQUEST['si_id']) ? '' : (int)$_REQUEST['si_id'];
+if (isset($_POST['SAVE']) || isset($_POST['UPDATE']) || isset($_POST['send_to_admin'])) {
     if (!csrf_check('po_prepare')) {
-    	csrf_fail('po_prepare_list.php');
+        csrf_fail('po_prepare_list.php');
     }
-
+    $save_id = isset($_POST['SAVE']) ? 0 : (int)$_POST['txtHid'];
     try {
-    	db_begin($conn);
-        fnPoPrepareQtyCheck($conn, $dbconn, $_REQUEST['si_id']);	// 2026-11-11
-        $_REQUEST['po_prepare_date'] = date("Y-m-d", strtotime($_REQUEST['po_prepare_date']));
-
-        $_REQUEST['po_prepare_finyr'] = $dbconn->GetSingleReconrd("mst_finyear", "finyr", "finyr_active", 1);
-        $_REQUEST['modify_date_time'] = date('Y-m-d H:i:s');
-        $_REQUEST['modify_by'] = $_SESSION['_user_id'];
-
-        $stmt = null;
-        $stmt = $conn->prepare("INSERT INTO tbl_po_prepare (po_prepare_date, po_prepare_finyr,si_id, po_prepare_remarks, company_id, modify_date_time, modify_by, send_to_admin_status) VALUES (:po_prepare_date, :po_prepare_finyr,:si_id, :po_prepare_remarks, :company_id, :modify_date_time, :modify_by, :send_to_admin_status)");
-        $data = array(
-            ':po_prepare_date' => $_REQUEST['po_prepare_date'],
-            ':po_prepare_finyr' => $_REQUEST['po_prepare_finyr'],
-            ':si_id' => $_REQUEST['si_id'],
-            ':po_prepare_remarks' => $_REQUEST['si_remarks'],
-            ':company_id' => '',
-            ':modify_date_time' => '',
-            ':modify_by' => '',
-            ':send_to_admin_status' => 0
-        );
-        $stmt->execute($data);
-        $last_id = $conn->lastInsertId();
-
-
-        /* ------------ SAVE tbl_po_prepare_dets  -----------*/
-
-
-        foreach ($_POST['supp_supp_id'] as $key => $value) {
-
-            $supp_id = $_POST['supp_supp_id'][$key];
-
-            $pi_new_qty = $_POST['pi_new_qty'][$key];
-            //$gen_po_status = $dbconn->GetSingleReconrd("tbl_po_prepare_dets","gen_po_status","po_prepare_id = '".$last_id."' AND item_id", $_POST['new_item_id'][$key]);
-            //if($gen_po_status == 0){
-            if ($pi_new_qty == '' || $pi_new_qty <= 0) {
-                $item_prepare_status = 1;
-            } else {
-                $item_prepare_status = 2;
-            }
-
-            $po_prepare_value = 0;
-            $stmt2 = null;
-            $stmt2 = $conn->prepare("INSERT INTO tbl_po_prepare_dets (po_prepare_id, si_id, supp_id, item_id, si_qty, uom, uom_code, item_discount, unit_price, price, gst, gst_id, net_amt, item_prepare_status)
-             VALUES (:po_prepare_id, :si_id,  :supp_id, :item_id, :si_qty, :uom, :uom_code, :item_discount, :unit_price, :price, :gst, :gst_id, :net_amt, :item_prepare_status)");
-            $data = array(
-                ':po_prepare_id' => $last_id,
-                ':si_id' => $_REQUEST['si_id'],
-                ':supp_id' => $supp_id,
-                ':item_id' => $_POST['new_item_id'][$key],
-                ':si_qty' => $pi_new_qty,
-                ':item_prepare_status' => $item_prepare_status
-
-
-            );
-
-
-            $data = array_merge($data, fnPoPrepareDetsData($conn, $dbconn, $_REQUEST['si_id'], $data[':item_id'], $data[':si_qty']));	// 2026-11-11
-            $stmt2->execute($data);
-            //print_r($data);
-            //die();
-            //}
-
-        }
-        //print_r($data);
-        //die();
-        header("location:po_prepare_list.php");
-    	db_commit($conn);
+        fnPoPrepareSave($conn, $dbconn, $save_id, $_REQUEST['si_id'], isset($_POST['send_to_admin']));
     } catch (Exception $e) {
-        fnPoPrepareFail($conn, $e, "po_prepare.php?si_id=" . (int)$_REQUEST['si_id']);	// 2026-11-11 back to the page
+        fnSaveFail($conn, $e, 'po_prepare.php?' . ($save_id > 0 ? 'po_prepare_id=' . $save_id : 'si_id=' . (int)$_REQUEST['si_id']));
     }
-
-    $_SESSION['_msg'] = "Purchase Order Prepare succesfully Saved..!";
-    header("location:po_prepare_list.php");
-    die();
-}
-if (isset($_POST['UPDATE'])) {
-    if (!csrf_check('po_prepare')) {
-    	csrf_fail('po_prepare_list.php');
-    }
-    try {
-    	db_begin($conn);
-        fnPoPrepareQtyCheck($conn, $dbconn, $_REQUEST['si_id']);	// 2026-11-11
-        $update_id = $_REQUEST['txtHid'];
-        $_REQUEST['po_prepare_date'] = date("Y-m-d", strtotime($_REQUEST['po_prepare_date']));
-
-        $_REQUEST['po_prepare_finyr'] = $dbconn->GetSingleReconrd("mst_finyear", "finyr", "finyr_active", 1);
-        $_REQUEST['modify_date_time'] = date('Y-m-d H:i:s');
-        $_REQUEST['modify_by'] = $_SESSION['_user_id'];
-
-        $stmt = null;
-        $stmt = $conn->prepare("UPDATE tbl_po_prepare SET po_prepare_date=:po_prepare_date, po_prepare_finyr=:po_prepare_finyr,si_id=:si_id, po_prepare_remarks=:po_prepare_remarks, company_id=:company_id, modify_date_time=:modify_date_time, modify_by=:modify_by, send_to_admin_status=:send_to_admin_status  WHERE po_prepare_id = :po_prepare_id ");
-        $data = array(
-            ':po_prepare_id' => $update_id,
-            ':po_prepare_date' => $_REQUEST['po_prepare_date'],
-            ':po_prepare_finyr' => $_REQUEST['po_prepare_finyr'],
-            ':si_id' => $_REQUEST['si_id'],
-            ':po_prepare_remarks' => '',
-            ':company_id' => '',
-            ':modify_date_time' => '',
-            ':modify_by' => '',
-            ':send_to_admin_status' => 0
-        );
-
-        $stmt->execute($data);
-        /* ------------ SAVE tbl_po_prepare_dets  for multiple supplier dets and item,qty dets  -----------*/
-
-        $del_qry = $conn->query("DELETE FROM tbl_po_prepare_dets WHERE po_prepare_id = " . $update_id . " AND gen_po_status = 0");
-
-
-        foreach ($_POST['supp_supp_id'] as $key => $value) {
-            $supp_id = $_POST['supp_supp_id'][$key];
-            $item_id = $_POST['new_item_id'][$key];
-
-            $pi_new_qty = $_POST['pi_new_qty'][$key];
-            $details_id = $dbconn->GetSingleReconrd("tbl_purchase_order_details", "details_id", "item_id = '" . $item_id . "' AND po_prepare_id", $update_id);
-
-            if ($details_id == '') {
-
-                if ($pi_new_qty == '' || $pi_new_qty <= 0) {
-                    $item_prepare_status = 1;
-                } else {
-                    $item_prepare_status = 2;
-                }
-
-
-                $po_prepare_value = 0;
-                $stmt2 = null;
-                $stmt2 = $conn->prepare("INSERT INTO tbl_po_prepare_dets (po_prepare_id, si_id,  supp_id, item_id, si_qty, uom, uom_code, item_discount, unit_price, price, gst, gst_id, net_amt, item_prepare_status) 
-                VALUES (:po_prepare_id, :si_id,  :supp_id, :item_id, :si_qty, :uom, :uom_code, :item_discount, :unit_price, :price, :gst, :gst_id, :net_amt, :item_prepare_status)");
-                
-
-                $data = array(
-                    ':po_prepare_id' => $update_id,
-                    ':si_id' => $_REQUEST['si_id'],
-                    ':supp_id' => $supp_id,
-                    ':item_id' => $item_id,
-                    ':si_qty' => $pi_new_qty,
-                    ':item_prepare_status' => $item_prepare_status
-                );
-                //echo $gen_po_status;
-                $data = array_merge($data, fnPoPrepareDetsData($conn, $dbconn, $_REQUEST['si_id'], $data[':item_id'], $data[':si_qty']));	// 2026-11-11
-            $stmt2->execute($data);
-            }
-        }
-        //print_r($data);
-        //die();
-        //die;
-
-    	db_commit($conn);
-    } catch (Exception $e) {
-        fnPoPrepareFail($conn, $e, "po_prepare.php?po_prepare_id=" . (int)$_REQUEST['txtHid']);	// 2026-11-11 back to the page
-    }
-    $_SESSION['_msg'] = "Purchase Order Prepare succesfully updated..!";
-    header("location:po_prepare_list.php");
-    die();
-}
-
-if (isset($_POST['send_to_admin'])) {
-    if (!csrf_check('po_prepare')) {
-    	csrf_fail('po_prepare_list.php');
-    }
-    try {
-    	db_begin($conn);
-        fnPoPrepareQtyCheck($conn, $dbconn, $_REQUEST['si_id']);	// 2026-11-11
-        $update_id = $_REQUEST['txtHid'];
-        $_REQUEST['po_prepare_date'] = date("Y-m-d", strtotime($_REQUEST['po_prepare_date']));
-
-        $_REQUEST['po_prepare_finyr'] = $dbconn->GetSingleReconrd("mst_finyear", "finyr", "finyr_active", 1);
-        $_REQUEST['modify_date_time'] = date('Y-m-d H:i:s');
-        $_REQUEST['modify_by'] = $_SESSION['_user_id'];
-
-        $stmt = null;
-        $stmt = $conn->prepare("UPDATE tbl_po_prepare SET po_prepare_date=:po_prepare_date, po_prepare_finyr=:po_prepare_finyr,si_id=:si_id, po_prepare_remarks=:po_prepare_remarks, company_id=:company_id, modify_date_time=:modify_date_time, modify_by=:modify_by, send_to_admin_status=:send_to_admin_status  WHERE po_prepare_id = :po_prepare_id ");
-        $data = array(
-            ':po_prepare_id' => $update_id,
-            ':po_prepare_date' => $_REQUEST['po_prepare_date'],
-            ':po_prepare_finyr' => $_REQUEST['po_prepare_finyr'],
-            ':si_id' => $_REQUEST['si_id'],
-            ':po_prepare_remarks' => '',
-            ':company_id' => '',
-            ':modify_date_time' => '',
-            ':modify_by' => '',
-            ':send_to_admin_status' => 1
-        );
-
-        $stmt->execute($data);
-        /* ------------ SAVE tbl_po_prepare_dets  for multiple supplier dets and item,qty dets  -----------*/
-
-        $del_qry = $conn->query("DELETE FROM tbl_po_prepare_dets WHERE po_prepare_id = " . $update_id . " AND gen_po_status = 0 ");
-        $no_price = array();
-
-
-        foreach ($_POST['supp_supp_id'] as $key => $value) {
-            $supp_id = $_POST['supp_supp_id'][$key];
-            $item_id = $_POST['new_item_id'][$key];
-
-            $pi_new_qty = $_POST['pi_new_qty'][$key];
-
-            $details_id = $dbconn->GetSingleReconrd("tbl_purchase_order_details", "details_id", "item_id = '" . $item_id . "' AND po_prepare_id", $update_id);
-
-            if ($details_id == '') {
-                if ($pi_new_qty == '' || $pi_new_qty <= 0) {
-                    $item_prepare_status = 1;
-                } else {
-                    $item_prepare_status = 3;
-                }
-
-
-                $po_prepare_value = 0;
-                $stmt2 = null;
-                $stmt2 = $conn->prepare("INSERT INTO tbl_po_prepare_dets (po_prepare_id, si_id,  supp_id, item_id, si_qty, uom, uom_code, item_discount, unit_price, price, gst, gst_id, net_amt, item_prepare_status) 
-                VALUES (:po_prepare_id, :si_id,  :supp_id, :item_id, :si_qty, :uom, :uom_code, :item_discount, :unit_price, :price, :gst, :gst_id, :net_amt, :item_prepare_status)");
-                $data = array(
-                    ':po_prepare_id' => $update_id,
-                    ':si_id' => $_REQUEST['si_id'],
-                    ':supp_id' => $supp_id,
-                    ':item_id' => $item_id,
-                    ':si_qty' => $pi_new_qty,
-                    ':item_prepare_status' => $item_prepare_status
-                );
-                $data = array_merge($data, fnPoPrepareDetsData($conn, $dbconn, $_REQUEST['si_id'], $data[':item_id'], $data[':si_qty']));	// 2026-11-11
-            $stmt2->execute($data);
-                // 2026-11-11 a line to order with no price stops the send - it went to admin and into the PO at 0
-                if ((float)$pi_new_qty > 0 && (float)$data[':unit_price'] <= 0) {
-                    $line = fnPoPrepareLine($conn, $dbconn, $_REQUEST['si_id'], $item_id);
-                    $no_price[] = $dbconn->GetSingleReconrd("tbl_item_details", "item_code", "item_id", (int)$item_id) . ' (' . $line['missing'] . ')';
-                }
-            }
-        }
-        if (count($no_price) > 0) {
-            throw new Exception('Not sent to admin - no price for: ' . implode(', ', array_unique($no_price)) . '. Set it on the Item Price screen and send again.');
-        }
-        $sum_pi_qty = db_value($conn, "SELECT SUM(si_qty) FROM tbl_po_prepare_dets WHERE si_id = :si_id", array(':si_id' => $_REQUEST['si_id']));
-        $sum_po_qty = $dbconn->GetSingleReconrd("tbl_store_indent_details", "SUM(si_qty)", "si_id", $_REQUEST['si_id']);
-        $send_admin_status = 0;
-        if ($sum_pi_qty == $sum_po_qty) {
-            $send_admin_status = 2;
-        } else {
-            $send_admin_status = 1;
-        }
-        // print_r($sum_pi_qty);
-        // print_r($sum_po_qty);
-        // print_r($send_admin_status);
-        //die();
-        if (isset($_POST['send_to_admin'])) {
-            $stmt1 = null;
-            $stmt1 = $conn->prepare("UPDATE tbl_po_prepare SET send_admin_status=:send_admin_status WHERE po_prepare_id = :po_prepare_id ");
-            $data1 = array(
-                ':po_prepare_id' => $update_id,
-                ':send_admin_status' => $send_admin_status,
-            );
-            $stmt1->execute($data1);
-        }
-    	db_commit($conn);
-    } catch (Exception $e) {
-        fnPoPrepareFail($conn, $e, "po_prepare.php?po_prepare_id=" . (int)$_REQUEST['txtHid']);	// 2026-11-11 back to the prepare with the reason
-    }
-    $_SESSION['_msg'] = "Purchase Order Prepare succesfully updated..!";
+    $_SESSION['_msg'] = isset($_POST['send_to_admin']) ? "PO Prepare sent to admin..!" : "PO Prepare saved..!";
     header("location:po_prepare_list.php");
     die();
 }
@@ -367,7 +86,7 @@ if ($_REQUEST['si_id'] != "") {
     $isexists = $dbconn->GetSingleReconrd("tbl_po_prepare", "po_prepare_id", "si_id", $_REQUEST['si_id']);
     if ($isexists > 0) {
         header("location:po_prepare.php?po_prepare_id=" . $isexists);
-        //die();
+        die();
     }
     $si_type = $dbconn->GetSingleReconrd("tbl_store_indent", "si_type", "si_id", $_REQUEST['si_id']);
 }
@@ -492,7 +211,7 @@ if ($_REQUEST['si_id'] != "") {
                     });
 
                     if ($.inArray(supp_id, arr) != -1) {
-                        alert('gjg');
+                        alert('This Supplier was already selected.');
                         return false;
                     }
 
@@ -727,9 +446,8 @@ if ($_REQUEST['si_id'] != "") {
                                 </div>
                             </div>
                             <form name='thisForm' id="validate" class="form-horizontal" method='post' action="po_prepare.php" onSubmit="return fnValidate();" enctype="multipart/form-data">
-                            	<?php csrf_fields('po_prepare'); ?>
-                                <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['si_id']; ?>">
-                                <input type="hidden" name="si_id" id="si_id" value="<?php echo $si_id; ?>">
+                            	<?php csrf_fields('po_prepare'); fnEditStampField($conn, 'PO_PREPARE', $prep_id); ?>
+                                                                <input type="hidden" name="si_id" id="si_id" value="<?php echo $si_id; ?>">
                                 <input type="hidden" name="si_type" id="si_type" value="<?php echo $si_type; ?>">
 
 
@@ -794,9 +512,10 @@ if ($_REQUEST['si_id'] != "") {
                                                     </thead>
                                                     <tbody>
                                                         <?php
-                                                        $pisql = "SELECT * FROM tbl_store_indent
+                                                        $pisql = "SELECT tbl_store_indent_details.item_id, SUM(tbl_store_indent_details.si_qty) AS si_qty FROM tbl_store_indent
 													LEFT JOIN tbl_store_indent_details ON tbl_store_indent.si_id = tbl_store_indent_details.si_id
-													WHERE tbl_store_indent.si_id = '" . $si_id . "' AND tbl_store_indent_details.item_id IN (SELECT item_id FROM tbl_item_details WHERE item_type != 1 AND item_type != 7  ) ";
+													WHERE tbl_store_indent.si_id = '" . $si_id . "' AND tbl_store_indent_details.item_id IN (SELECT item_id FROM tbl_item_details WHERE item_type != 1 AND item_type != 7  )
+													GROUP BY tbl_store_indent_details.item_id ORDER BY MIN(tbl_store_indent_details.si_details_id) ";	// 2026-12-24 an item indented on two lines is one line here
 
                                                         $result = $conn->query($pisql);
 
@@ -834,137 +553,60 @@ if ($_REQUEST['si_id'] != "") {
                                                                     <td>
                                                                         <input type="hidden" class="avl_qty" name="avl_qty[]" value="<?php echo $pod->item_id; ?>" />
                                                                         <?php
-                                                                        if (isset($_REQUEST['po_prepare_id']) && $_REQUEST['po_prepare_id'] > 0) {
-                                                                            $posql = "SELECT * FROM tbl_po_prepare_dets WHERE item_id = " . $pod->item_id . " AND po_prepare_id = " . $_REQUEST['po_prepare_id'] . " ";
-
-                                                                            $res = $conn->query($posql);
-
-                                                                            if ($res->rowCount() > 0) {
-	
-                                                                                $sno = 0;
-                                                                                while ($poc = $res->fetch()) {
-                                                                                    echo '<table class="table table-bordered table-xs"><tr>
-																	
-                                                                    <td width="100%" style="border-bottom-style: none;border-top-style: none;"><select data-placeholder="Select Supplier" name="supp_supp_id[]" class="select-search supp_supp_id itmid_' . $poc->item_id . '" data-suppitm = "' . $poc->item_id . '">
-																			 ';
-
-                                                                                    $supp_ids = $dbconn->GetSingleReconrd("tbl_item_details", "supp_id", "item_id", $poc->item_id);
-
-                                                                                    $sql3 = null;
-                                                                                    $supp_ids = $dbconn->GetSingleReconrd("tbl_item_details", "supp_id", "item_id", $poc->item_id);
-                                                                                    $dbconn = new dbhandler();
-                                                                                    if ($supp_ids != '') {
-                                                                                        $sql3 = "SELECT supp_id,supp_name FROM mst_supplier_new  WHERE supp_id IN (" . $supp_ids . ") AND supp_status='1' AND  company_branch_id= '".$_SESSION['_user_branch']."'  AND supp_type = 'S' order by supp_name asc ";
-                                                                                    } else {
-                                                                                        $sql3 = "SELECT supp_id,supp_name FROM mst_supplier_new  WHERE supp_status='1' AND   company_branch_id= '".$_SESSION['_user_branch']."'  AND supp_type = 'S' order by supp_name asc ";
-                                                                                    }
-                                                                                    $res4 = $conn->query($sql3);
-                                                                                    if ($res4->rowCount() > 0) {
-                                                                                        $supp_id_update = 0;
-                                                                                        $selected = "";
-                                                                                        while ($ob2 = $res4->fetch(PDO::FETCH_OBJ)) {
-
-                                                                                            $supp_name = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_name", "supp_id ='" . $ob2->supp_id . "'  AND  company_branch_id= '".$_SESSION['_user_branch']."' AND  1", 1);
-                                                                                            if (isset($_REQUEST['po_prepare_id']) && $_REQUEST['po_prepare_id'] > 0) {
-                                                                                                $supp_id_update = $poc->supp_id;
-                                                                                                $selected = "";
-                                                                                            }
-                                                                                            if ($supp_id_update == $ob2->supp_id) {
-                                                                                                $selected = " selected ";
-                                                                                            }
-
-                                                                                            echo '<option value= "' . $ob2->supp_id . '"    ' . $selected . ' >  ' . $supp_name . ' </option>';
-                                                                                        }
-                                                                                    }
-
-
-
-                                                                                    echo '</select> </td>
-																	
-																	<td width="20%" style="border-bottom-style: none;border-top-style: none;">
-																		<input type="hidden" class="new_item_id" name="new_item_id[]" value=" ' . $poc->item_id . ' " />
-																		<input  size="5%" type="text" onkeypress="return event.charCode == 46 || (event.charCode >= 48 && event.charCode <= 57)" class=" pi_new_qty qty_' . $poc->item_id . ' "  maxlength="8" name="pi_new_qty[]" data-qtyid =' . $poc->item_id . '  data-qtyval =' . $poc->si_qty . ' value="' . $poc->si_qty . '" />
-																		<input  type="hidden" class="si_qty"  value=" ' . $poc->si_qty . '" />
-																	</td>';
-                                                                                    if ($sno == 0) {
-                                                                                        echo '<td>
-																		<a class="add_supp"><i class="fa fa-plus"  style="padding: 10px;"  ></i></a>
-																		<input  type="hidden" class=" indent_id"  value="' . $pod->item_id . '" />
-																		</td>';
-                                                                                    } else {
-                                                                                        echo '<td style="border-bottom-style: none;border-top-style: none;"><a class="delete" data-delid="' . $sno . '"  title="Remove"><i class="fa fa-times-circle" style="padding: 20px;"></i></a></td>';
-                                                                                    }
-
-                                                                                    echo '</tr>
-																	</table>';
-
-
-
-                                                                                    $sno++;
+                                                                        // 2026-12-24 the ordered part is shown for reading only; a line saved with no supplier or with another
+                                                                        // branch's supplier keeps showing that (the first supplier of the list was shown and saved instead)
+                                                                        $si_qty = $pod->si_qty;
+                                                                        $ordered = 0;
+                                                                        $rows = array();
+                                                                        if ($prep_id > 0) {
+                                                                            foreach ($conn->query("SELECT d.*, s.supp_name FROM tbl_po_prepare_dets d LEFT JOIN mst_supplier_new s ON s.supp_id = d.supp_id
+                                                                                    WHERE d.item_id = " . (int)$pod->item_id . " AND d.po_prepare_id = " . $prep_id . " ORDER BY d.auto_id")->fetchAll(PDO::FETCH_OBJ) as $r) {
+                                                                                if ($r->gen_po_status == 1) {
+                                                                                    $ordered += $r->si_qty;
+                                                                                    echo '<div class="small text-success">Ordered: ' . fnQty($r->si_qty) . ' from ' . htmlspecialchars($r->supp_name) . '</div>';
+                                                                                } else {
+                                                                                    $rows[] = $r;
                                                                                 }
                                                                             }
+                                                                        }
+                                                                        if (count($rows) == 0 && ($ordered == 0 || $si_qty > $ordered)) {
+                                                                            $rows[] = (object)array('supp_id' => 0, 'supp_name' => '', 'si_qty' => '');
+                                                                        }
+                                                                        $supp_ids = preg_replace('/[^0-9,]/', '', (string)$dbconn->GetSingleReconrd("tbl_item_details", "supp_id", "item_id", $pod->item_id));
+                                                                        $supps = $conn->query("SELECT supp_id, supp_name FROM mst_supplier_new WHERE supp_status = '1' AND supp_type = 'S' AND company_branch_id = '" . (int)$_SESSION['_user_branch'] . "'"
+                                                                            . (trim($supp_ids, ',') != '' ? " AND supp_id IN (" . trim(preg_replace('/,+/', ',', $supp_ids), ',') . ")" : "") . " ORDER BY supp_name")->fetchAll(PDO::FETCH_KEY_PAIR);
+                                                                        foreach ($rows as $n => $r) {
+                                                                            $opts = $supps;
+                                                                            if ($r->supp_id > 0 && !isset($opts[$r->supp_id])) {
+                                                                                $opts[$r->supp_id] = $r->supp_name;
+                                                                            }
                                                                         ?>
-
-                                                                        <?php } else { ?>
-
-                                                                            <table class="table table-bordered table-xs" >
+                                                                            <table class="table table-bordered table-xs">
                                                                                 <tr>
                                                                                     <td width="100%" style="border-bottom-style: none;border-top-style: none;">
-                                                                                        <select data-placeholder="Select Supplier" name="supp_supp_id[]" class="select-search supp_supp_id  itmid_<?php echo $pod->item_id; ?> " data-suppitm="<?php echo $pod->item_id; ?>">
+                                                                                        <select data-placeholder="Select Supplier" name="supp_supp_id[]" class="select-search supp_supp_id itmid_<?php echo $pod->item_id; ?>" data-suppitm="<?php echo $pod->item_id; ?>">
                                                                                             <option value="">--Select Supplier--</option>
-                                                                                            <?php
-                                                                                            $supp_ids = $dbconn->GetSingleReconrd("tbl_item_details", "supp_id", "item_id", $pod->item_id);
-
-                                                                                            $supp_ids = $dbconn->GetSingleReconrd("tbl_item_details", "supp_id", "item_id", $pod->item_id);
-                                                                                            $dbconn = new dbhandler();
-                                                                                            if ($supp_ids != '') {
-                                                                                                $SQL2 = "SELECT supp_id,supp_name FROM mst_supplier_new  WHERE supp_id IN (" . $supp_ids . ") AND supp_status='1' AND  company_branch_id= '".$_SESSION['_user_branch']."'  AND supp_type = 'S' order by supp_name asc ";
-                                                                                            } else {
-                                                                                                $SQL2 = "SELECT supp_id,supp_name FROM mst_supplier_new  WHERE supp_status='1' AND  company_branch_id= '".$_SESSION['_user_branch']."'  AND supp_type = 'S' order by supp_name asc ";
-                                                                                            }
-                                                                                            $res1 = $conn->query($SQL2);
-                                                                                            if ($res1->rowCount() > 0) {
-                                                                                                $supp_id_update = 0;
-                                                                                                $selected = "";
-                                                                                                while ($ob1 = $res1->fetch(PDO::FETCH_OBJ)) {
-                                                                                                    //$selected = "";
-                                                                                                    $supp_name = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_name", "supp_id = '" . $ob1->supp_id . "' AND  company_branch_id= '".$_SESSION['_user_branch']."' AND   1", 1);
-                                                                                                    if (isset($_REQUEST['po_prepare_id']) && $_REQUEST['po_prepare_id'] > 0) {
-                                                                                                        $supp_id_update = $dbconn->GetSingleReconrd("tbl_po_prepare as a,tbl_po_prepare_dets b", "b.supp_id", "a.po_prepare_id = b.po_prepare_id AND b.item_id = " . $pod->item_id . " AND a.po_prepare_id", $_REQUEST['po_prepare_id']);
-                                                                                                        $selected = "";
-                                                                                                    }
-                                                                                                    if ($supp_id_update == $ob1->supp_id) {
-                                                                                                        $selected = " selected ";
-                                                                                                    }
-                                                                                            ?>
-                                                                                                    <option value="<?php echo $ob1->supp_id; ?>" <?php echo $selected; ?>><?php echo $supp_name; ?></option>
-                                                                                            <?php         }
-                                                                                            }
-
-                                                                                            ?>
+                                                                                            <?php foreach ($opts as $oid => $oname) { ?>
+                                                                                                <option value="<?php echo $oid; ?>" <?php echo $oid == $r->supp_id ? 'selected' : ''; ?>><?php echo htmlspecialchars($oname); ?></option>
+                                                                                            <?php } ?>
                                                                                         </select>
                                                                                     </td>
-
                                                                                     <td width="20%" style="border-bottom-style: none;border-top-style: none;">
-                                                                                        <input type="hidden" class="  new_item_id" name="new_item_id[]" value="<?php echo $pod->item_id; ?>" />
-                                                                                        <input size="5%" type="text" onkeypress="return event.charCode == 46 || (event.charCode >= 48 && event.charCode <= 57)" class="  pi_new_qty qty_<?php echo $pod->item_id; ?>" maxlength="8" name="pi_new_qty[]" data-qtyid=<?php echo $pod->item_id; ?> data-qtyval=<?php echo $pod->si_qty; ?> value="" />
-                                                                                        <input type="hidden" class="si_qty" value="<?php echo $pod->si_qty; ?>" />
+                                                                                        <input type="hidden" class="new_item_id" name="new_item_id[]" value="<?php echo $pod->item_id; ?>" />
+                                                                                        <input size="5%" type="text" onkeypress="return event.charCode == 46 || (event.charCode >= 48 && event.charCode <= 57)" class="pi_new_qty qty_<?php echo $pod->item_id; ?>" maxlength="10" name="pi_new_qty[]" data-qtyid="<?php echo $pod->item_id; ?>" value="<?php echo $r->si_qty; ?>" />
+                                                                                        <input type="hidden" class="si_qty" value="<?php echo $r->si_qty; ?>" />
                                                                                     </td>
                                                                                     <td style="border-bottom-style: none;border-top-style: none;">
-                                                                                        <a class="add_supp"><i class="fa fa-plus" style="padding: 10px;"></i></a>
-                                                                                        <input type="hidden" class="indent_id" value="<?php echo $pod->item_id; ?>" />
+                                                                                        <?php if ($n == 0) { ?>
+                                                                                            <a class="add_supp"><i class="fa fa-plus" style="padding: 10px;"></i></a>
+                                                                                            <input type="hidden" class="indent_id" value="<?php echo $pod->item_id; ?>" />
+                                                                                        <?php } else { ?>
+                                                                                            <a class="delete" title="Remove"><i class="fa fa-times-circle" style="padding: 10px;"></i></a>
+                                                                                        <?php } ?>
                                                                                     </td>
                                                                                 </tr>
-                                                                              
                                                                             </table>
-
                                                                         <?php } ?>
-
-                                                                        <?php
-
-                                                                        $si_qty = $pod->si_qty;
-
-                                                                        ?>
                                                                         <table class="new_add table-bordered table-xs" id="<?php echo $pod->item_id; ?>">
                                                                         </table>
                                                                        
@@ -984,7 +626,7 @@ if ($_REQUEST['si_id'] != "") {
                                                                     </td>
 
                                                                     <td style="text-align:center;"><?php echo $si_qty; ?>
-                                                                        <input type="hidden" name="curr_qty[]" class="curr_qty avl_<?php echo $pod->item_id; ?>" id="<?php echo $pod->item_id; ?>" value="<?php echo $si_qty; ?>" />
+                                                                        <input type="hidden" name="curr_qty[]" class="curr_qty avl_<?php echo $pod->item_id; ?>" value="<?php echo round($si_qty - $ordered, 3); ?>" />
 
                                                                     </td>
                                                                     <td><?php echo $uom; ?><input type="hidden" class="uom" name="uom[]" value="<?php echo $line['uom']; ?>" />
@@ -1030,7 +672,7 @@ if ($_REQUEST['si_id'] != "") {
 
                                         <div class="form-group pl-0 col-md-12 pt-4">
                                             <label>Remarks (if any) : <span class="text-mandatory"></span></label>
-                                            <textarea name="si_remarks" maxlength="500" id="si_remarks" class="form-control"><?php echo $get->si_remarks; ?></textarea>
+                                            <textarea name="si_remarks" maxlength="250" id="si_remarks" class="form-control"><?php echo isset($po_obj) ? htmlspecialchars($po_obj->po_prepare_remarks) : ''; ?></textarea>
                                         </div>
 
                                     </div>
