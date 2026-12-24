@@ -2,6 +2,7 @@
 ob_start();
 session_start();
 require_once("inc/common/userclass.php");
+require_once("inc/common/invoice.php");
 
 isAdmin();
 $conn = new dbconnect();
@@ -20,494 +21,17 @@ $dbconn = new dbhandler();
 // ini_set('display_startup_errors', '1');
 // error_reporting(E_ALL);
 
-//-------------------------------------------- SAVE DATABASE -------------------------------//
-
-if (isset($_POST['SAVE'])) {
-    if (!csrf_check('quo_invoice')) {
-        csrf_fail('invoice_list.php');
-    }
-    try {
-        db_begin($conn);
-    
-        $_REQUEST['select_branch_id'] = (isset($_REQUEST['select_branch_id'])) ? ($_REQUEST['select_branch_id']) : '';
-        // try {
-
-        $_REQUEST['inv_date'] = date("Y-m-d", strtotime($_REQUEST['inv_date']));
-        $_REQUEST['branch'] = $dbconn->GetSingleReconrd("mst_branch", "branch_code", "branch_id='".$_SESSION['_user_branch']."' AND branch_status", 1);
-        $_REQUEST['inv_finyr'] = $dbconn->GetSingleReconrd("mst_finyear", "finyr", "finyr_active", 1);
-        $_REQUEST['inv_slno'] = $dbconn->GetMaxValue('tbl_invoice', 'inv_slno', 'branch_id="'.$_SESSION['_user_branch'].'" AND inv_finyr="'.$_REQUEST['inv_finyr'].'" AND 1', 1) + 1;
-
-        $_REQUEST['inv_refno'] = 'INV/'. leadingZeros($_REQUEST['inv_slno'], 4) .'/BIE/' .$_REQUEST['branch'].'/'  . $_REQUEST['inv_finyr'];
-
-
-        $_REQUEST['modify_date_time'] = date('Y-m-d H:i:s');
-        $_REQUEST['modify_by'] = $_SESSION['_user_id'];
-        if($_REQUEST['branch_id']>0)
-        {
-            $_REQUEST['cus_branch_id']=$_REQUEST['branch_id'];    
-        }
-        else
-        {
-            $_REQUEST['cus_branch_id']='0';    
-        }
-
-        $stmt = null;
-        $stmt = $conn->prepare("INSERT INTO tbl_invoice (inv_finyr, inv_slno, inv_refno, inv_date, supp_id, cus_branch_id, quo_id, inv_mode_of_trans, inv_vechicle_no, inv_trans_charge,inv_tot_value,inv_bal_value,inv_remarks, pay_id, pay_chq_dt, pay_refno, pay_chq_no, pay_cardno, credit_remarks, invoice_type, modify_by, modify_date_time, branch_id) VALUES (:inv_finyr, :inv_slno, :inv_refno, :inv_date, :supp_id, :cus_branch_id, :quo_id, :inv_mode_of_trans, :inv_vechicle_no, :inv_trans_charge, :inv_tot_value, :inv_bal_value, :inv_remarks, :pay_id, :pay_chq_dt, :pay_refno, :pay_chq_no, :pay_cardno, :credit_remarks, :invoice_type, :modify_by, :modify_date_time, :branch_id)");
-        $data = array(
-            ':inv_finyr' => $_REQUEST['inv_finyr'],      
-            ':inv_slno' => $_REQUEST['inv_slno'],
-            ':inv_refno' => $_REQUEST['inv_refno'],
-            ':inv_date' => $_REQUEST['inv_date'],
-            ':supp_id' => $_REQUEST['supp_id'],
-            ':cus_branch_id' => $_REQUEST['cus_branch_id'],
-            ':quo_id' => $_REQUEST['quo_id'],
-            ':inv_mode_of_trans' => $_REQUEST['inv_mode_of_trans'],
-            ':inv_vechicle_no' => $_REQUEST['inv_vechicle_no'],
-            ':inv_trans_charge' => $_REQUEST['inv_trans_charge'],
-            ':inv_tot_value' => $_REQUEST['inv_tot_value'],
-            ':inv_bal_value' => $_REQUEST['inv_tot_value'],
-            ':inv_remarks' => $_REQUEST['inv_remarks'],
-            ':pay_id' => $_REQUEST['pay_id'],
-            ':pay_chq_dt' => $_REQUEST['pay_chq_dt'],
-            ':pay_refno' => $_REQUEST['pay_refno'],
-            ':pay_chq_no' => $_REQUEST['pay_chq_no'],
-            ':pay_cardno' => $_REQUEST['pay_cardno'],
-            ':credit_remarks' => $_REQUEST['credit_remarks'],
-            ':invoice_type' => 'Q',
-            ':modify_by' => $_REQUEST['modify_by'],
-            ':modify_date_time' => $_REQUEST['modify_date_time'],
-            ':branch_id' => $_SESSION['_user_branch']
-        );
-        // print_r($data);
-        $stmt->execute($data);
-        $last_id = $conn->lastInsertId();
-        if($last_id>0)
-        {
-            $conn->query("UPDATE tbl_quotation SET inv_gen_status = 1, quo_inv_id='".$last_id."' WHERE quo_id=" . $_REQUEST['quo_id']);
-        }
-
-        // Individual item ...
-
-        $delete_details =  "DELETE FROM  tbl_invoice_details WHERE inv_id = '" . $last_id . "'";
-        $result = $conn->prepare($delete_details);
-        $result->execute();
-
-        $stmt1 = null;
-        $stmt1 = $conn->prepare("INSERT INTO tbl_invoice_details (inv_id, item_id, inv_qty, inv_unit, unit_price, inv_discount, inv_discount_amt, vat, inv_value, tax_value, net_value) 
-    	VALUES (:inv_id, :item_id, :inv_qty, :inv_unit, :unit_price, :inv_discount, :inv_discount_amt, :vat, :inv_value, :tax_value, :net_value)");
-
-        $row_count = fnRowCount('temp_item_id');
-
-        for ($n = 0; $n < $row_count; $n++) {
-            $data1 = array(
-                ':inv_id' => $last_id,
-                ':item_id' => $_REQUEST['temp_item_id'][$n],
-                ':inv_qty' => $_REQUEST['temp_qty'][$n],
-                ':inv_unit' => $_REQUEST['temp_unit'][$n],
-                ':unit_price' => $_REQUEST['temp_selling_price'][$n],
-                ':inv_discount' => $_REQUEST['temp_discount_per'][$n],
-                ':inv_discount_amt' => $_REQUEST['temp_discount_val'][$n],
-                ':vat' => $_REQUEST['temp_vat'][$n],
-                ':inv_value' => $_REQUEST['temp_quo_price'][$n],
-                ':tax_value' => $_REQUEST['quo_pack_taxable_value'][$n],
-                ':net_value' => $_REQUEST['temp_net_amt'][$n]
-            );
-            $stmt1->execute($data1);
-            // print_r($data1);die();
-        }
-    // echo "<pre>";
-    //     print_r($_POST);
-    //     echo "<pre>";
-    //     exit;
-        // package charges details...
-
-        $stmt = null;
-        $stmt = $conn->prepare("INSERT INTO tbl_invoice_pack_details (inv_id, inv_pack_decp, inv_pack_percent, inv_pack_text, inv_pack_taxable_val, gst_id, inv_pack_vat, inv_pack_value, inv_pack_total)
-    		                    VALUES (:inv_id, :inv_pack_decp, :inv_pack_percent, :inv_pack_text, :inv_pack_taxable_val, :gst_id, :inv_pack_vat, :inv_pack_value, :inv_pack_total)");
-
-        $row_count = fnRowCount('pack_id');
-        if ($row_count > 0) {
-            for ($n = 0; $n < $row_count; $n++) {
-                $quo_pack_total = isset($_REQUEST['quo_pack_total'][$n]) ? $_REQUEST['quo_pack_total'][$n] : '';
-                $data = array(
-                    ':inv_id' => $last_id,
-                    ':inv_pack_decp' => $_REQUEST['pack_id'][$n],
-                    ':inv_pack_percent' => $_REQUEST['quo_pack_per_fa'][$n],
-                    ':inv_pack_text' => $_REQUEST['quo_pack_per_fa_value'][$n],
-                    ':inv_pack_taxable_val' => $_REQUEST['quo_pack_taxable_val'][$n],
-                    ':gst_id' => $_REQUEST['quo_pack_gst_id'][$n],
-                    ':inv_pack_vat' => $_REQUEST['quo_pack_gst_per'][$n],
-                    ':inv_pack_value' => $_REQUEST['quo_pack_gst_amt'][$n],
-                    ':inv_pack_total' => $_REQUEST['quo_pack_total'][$n]
-                );
-                $stmt->execute($data);
-            }
-        }
-
-        if($_REQUEST['pay_id']==1)
-        {
-            $sql = "DELETE FROM tbl_invoice_denomination_details WHERE inv_id = '" . $last_id . "'";
-            $result = $conn->prepare($sql);
-            $result->execute();
-            $cash = null;
-            $cash = $conn->prepare("INSERT INTO tbl_invoice_denomination_details (inv_id, cash_id, den_name, den_count, den_total) VALUES (:inv_id, :cash_id, :den_name, :den_count, :den_total)");
-
-            $cash_row_count = fnRowCount('temp_cash_id');
-            if ($cash_row_count > 0) {
-                for ($n = 0; $n < $cash_row_count; $n++) {
-                
-                    $cash_data = array(
-                        ':inv_id' => $last_id,
-                        ':cash_id' => $_REQUEST['temp_cash_id'][$n],
-                        ':den_name' => $_REQUEST['temp_cash_name'][$n],
-                        ':den_count' => $_REQUEST['temp_cash_count'][$n],
-                        ':den_total' => $_REQUEST['temp_total'][$n]
-                    );
-                    $cash->execute($cash_data);
-                }
-            }
-        }
-
-        db_commit($conn);
-    } catch (Exception $e) {
-    	fnLogError($e);
-        db_rollback($conn);
-        $_SESSION['_msg_err'] = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-        header("location:invoice_list.php");
-        die();
-    }
-    $_SESSION['_msg'] = "Invoice succesfully Saved..!";
-    header("location:invoice_list.php");
-    die();
+// 2026-12-24 Draft, Update and Save Invoice go through fnInvoiceSave() (inc/common/invoice.php): items, prices and customer come from the
+// quotation, own branch, edit lock once saved, same-time edit warning, one save at a time, amounts worked out on the server
+fnInvoicePost($conn, 'Q', 'quo_invoice.php', 'quo_invoice');
+foreach (array('quo_id', 'inv_id') as $k) {	// numbers only; the page looks at isset()
+	if (empty($_REQUEST[$k])) {
+		unset($_REQUEST[$k]);
+	} else {
+		$_REQUEST[$k] = (int)$_REQUEST[$k];
+	}
 }
-
-if (isset($_POST['UPDATE'])) 
-{
-    if (!csrf_check('quo_invoice')) {
-        csrf_fail('invoice_list.php');
-    }
-    try {
-        db_begin($conn);
-
-        $update_id = $_REQUEST['txtHid'];
-        $_REQUEST['modify_by'] = $_SESSION['_user_id'];
-        $_REQUEST['modify_date_time'] = date('Y-m-d H:i:s');
-         if($_REQUEST['branch_id']>0)
-        {
-            $_REQUEST['cus_branch_id']=$_REQUEST['branch_id'];    
-        }
-        else
-        {
-            $_REQUEST['cus_branch_id']='0';    
-        }
-
-        $stmt = null;
-        $stmt = $conn->prepare("UPDATE tbl_invoice SET inv_date = :inv_date, supp_id = :supp_id, cus_branch_id = :cus_branch_id, inv_mode_of_trans = :inv_mode_of_trans, inv_vechicle_no = :inv_vechicle_no, inv_trans_charge = :inv_trans_charge, inv_tot_value = :inv_tot_value, inv_bal_value = :inv_bal_value, inv_remarks = :inv_remarks, pay_id = :pay_id, pay_chq_dt = :pay_chq_dt, pay_refno = :pay_refno, pay_chq_no = :pay_chq_no, pay_cardno = :pay_cardno, credit_remarks=:credit_remarks, modify_date_time = :modify_date_time, modify_by = :modify_by  WHERE  inv_id = :inv_id");
-
-        $data = array(
-            ':inv_id' => $update_id,
-            ':inv_date' => $_REQUEST['inv_date'],       
-            ':supp_id' => $_REQUEST['supp_id'],
-            ':cus_branch_id' => $_REQUEST['cus_branch_id'],
-            ':inv_mode_of_trans' => $_REQUEST['inv_mode_of_trans'],
-            ':inv_vechicle_no' => $_REQUEST['inv_vechicle_no'],
-            ':inv_trans_charge' => $_REQUEST['inv_trans_charge'],
-            ':inv_tot_value' => $_REQUEST['inv_tot_value'],
-            ':inv_bal_value' => $_REQUEST['inv_tot_value'],
-            ':inv_remarks' => $_REQUEST['inv_remarks'],
-            ':pay_id' => $_REQUEST['pay_id'],
-            ':pay_chq_dt' => $_REQUEST['pay_chq_dt'],
-            ':pay_refno' => $_REQUEST['pay_refno'],
-            ':pay_chq_no' => $_REQUEST['pay_chq_no'],
-            ':pay_cardno' => $_REQUEST['pay_cardno'],
-            ':credit_remarks' => $_REQUEST['credit_remarks'],       
-            ':modify_date_time' => $_REQUEST['modify_date_time'],
-            ':modify_by' => $_REQUEST['modify_by']
-        );
-        $stmt->execute($data);
-        // print_r($data);die();
-        // $conn->query("UPDATE tbl_quotation SET so_des_gen = 1 WHERE quo_id=" . $_REQUEST['txtHid']);
-        // $conn->query("UPDATE tbl_sales_order SET accounts_status = 1 WHERE quo_id=" . $_REQUEST['txtHid']);
-
-        $sql = "DELETE FROM tbl_invoice_details WHERE inv_id = '" . $update_id . "'";
-        $result = $conn->prepare($sql);
-        $result->execute();
-
-        $stmt1 = null;
-        $stmt1 = $conn->prepare("INSERT INTO tbl_invoice_details (inv_id, item_id, inv_qty, inv_unit, unit_price, inv_discount, inv_discount_amt, vat, inv_value, tax_value, net_value) 
-        VALUES (:inv_id, :item_id, :inv_qty, :inv_unit, :unit_price, :inv_discount, :inv_discount_amt, :vat, :inv_value, :tax_value, :net_value)");
-
-        $row_count = fnRowCount('temp_item_id');
-
-        for ($n = 0; $n < $row_count; $n++) {
-            $data1 = array(
-                ':inv_id' => $update_id,
-                ':item_id' => $_REQUEST['temp_item_id'][$n],
-                ':inv_qty' => $_REQUEST['temp_qty'][$n],
-                ':inv_unit' => $_REQUEST['temp_unit'][$n],
-                ':unit_price' => $_REQUEST['temp_selling_price'][$n],
-                ':inv_discount' => $_REQUEST['temp_discount_per'][$n],
-                ':inv_discount_amt' => $_REQUEST['temp_discount_val'][$n],
-                ':vat' => $_REQUEST['temp_vat'][$n],
-                ':inv_value' => $_REQUEST['temp_quo_price'][$n],
-                ':tax_value' => $_REQUEST['quo_pack_taxable_value'][$n],
-                ':net_value' => $_REQUEST['temp_net_amt'][$n]
-            );
-            $stmt1->execute($data1);
-            // print_r($data1);die();
-        }
-        $sql = "DELETE FROM tbl_invoice_pack_details WHERE inv_id = '" . $update_id . "'";
-        $result = $conn->prepare($sql);
-        $result->execute();
-
-        $stmt = null;
-        $stmt = $conn->prepare("INSERT INTO tbl_invoice_pack_details (inv_id, inv_pack_decp, inv_pack_percent, inv_pack_text, inv_pack_taxable_val, gst_id, inv_pack_vat, inv_pack_value, inv_pack_total)
-                                VALUES (:inv_id, :inv_pack_decp, :inv_pack_percent, :inv_pack_text, :inv_pack_taxable_val, :gst_id, :inv_pack_vat, :inv_pack_value, :inv_pack_total)");
-
-        $row_count = fnRowCount('pack_id');
-        if ($row_count > 0) {
-            for ($n = 0; $n < $row_count; $n++) {
-                $quo_pack_total = isset($_REQUEST['quo_pack_total'][$n]) ? $_REQUEST['quo_pack_total'][$n] : '';
-                $data = array(
-                    ':inv_id' => $update_id,
-                    ':inv_pack_decp' => $_REQUEST['pack_id'][$n],
-                    ':inv_pack_percent' => $_REQUEST['quo_pack_per_fa'][$n],
-                    ':inv_pack_text' => $_REQUEST['quo_pack_per_fa_value'][$n],
-                    ':inv_pack_taxable_val' => $_REQUEST['quo_pack_taxable_val'][$n],
-                    ':gst_id' => $_REQUEST['quo_pack_gst_id'][$n],
-                    ':inv_pack_vat' => $_REQUEST['quo_pack_gst_per'][$n],
-                    ':inv_pack_value' => $_REQUEST['quo_pack_gst_amt'][$n],
-                    ':inv_pack_total' => $_REQUEST['quo_pack_total'][$n]
-                );
-                $stmt->execute($data);
-            }
-        }
-
-        if($_REQUEST['pay_id']==1)
-        {
-            $sql = "DELETE FROM tbl_invoice_denomination_details WHERE inv_id = '" . $update_id . "'";
-            $result = $conn->prepare($sql);
-            $result->execute();
-            $cash = null;
-            $cash = $conn->prepare("INSERT INTO tbl_invoice_denomination_details (inv_id, cash_id, den_name, den_count, den_total) VALUES (:inv_id, :cash_id, :den_name, :den_count, :den_total)");
-
-            $cash_row_count = fnRowCount('temp_cash_id');
-            if ($cash_row_count > 0) {
-                for ($n = 0; $n < $cash_row_count; $n++) {
-                
-                    $cash_data = array(
-                        ':inv_id' => $update_id,
-                        ':cash_id' => $_REQUEST['temp_cash_id'][$n],
-                        ':den_name' => $_REQUEST['temp_cash_name'][$n],
-                        ':den_count' => $_REQUEST['temp_cash_count'][$n],
-                        ':den_total' => $_REQUEST['temp_total'][$n]
-                    );
-                    $cash->execute($cash_data);
-                }
-            }
-        }
-        // print_r($data);die();
-        db_commit($conn);
-    } catch (Exception $e) {
-    	fnLogError($e);
-        db_rollback($conn);
-        $_SESSION['_msg_err'] = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-        header("location:invoice_list.php");
-        die();
-    }
-    $_SESSION['_msg'] = "Invoice succesfully Updated..!";
-    header("location:invoice_list.php");
-    die();
-}
-
-if (isset($_POST['FINALIZE'])) 
-{
-    if (!csrf_check('quo_invoice')) {
-        csrf_fail('invoice_list.php');
-    }
-    try {
-        db_begin($conn);
-
-        $update_id = $_REQUEST['txtHid'];
-        $_REQUEST['modify_by'] = $_SESSION['_user_id'];
-        $_REQUEST['modify_date_time'] = date('Y-m-d H:i:s');
-         if($_REQUEST['branch_id']>0)
-        {
-            $_REQUEST['cus_branch_id']=$_REQUEST['branch_id'];    
-        }
-        else
-        {
-            $_REQUEST['cus_branch_id']='0';    
-        }
-
-        $stmt = null;
-        $stmt = $conn->prepare("UPDATE tbl_invoice SET inv_date = :inv_date, supp_id = :supp_id, cus_branch_id = :cus_branch_id, inv_mode_of_trans = :inv_mode_of_trans, inv_vechicle_no = :inv_vechicle_no, inv_trans_charge = :inv_trans_charge, inv_tot_value = :inv_tot_value, inv_bal_value = :inv_bal_value, inv_remarks = :inv_remarks, pay_id = :pay_id, pay_chq_dt = :pay_chq_dt, pay_refno = :pay_refno, pay_chq_no = :pay_chq_no, pay_cardno = :pay_cardno, credit_remarks=:credit_remarks, modify_date_time = :modify_date_time, modify_by = :modify_by, inv_status = :inv_status  WHERE  inv_id = :inv_id");
-
-        $data = array(
-            ':inv_id' => $update_id,
-            ':inv_date' => $_REQUEST['inv_date'],       
-            ':supp_id' => $_REQUEST['supp_id'],
-            ':cus_branch_id' => $_REQUEST['cus_branch_id'],
-            ':inv_mode_of_trans' => $_REQUEST['inv_mode_of_trans'],
-            ':inv_vechicle_no' => $_REQUEST['inv_vechicle_no'],
-            ':inv_trans_charge' => $_REQUEST['inv_trans_charge'],
-            ':inv_tot_value' => $_REQUEST['inv_tot_value'],
-            ':inv_bal_value' => $_REQUEST['inv_tot_value'],
-            ':inv_remarks' => $_REQUEST['inv_remarks'],
-            ':pay_id' => $_REQUEST['pay_id'],
-            ':pay_chq_dt' => $_REQUEST['pay_chq_dt'],
-            ':pay_refno' => $_REQUEST['pay_refno'],
-            ':pay_chq_no' => $_REQUEST['pay_chq_no'],
-            ':pay_cardno' => $_REQUEST['pay_cardno'],
-            ':credit_remarks' => $_REQUEST['credit_remarks'],
-            ':modify_date_time' => $_REQUEST['modify_date_time'],
-            ':modify_by' => $_REQUEST['modify_by'],
-            ':inv_status' => 1
-        );
-        $stmt->execute($data);
-        // print_r($data);die();
-        // $conn->query("UPDATE tbl_quotation SET so_des_gen = 1 WHERE quo_id=" . $_REQUEST['txtHid']);
-        // $conn->query("UPDATE tbl_sales_order SET accounts_status = 1 WHERE quo_id=" . $_REQUEST['txtHid']);
-
-        $sql = "DELETE FROM tbl_invoice_details WHERE inv_id = '" . $update_id . "'";
-        $result = $conn->prepare($sql);
-        $result->execute();
-
-        $stmt1 = null;
-        $stmt1 = $conn->prepare("INSERT INTO tbl_invoice_details (inv_id, item_id, inv_qty, inv_unit, unit_price, inv_discount, inv_discount_amt, vat, inv_value, tax_value, net_value) 
-        VALUES (:inv_id, :item_id, :inv_qty, :inv_unit, :unit_price, :inv_discount, :inv_discount_amt, :vat, :inv_value, :tax_value, :net_value)");
-
-        $row_count = fnRowCount('temp_item_id');
-
-        for ($n = 0; $n < $row_count; $n++) {
-            $data1 = array(
-                ':inv_id' => $update_id,
-                ':item_id' => $_REQUEST['temp_item_id'][$n],
-                ':inv_qty' => $_REQUEST['temp_qty'][$n],
-                ':inv_unit' => $_REQUEST['temp_unit'][$n],
-                ':unit_price' => $_REQUEST['temp_selling_price'][$n],
-                ':inv_discount' => $_REQUEST['temp_discount_per'][$n],
-                ':inv_discount_amt' => $_REQUEST['temp_discount_val'][$n],
-                ':vat' => $_REQUEST['temp_vat'][$n],
-                ':inv_value' => $_REQUEST['temp_quo_price'][$n],
-                ':tax_value' => $_REQUEST['quo_pack_taxable_value'][$n],
-                ':net_value' => $_REQUEST['temp_net_amt'][$n]
-            );
-            $stmt1->execute($data1);
-            // print_r($data1);die();
-        }
-        $sql = "DELETE FROM tbl_invoice_pack_details WHERE inv_id = '" . $update_id . "'";
-        $result = $conn->prepare($sql);
-        $result->execute();
-
-        $stmt = null;
-        $stmt = $conn->prepare("INSERT INTO tbl_invoice_pack_details (inv_id, inv_pack_decp, inv_pack_percent, inv_pack_text, inv_pack_taxable_val, gst_id, inv_pack_vat, inv_pack_value, inv_pack_total)
-                                VALUES (:inv_id, :inv_pack_decp, :inv_pack_percent, :inv_pack_text, :inv_pack_taxable_val, :gst_id, :inv_pack_vat, :inv_pack_value, :inv_pack_total)");
-
-        $row_count = fnRowCount('pack_id');
-        if ($row_count > 0) {
-            for ($n = 0; $n < $row_count; $n++) {
-                $quo_pack_total = isset($_REQUEST['quo_pack_total'][$n]) ? $_REQUEST['quo_pack_total'][$n] : '';
-                $data = array(
-                    ':inv_id' => $update_id,
-                    ':inv_pack_decp' => $_REQUEST['pack_id'][$n],
-                    ':inv_pack_percent' => $_REQUEST['quo_pack_per_fa'][$n],
-                    ':inv_pack_text' => $_REQUEST['quo_pack_per_fa_value'][$n],
-                    ':inv_pack_taxable_val' => $_REQUEST['quo_pack_taxable_val'][$n],
-                    ':gst_id' => $_REQUEST['quo_pack_gst_id'][$n],
-                    ':inv_pack_vat' => $_REQUEST['quo_pack_gst_per'][$n],
-                    ':inv_pack_value' => $_REQUEST['quo_pack_gst_amt'][$n],
-                    ':inv_pack_total' => $_REQUEST['quo_pack_total'][$n]
-                );
-                $stmt->execute($data);
-            }
-        }
-
-        if($_REQUEST['pay_id']==1)
-        {
-            $sql = "DELETE FROM tbl_invoice_denomination_details WHERE inv_id = '" . $update_id . "'";
-            $result = $conn->prepare($sql);
-            $result->execute();
-            $cash = null;
-            $cash = $conn->prepare("INSERT INTO tbl_invoice_denomination_details (inv_id, cash_id, den_name, den_count, den_total) VALUES (:inv_id, :cash_id, :den_name, :den_count, :den_total)");
-
-            $cash_row_count = fnRowCount('temp_cash_id');
-            if ($cash_row_count > 0) {
-                for ($n = 0; $n < $cash_row_count; $n++) {
-                
-                    $cash_data = array(
-                        ':inv_id' => $update_id,
-                        ':cash_id' => $_REQUEST['temp_cash_id'][$n],
-                        ':den_name' => $_REQUEST['temp_cash_name'][$n],
-                        ':den_count' => $_REQUEST['temp_cash_count'][$n],
-                        ':den_total' => $_REQUEST['temp_total'][$n]
-                    );
-                    $cash->execute($cash_data);
-                }
-            }
-        }
-
-
-        /* STOCK DETAILS */
-
-        for ($x = 0; $x < fnRowCount('temp_item_id'); $x++) {
-            if ($_REQUEST['temp_qty'][$x] <= 0) {
-                continue;
-            }
-            // moves the branch qty and writes tbl_stock_flow on $conn, inside this transaction
-            fnApplyStockMovement($conn, array(
-                'item_id'    => $_REQUEST['temp_item_id'][$x],
-                'branch_id'  => $_SESSION['_user_branch'],
-                'dir'        => 'O',
-                'qty'        => $_REQUEST['temp_qty'][$x],
-                'trans_type' => STOCK_TRANS_INV,
-                'trans_id'   => $update_id,
-                'item_price' => $dbconn->GetSingleReconrd('tbl_item_details', 'item_selling_price', 'item_id', $_REQUEST['temp_item_id'][$x]),
-                'remarks'    => 'Invoice'
-            ));
-        }
-
-        /* STOCK DETAILS */
-
-
-       /* ITEM DETAILS */
-
-        // $_REQUEST['modify_by'] = $_SESSION['_user_id'];
-        // $_REQUEST['modify_date_time'] = date('Y-m-d H:i:s');
-
-        // for ($x = 0; $x < fnRowCount('temp_item_id'); $x++) {
-        //     $stmt3 = null;
-        //     $stmt3 = $conn->prepare("UPDATE tbl_item_details SET item_curr_stock = :item_curr_stock, modify_date_time=:modify_date_time, modify_by=:modify_by WHERE item_id = :item_id ");
-
-        //     $item_curr_stock = $dbconn->GetSingleReconrd("tbl_item_details", "item_curr_stock", "item_id", $_REQUEST['temp_item_id'][$x]);
-
-        //     $data = array(
-        //         ':item_id' => $_REQUEST['temp_item_id'][$x],
-        //         ':item_curr_stock' => $after_qty,
-        //         ':modify_date_time' => $_REQUEST['modify_date_time'],
-        //         ':modify_by' => $_REQUEST['modify_by'],
-        //     );
-        //     $stmt3->execute($data);
-        // }
-
-        /* ITEM DETAILS */
-        // print_r($data);die();
-        db_commit($conn);
-    } catch (Exception $e) {
-    	fnLogError($e);
-        db_rollback($conn);
-        $_SESSION['_msg_err'] = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-        header("location:invoice_list.php");
-        die();
-    }
-    $_SESSION['_msg'] = "Invoice succesfully Updated..!";
-    header("location:invoice_list.php");
-    die();
-}
-
-
-
-
+fnInvoiceOpen($conn, 'Q');
 
 if (isset($_REQUEST['quo_id'])) {
     $get_val = $conn->query("SELECT * FROM tbl_quotation WHERE  quo_id =' " . $_REQUEST['quo_id'] . "'");
@@ -594,6 +118,7 @@ if (isset($_REQUEST['inv_id'])) {
                     <div class="col-md-12">
                         <form name='thisForm' id="validate" class="form-horizontal" method='post' action="quo_invoice.php" onSubmit="return fnValidate();" enctype="multipart/form-data">
                         	<?php csrf_fields('quo_invoice'); ?>
+                        	<?php fnEditStampField($conn, 'INVOICE', isset($_REQUEST['inv_id']) ? $_REQUEST['inv_id'] : 0); ?>
                             <input type="hidden" name="quo_id" id="quo_id" value="<?php echo $_REQUEST['quo_id']; ?>">
                             <fieldset>
                                 <div class="card">
@@ -617,7 +142,7 @@ if (isset($_REQUEST['inv_id'])) {
                                                         <option value=""></option>
                                                         <?php
                                                         $dbconn = new dbhandler();
-                                                        echo $dbconn->fnFillComboFromTable_Where("supp_id", "supp_name", "mst_supplier_new", "supp_id", " WHERE supp_status = '1' AND supp_type = 'C'") ?>
+                                                        echo $dbconn->fnFillComboFromTable_Where("supp_id", "supp_name", "mst_supplier_new", "supp_id", " WHERE supp_id = '" . (int)$supp_id . "'") ?>
                                                     </select>
                                                     <script>
                                                         document.thisForm.supp_id.value = "<?php echo $supp_id; ?>";
@@ -629,14 +154,14 @@ if (isset($_REQUEST['inv_id'])) {
                                                         <option value=""></option>
                                                         <?php
                                                         $dbconn = new dbhandler();
-                                                        if (isset($_REQUEST['inv_id']) && $_REQUEST['inv_id'] != "") {
-                                                            echo $dbconn->fnFillComboFromTable_Where("branch_id", "CONCAT(branch_name,' ~ ',branch_add1,' ~ ',branch_add2)", "mst_customer_branch", "branch_id", " WHERE branch_status = '1' AND supp_id = '" . $supp_id . "'");
+                                                        if ($supp_id > 0) {	// 2026-12-24 the branches of the customer on a new invoice too - the one of the quotation / DC was lost
+                                                            echo $dbconn->fnFillComboFromTable_Where("branch_id", "CONCAT(branch_name,' ~ ',branch_add1,' ~ ',branch_add2)", "mst_customer_branch", "branch_id", " WHERE branch_status = '1' AND supp_id = '" . (int)$supp_id . "'");
                                                         }
                                                         //echo $dbconn->fnFillComboFromTable_Where("branch_id", "CONCAT(branch_name,' ~ ',branch_add1,' ~ ',branch_add2)", "mst_customer_branch", "branch_id", " WHERE branch_status = '1'") 
                                                         ?>
                                                     </select>
                                                     <script>
-                                                        document.thisForm.branch_id.value = "<?php echo $get->cus_branch_id; ?>";
+                                                        document.thisForm.branch_id.value = "<?php echo $branch_id; ?>";
                                                     </script>
                                                 </div>
 
@@ -650,11 +175,11 @@ if (isset($_REQUEST['inv_id'])) {
                                             <div class="row pt-2">
                                                 <label class="col-lg-1 col-form-label">Mode of Transport <span class="text-mandatory"> *</span></label>
                                                 <div class="col-lg-3">
-                                                    <input type="text" name="inv_mode_of_trans" id="inv_mode_of_trans" class="form-control" maxlength="100" placeholder="Mode of Transport" value="<?php echo $obj->inv_mode_of_trans; ?>" />
+                                                    <input type="text" name="inv_mode_of_trans" id="inv_mode_of_trans" class="form-control" maxlength="100" placeholder="Mode of Transport" value="<?php echo htmlspecialchars((string)$obj->inv_mode_of_trans); ?>" />
                                                 </div>
                                                 <label class="col-lg-1 col-form-label">Vehicle No. <span class="text-mandatory"> *</span></label>
                                                 <div class="col-lg-3">
-                                                    <input type="text" name="inv_vechicle_no" id="inv_vechicle_no" class="form-control" maxlength="75" placeholder="Vehicle No." value="<?php echo $obj->inv_vechicle_no; ?>" />
+                                                    <input type="text" name="inv_vechicle_no" id="inv_vechicle_no" class="form-control" maxlength="75" placeholder="Vehicle No." value="<?php echo htmlspecialchars((string)$obj->inv_vechicle_no); ?>" />
                                                 </div>
                                                 <label class="col-lg-1 col-form-label">Transport Charges <span class="text-mandatory"> *</span></label>
                                                 <div class="col-lg-3">
@@ -700,7 +225,8 @@ if (isset($_REQUEST['inv_id'])) {
 
                                                                     $item_type = $dbconn->GetSingleReconrd("tbl_item_details","item_type","item_id",$obj->item_id);
 
-																	if($curr_stock <= 0 && $item_type !=8){
+																	if($curr_stock < $obj->quo_qty && $item_type !=8){
+																	$no_stock = true;	// 2026-12-24 any item short of stock, was the last item only
 																	echo '<tr id="' . $obj->item_id . '" style="color:red;" class="g' . $obj->group_id . '">';
 																	}else{
 																	echo '<tr id="' . $obj->item_id . '" >';
@@ -796,7 +322,7 @@ if (isset($_REQUEST['inv_id'])) {
                                                     </tbody>
                                                     <tfoot>
 														<tr>
-															<th colspan="2" class="text-right">Total </th>
+															<th colspan="3" class="text-right">Total </th>
 															<th id="quo_total_qty" class="text-right"><?php echo fnQty($tot_qty); ?></th>
 															<th></th>
 															<th></th>
@@ -984,19 +510,19 @@ if (isset($_REQUEST['inv_id'])) {
                                                 </div>
                                                 <label class="col-lg-1 col-form-label pay_refno_div">Ref No <span class="text-mandatory"> *</span></label>
                                                 <div class="col-lg-3 pay_refno_div">
-                                                    <input type="text" name="pay_refno" id="pay_refno" class="form-control " value="<?php echo $pay_refno; ?>" maxlength="50" placeholder="Ref No" />
+                                                    <input type="text" name="pay_refno" id="pay_refno" class="form-control " value="<?php echo htmlspecialchars((string)$pay_refno); ?>" maxlength="50" placeholder="Ref No" />
                                                 </div>
                                                 <label class="col-lg-1 col-form-label pay_chq_div">Cheque No. <span class="text-mandatory"> *</span></label>
                                                 <div class="col-lg-3 pay_chq_div">
-                                                    <input type="text" name="pay_chq_no" id="pay_chq_no" class="form-control" maxlength="50" placeholder="Cheque No." value="<?php echo $pay_chq_no; ?>" />
+                                                    <input type="text" name="pay_chq_no" id="pay_chq_no" class="form-control" maxlength="50" placeholder="Cheque No." value="<?php echo htmlspecialchars((string)$pay_chq_no); ?>" />
                                                 </div>
                                                 <label class="col-lg-1 col-form-label pay_cardno_div">Card No <span class="text-mandatory"> *</span></label>
                                                 <div class="col-lg-3 pay_cardno_div">
-                                                    <input type="text" name="pay_cardno" id="pay_cardno" value="<?php echo $pay_cardno; ?>" class="form-control " maxlength="20" placeholder="Card No" />
+                                                    <input type="text" name="pay_cardno" id="pay_cardno" value="<?php echo htmlspecialchars((string)$pay_cardno); ?>" class="form-control " maxlength="20" placeholder="Card No" />
                                                 </div>
                                                 <label class="col-lg-1 col-form-label cred_remark_div">Credit Remarks <span class="text-mandatory"> *</span></label>
                                                 <div class="col-lg-3 cred_remark_div">
-                                                    <input type="text" name="credit_remarks" id="credit_remarks" class="form-control " maxlength="20" value="<?php echo $credit_remarks; ?>" placeholder="Credit Remarks" />
+                                                    <input type="text" name="credit_remarks" id="credit_remarks" class="form-control " maxlength="20" value="<?php echo htmlspecialchars((string)$credit_remarks); ?>" placeholder="Credit Remarks" />
                                                 </div>
                                             </div>
                                         </div>
@@ -1090,7 +616,7 @@ if (isset($_REQUEST['inv_id'])) {
                                         <div class="control-group">
                                             <div class="span12">
                                                 <label class="col-lg-2 col-form-label">Remarks if any :</label>
-                                                <textarea name="inv_remarks" id="inv_remarks" maxlength="250" class="form-control"><?php echo $inv_remarks; ?></textarea>
+                                                <textarea name="inv_remarks" id="inv_remarks" maxlength="250" class="form-control"><?php echo htmlspecialchars((string)$inv_remarks); ?></textarea>
                                             </div>
                                         </div><br><br>
                                     </div>
@@ -1098,7 +624,8 @@ if (isset($_REQUEST['inv_id'])) {
                                     <div class="card-footer text-center">
                                         
                                         <?php if((isset($_REQUEST['quo_id']) && $_REQUEST['quo_id']>0)){ ?>
-                                            <?php if($curr_stock <= 0 && $item_type !=8) { ?>
+                                            <?php if(!empty($no_stock)) { ?>
+                                                <div class="text-danger pb-2">The items in red do not have enough stock. Enter their GRN first.</div>
                                                 <INPUT class="btn btn-custom mr-2" type="submit" name="SAVE" value="Draft" disabled>
                                                 <INPUT class="btn btn-light mr-2" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);" >
                                             <?php } else{ ?> 
@@ -1137,7 +664,12 @@ if (isset($_REQUEST['inv_id'])) {
 
 
 <script type="text/javascript">
-    var wasSubmitted = false;
+    // 2026-12-24 a refused save comes back here with its reason
+    <?php if (isset($_SESSION['_msg_err']) && $_SESSION['_msg_err'] != "") {
+        echo "$(function() { $.jGrowl('" . $_SESSION['_msg_err'] . "', { sticky: false, theme: 'alert-styled-left alert-arrow-left alert-danger', position: 'top-right', life: '8000', header: 'Error!' }); });";
+        $_SESSION['_msg_err'] = "";
+    } ?>
+
     function fnValidate() {
 
         if (notSelected(document.thisForm.supp_id, "Customer..!")) {
@@ -1251,12 +783,7 @@ if (isset($_REQUEST['inv_id'])) {
             }
         }
         //end
-        if (!wasSubmitted) {
-            wasSubmitted = true;
-            document.thisForm.submit();
-            return true;
-        }
-        return false;
+        return true;	// 2026-12-24 the button sends the form (submit() here sent it a second time)
     }
 
     $(function() {
@@ -1389,8 +916,8 @@ if (isset($_REQUEST['inv_id'])) {
             $("#show_table2 tr").each(function() {
                 arr.push(this.id);
             });
-            if (jQuery.inArray(cash_id, arr) != -1) {
-                $('#' + cash_id).remove();
+            if (jQuery.inArray('tbl' + cash_id, arr) != -1) {	// 2026-12-24 the same note twice was not found (rows are tbl + id)
+                $('#tbl' + cash_id).remove();
             }
 
             $.ajax({

@@ -17,6 +17,7 @@ does not contain `test`. Do not upload this folder to the live server.
 | `php grn_test.php` | GRN draft, save, wrong values, saving twice, branches, stock and PO status, two users on one GRN |
 | `php po_test.php` | PO Prepare, Generate PO and the PO form: wrong values, saving twice, two users at once, edit lock, prices and totals |
 | `php indent_test.php` | Store Indent: wrong values, two users at once, edit lock after sending, other branches, print, list, delete links |
+| `php invoice_test.php` | Direct, quotation and DC invoice: wrong values, prices, discount, GST, stock once, edit lock, two users at once, print, list |
 | `php admin_pages_test.php` | Error Log and Daily Check pages, changed ids in the address |
 
 Every line says `ok` or `FAIL`; the last line gives the count.
