@@ -21,6 +21,7 @@ function fnEditDoc($doc)
 		'PO_PREPARE' => array('id' => 'po_prepare_id', 'name' => 'PO Prepare', 'tables' => array('tbl_po_prepare', 'tbl_po_prepare_dets')),
 		'STORE_INDENT' => array('id' => 'si_id', 'name' => 'Store Indent', 'tables' => array('tbl_store_indent', 'tbl_store_indent_details')),
 		'GRN' => array('id' => 'grn_id', 'name' => 'GRN', 'tables' => array('tbl_grn', 'tbl_grn_details')),
+		'PURCHASE_RETURN' => array('id' => 'rtn_id', 'name' => 'Purchase Return', 'tables' => array('tbl_purchase_return', 'tbl_purchase_return_details')),
 		'GRN_PAY' => array('id' => 'grn_id', 'name' => 'GRN payment', 'tables' => array('tbl_grn', 'tbl_grn_pay_receipt')),
 		'DC' => array('id' => 'dc_id', 'name' => 'DC', 'tables' => array('tbl_dc', 'tbl_dc_details', 'tbl_package_box_details')),
 		'QUOTATION' => array('id' => 'quo_id', 'name' => 'Quotation', 'tables' => array('tbl_quotation', 'tbl_quotation_details', 'tbl_quo_pack_details')),
@@ -68,7 +69,7 @@ function fnEditStampCheck($conn, $doc, $id)
 function fnSaveFail($conn, $e, $back)
 {
 	db_rollback($conn);
-	if ($e instanceof SaveRefused) {
+	if ($e instanceof SaveRefused || substr($e->getMessage(), -3) === '..!') {	// our own messages end with ..!
 		fnLogRefused($e);
 		$_SESSION['_msg_err'] = fnMsgText($e->getMessage());
 	} else {

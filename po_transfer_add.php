@@ -40,6 +40,7 @@ if (isset($_POST['TRANSFER'])) {
 	$edit_id = isset($_POST['pt_id']) ? (int)$_POST['pt_id'] : 0;
 	$back = "po_transfer_add.php?" . ($edit_id > 0 ? "pt_id=" . $edit_id : "from=" . $from_id . "&to=" . $to_id);
 	try {
+		fnSaveLock($conn, 'po');	// 2026-12-25 one PO save at a time (PO, transfer, close)
 		db_begin($conn);
 		if ($edit_id > 0) {
 			// a draft (revoked back) - corrected and sent again with its number, same POs
@@ -95,11 +96,7 @@ if (isset($_POST['TRANSFER'])) {
 		header("location:po_transfer_view.php?pt_id=" . $pt_id);
 		die();
 	} catch (Exception $e) {
-		db_rollback($conn);
-		if (substr($e->getMessage(), -3) !== '..!') {	// a refusal is not an error
-			fnLogError($e);
-		}
-		$_SESSION['_msg_err'] = str_replace("'", "", $e->getMessage());
+		fnSaveFail($conn, $e, $back);	// 2026-12-25 a refusal is in the error log too
 	}
 	header("location:" . $back);
 	die();

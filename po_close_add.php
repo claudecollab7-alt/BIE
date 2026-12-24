@@ -30,6 +30,7 @@ if (isset($_POST['CLOSE_PO'])) {
 	$edit_id = isset($_POST['pc_id']) ? (int)$_POST['pc_id'] : 0;
 	$back = "po_close_add.php?" . ($edit_id > 0 ? "pc_id=" . $edit_id : "po_id=" . $po_id);
 	try {
+		fnSaveLock($conn, 'po');	// 2026-12-25 one PO save at a time (PO, transfer, close)
 		db_begin($conn);
 		if ($edit_id > 0) {
 			$c = fnPcGet($conn, $edit_id, true);
@@ -75,11 +76,7 @@ if (isset($_POST['CLOSE_PO'])) {
 		header("location:po_close_view.php?pc_id=" . $pc_id);
 		die();
 	} catch (Exception $e) {
-		db_rollback($conn);
-		if (substr($e->getMessage(), -3) !== '..!') {	// a refusal is not an error
-			fnLogError($e);
-		}
-		$_SESSION['_msg_err'] = str_replace("'", "", $e->getMessage());
+		fnSaveFail($conn, $e, $back);	// 2026-12-25 a refusal is in the error log too
 	}
 	header("location:" . $back);
 	die();

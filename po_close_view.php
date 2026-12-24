@@ -20,6 +20,7 @@ if (isset($_POST['APPROVE']) || isset($_POST['DELETE'])) {
 		csrf_fail('po_close_view.php?pc_id=' . $pc_id);
 	}
 	try {
+		fnSaveLock($conn, 'po');	// 2026-12-25 one PO save at a time (PO, transfer, close)
 		db_begin($conn);
 		$c = fnPcGet($conn, $pc_id, true);
 		if (!$c) {
@@ -47,11 +48,7 @@ if (isset($_POST['APPROVE']) || isset($_POST['DELETE'])) {
 		}
 		db_commit($conn);
 	} catch (Exception $e) {
-		db_rollback($conn);
-		if (substr($e->getMessage(), -3) !== '..!') {
-			fnLogError($e);
-		}
-		$_SESSION['_msg_err'] = str_replace("'", "", $e->getMessage());
+		fnSaveFail($conn, $e, 'po_close_view.php?pc_id=' . $pc_id);	// 2026-12-25 a refusal is in the error log too
 	}
 	header("location:po_close_view.php?pc_id=" . $pc_id);
 	die();

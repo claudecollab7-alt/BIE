@@ -246,31 +246,6 @@ var dataTable = $('#grn_table').DataTable({
 
 		</div>
 	</div>
-    <?php include("modal_grn_reject_dets.php") ?>
 
 </body>
 </html>
-<script type="text/javascript">
-$('#modalRejectGrnDets').on('show.bs.modal', function (e) {
-                var id = $(e.relatedTarget).data('id');
-                // var so_slno = $('#so_slno').html();
-                // var inv_netamt = $('#inv_netamt').html();
-            //    alert(id);
-                if(id !=''){
-                    $.ajax({
-                        type : 'post',
-                        url : 'inc/cis_ajax/jquery_modal_grn_cancel_reason.php', 
-                        data :  'id='+ id, 
-                        success : function(data){
-                            // alert(data);
-                            string = data.split("~");
-                            //  $('#m_sales_amt').html(string[2]);
-                            // $('#m_sales_code').html(data);
-                            $('#m_sales_rej_code').html(string[1]);
-                            $('#m_sales_rej_rec').html(string[0]);
-
-                        }
-                    });
-                }		
-            });
-</script>
