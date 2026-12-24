@@ -18,7 +18,10 @@ error_reporting(E_ALL);
 
 if (isset($_POST['UPDATE']))
 {
-	$update_id = $_REQUEST['txtHid'];
+	if (!csrf_check('myprofile')) {
+		csrf_fail('myprofile.php');
+	}
+	$update_id = (int)$_SESSION['_user_id'];	// 2026-12-23 own profile only - a posted id could change another user's password
 	$mst_exist = $dbconn->GetSingleReconrd("tbl_user","usr_id","usr_id <> ".$update_id." 
 						AND usr_status = 1 AND usr_logname",$_REQUEST['usr_logname']);
 	
@@ -158,6 +161,7 @@ if (isset($_SESSION['_user_id']) && $_SESSION['_user_id'] != "")
 					<!-- This Form UI Starts here class="form-validate-jquery" --->
 					<form name='profileForm'  method='POST' action=""   onSubmit="return fnValidate();" 	
 									enctype="multipart/form-data">
+						<?php csrf_fields('myprofile'); ?>
 					<input type="hidden" name="txtHid" id="txtHid" value="<?php echo isset($_SESSION['_user_id']) ? $_SESSION['_user_id'] : "" ;?>">  
 					
 					<div class="card">					

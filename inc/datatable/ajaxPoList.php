@@ -220,7 +220,7 @@ while ($row = $cusRecords->fetch()) {
 
     }
  
-    $grn_end_id = $dbconn->GetSingleReconrd("tbl_grn","grn_id","grn_status != 2 AND po_id",$row->po_id);
+    $grn_end_id = $dbconn->GetSingleReconrd("tbl_grn","grn_id","grn_status < 2 AND po_id",$row->po_id);	// 2026-12-23 a draft GRN (a cancelled one is not open)
  
     // 2026-12-17 a PO closed by PO Close takes no new GRN - only a draft GRN already entered can be finished
     $po_closed = !empty($row->po_closed_status);
@@ -233,7 +233,7 @@ while ($row = $cusRecords->fetch()) {
         if($grn_end_id != ''){
 
            // $grn_link = '<a href="" data-popup="tooltip" title="GRN"  data-original-title="GRN" ><i class="icon-link bg-edit-disabled mr-2"></i></a>';
-              $grn_link = '<a href="grn_add.php?grn_id='.$grn_id.'" data-popup="tooltip" title="Edit" data-original-title="GRN" ><i class="icon-link bg-edit mr-2"></i></a>';
+              $grn_link = '<a href="grn_add.php?grn_id='.$grn_end_id.'" data-popup="tooltip" title="Edit" data-original-title="GRN" ><i class="icon-link bg-edit mr-2"></i></a>';
 
     
        }else{

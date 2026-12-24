@@ -2,6 +2,7 @@
 ob_start();
 session_start();
 require_once("inc/common/userclass.php");
+require_once("inc/common/grn.php");
 // require_once ("inc/common/dbrowiterator.php");	
 
 isAdmin();
@@ -19,6 +20,8 @@ $dbconn = new dbhandler();
 // 2026-11-13 stock added in the main unit: a line in an extra unit is converted (Item Price screen), refused when no conversion is set
 // 2026-11-24 item name / code / HSN read by id for a deleted item too - a document holding an item deleted later showed it blank
 // 2026-12-17 no new GRN on a PO closed by PO Close (a draft GRN already entered can still be finished)
+// 2026-12-23 every rule is checked on the server at save (inc/common/grn.php); Draft needs the form token; a draft saved later no longer leaves
+//            the PO at Partial; stock goes to the GRN's own branch; no two GRNs with one number
 
 // ini_set('display_errors', '1');ini_set('display_startup_errors', '1');error_reporting(E_ALL);
 
@@ -35,13 +38,7 @@ function fnGrnOverPo($conn, $po_id, $grn_id)
 	foreach ($q->fetchAll(PDO::FETCH_OBJ) as $r) {
 		$po[$r->item_id] = (float)$r->q;
 	}
-	$done = array();
-	$q = $conn->prepare("SELECT d.grn_item_id, SUM(d.grn_accepted_qty) AS q FROM tbl_grn_details d JOIN tbl_grn g ON g.grn_id = d.grn_id
-						 WHERE g.po_id = :p AND g.grn_status = 2 AND g.grn_id <> :g GROUP BY d.grn_item_id");
-	$q->execute(array(':p' => (int)$po_id, ':g' => (int)$grn_id));
-	foreach ($q->fetchAll(PDO::FETCH_OBJ) as $r) {
-		$done[$r->grn_item_id] = (float)$r->q;
-	}
+	$done = fnGrnReceived($conn, $po_id, $grn_id);
 	$now = array();
 	for ($x = 0; $x < fnRowCount('temp_item_id'); $x++) {
 		$i = $_REQUEST['temp_item_id'][$x];
@@ -57,6 +54,31 @@ function fnGrnOverPo($conn, $po_id, $grn_id)
 	}
 	return implode(', ', $bad);
 }
+
+// 2026-12-23 ids are numbers; the PO and the branch of an existing GRN are its own, not what the page sends
+foreach (array('grn_id', 'po_id', 'txtHid') as $k) {
+	if (isset($_REQUEST[$k]) && $_REQUEST[$k] !== '') {
+		$_REQUEST[$k] = (int)$_REQUEST[$k];
+	}
+}
+$saving = isset($_POST['Draft']) || isset($_POST['UPDATE']) || isset($_POST['FINALIZE']);
+$this_grn = false;
+$this_grn_id = $saving ? (isset($_POST['Draft']) || !isset($_REQUEST['txtHid']) ? 0 : (int)$_REQUEST['txtHid']) : (empty($_REQUEST['grn_id']) ? 0 : $_REQUEST['grn_id']);
+if ($this_grn_id > 0) {
+	$this_grn = $conn->query("SELECT grn_id, po_id, branch_id, supp_id, grn_pay_amount FROM tbl_grn WHERE grn_id = " . $this_grn_id)->fetch(PDO::FETCH_OBJ);
+	$_REQUEST['po_id'] = $this_grn ? $this_grn->po_id : 0;
+}
+$grn_branch = $this_grn ? $this_grn->branch_id : $_SESSION['_user_branch'];
+if ($this_grn || $saving || !empty($_REQUEST['po_id'])) {
+	$this_po = $conn->query("SELECT po_refno, branch_id, po_approve_status FROM tbl_purchase_order WHERE po_id = " . (int)$_REQUEST['po_id'])->fetch(PDO::FETCH_OBJ);
+	$no_access = !$this_grn && ($this_grn_id > 0 || isset($_POST['UPDATE'])) ? "GRN not found..!" : fnGrnAccess($this_po, $this_grn);
+	if ($no_access != '') {
+		$_SESSION['_msg_err'] = $no_access;
+		header("location:grn_list.php");
+		die();
+	}
+}
+$grn_back = "grn_add.php?" . ($this_grn ? "grn_id=" . $this_grn_id : "po_id=" . (int)(isset($_REQUEST['po_id']) ? $_REQUEST['po_id'] : 0));	// a refused save goes back to the form
 
 // 2026-12-17 a PO closed by PO Close (po_close.php) takes no new GRN - a draft GRN already entered can still be finished
 $new_grn = isset($_POST['Draft']) || isset($_POST['FINALIZE']) ? (int)(isset($_REQUEST['txtHid']) ? $_REQUEST['txtHid'] : 0) == 0 : empty($_REQUEST['grn_id']);
@@ -74,8 +96,19 @@ if ($new_grn && !empty($_REQUEST['po_id'])) {
 	}
 }
 
-if (isset($_REQUEST['Draft'])) {
+if (isset($_POST['Draft'])) {
+	if (!csrf_check('grn_add')) {
+		csrf_fail('grn_list.php');
+	}
 	try {
+		fnGrnLock($conn);
+		db_begin($conn);
+		fnGrnCheckHead($conn);
+		fnGrnCheckLines($conn, $_REQUEST['po_id'], 0);
+		$over = fnGrnOverPo($conn, $_REQUEST['po_id'], 0);
+		if ($over != '') {
+			throw new GrnRefused("GRN not saved - more than the PO qty: " . $over);
+		}
 
 		$_REQUEST['grn_date'] = ($_REQUEST['grn_date'] != '') ? date('Y-m-d', strtotime($_REQUEST['grn_date'])) : NULL;
 
@@ -85,7 +118,7 @@ if (isset($_REQUEST['Draft'])) {
 		// $_REQUEST['grn_slno'] = $dbconn->GetMaxValue('tbl_grn', 'grn_slno','grn_finyr',$_REQUEST['grn_finyr']) +1;
 		// $_REQUEST['si_slno'] = $dbconn->GetMaxValue('tbl_store_indent', 'si_slno', ' si_finyr',$_REQUEST['si_finyr']) +1;
 		$_REQUEST['grn_finyr'] = $dbconn->GetSingleReconrd("mst_finyear", "finyr", "finyr_active", 1);
-		$_REQUEST['grn_slno'] = $dbconn->GetMaxValue('tbl_grn', 'grn_slno', 'grn_finyr = "' . $_REQUEST['grn_finyr'] . '" AND branch_id="'.$_SESSION['_user_branch'].'" AND 1 ', 1) + 1;
+		$_REQUEST['grn_slno'] = fnGrnNextNo($conn, $_REQUEST['grn_finyr'], $_SESSION['_user_branch']);
 
 		$_REQUEST['grn_ref_code'] = 'GRN/' . leadingZeros($_REQUEST['grn_slno'], 4) . '/BIE/'.$_REQUEST['branch'].'/' . $_REQUEST['grn_finyr'];
 
@@ -148,13 +181,17 @@ if (isset($_REQUEST['Draft'])) {
 		}
 
 		/* details */
+		db_commit($conn);
+		$_SESSION['_msg'] = "GRN draft saved..!";
 	} catch (Exception $e) {
-		fnLogError($e);
-		$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-		echo $_SESSION['_msg_err'] = $str;
+		db_rollback($conn);
+		if (!($e instanceof GrnRefused)) {
+			fnLogError($e);
+		}
+		$_SESSION['_msg_err'] = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
+		header("location:" . $grn_back);
+		die();
 	}
-
-	$_SESSION['_msg'] = "GRN succesfully Sent..!";
 	header("location:grn_list.php");
 	die();
 }
@@ -171,9 +208,20 @@ if (isset($_POST['UPDATE'])) {
 		// 2026-11-19 a saved GRN (stock already added) keeps its lines: Update only changes the bill details
 		$cur_status = (int)$conn->query("SELECT grn_status FROM tbl_grn WHERE grn_id = " . (int)$update_id . " FOR UPDATE")->fetchColumn();
 		if ($cur_status == 3) {	// 2026-11-19 cancelled GRN
-			throw new Exception("This GRN is cancelled - it cannot be changed..!");
+			throw new GrnRefused("This GRN is cancelled - it cannot be changed..!");
 		}
 		$saved_grn = $cur_status == 2;
+		fnGrnCheckHead($conn);
+		if ($_REQUEST['supp_id'] != $this_grn->supp_id && $this_grn->grn_pay_amount > 0) {
+			throw new GrnRefused("GRN not saved - the supplier cannot be changed after the bill amount is entered in GRN Payment..!");
+		}
+		if (!$saved_grn) {
+			fnGrnCheckLines($conn, $_REQUEST['po_id'], $update_id);
+			$over = fnGrnOverPo($conn, $_REQUEST['po_id'], $update_id);
+			if ($over != '') {
+				throw new GrnRefused("GRN not saved - more than the PO qty: " . $over);
+			}
+		}
 
 		$_REQUEST['modify_date_time'] = date('Y-m-d H:i:s');
 		$_REQUEST['modify_by'] = $_SESSION['_user_id'];
@@ -251,16 +299,15 @@ if (isset($_POST['UPDATE'])) {
 		/* details */
 		db_commit($conn);
 	} catch (Exception $e) {
-		if (strpos($e->getMessage(), 'cancelled') === false) {	// 2026-11-19 a refusal is not an error
+		if (!($e instanceof GrnRefused)) {	// 2026-11-19 a refusal is not an error
 			fnLogError($e);
 		}
 		db_rollback($conn);
-		$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-		$_SESSION['_msg_err'] = $str;
+		$_SESSION['_msg_err'] = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
+		header("location:" . $grn_back);
+		die();
 	}
-	if (empty($_SESSION['_msg_err'])) {	// 2026-11-19 no success message over a refusal
-		$_SESSION['_msg'] = "GRN succesfully Sent..!";
-	}
+	$_SESSION['_msg'] = "GRN updated..!";
 	header("location:grn_list.php");
 	die();
 }
@@ -271,7 +318,19 @@ if (isset($_POST['FINALIZE'])) {
 	if (!csrf_check('grn_add')) {
 		csrf_fail('grn_list.php');
 	}
-	$update_id = $_REQUEST['txtHid'];
+	$update_id = $this_grn_id;
+	try {
+		fnGrnLock($conn);
+		fnGrnCheckHead($conn);
+		fnGrnCheckLines($conn, $_REQUEST['po_id'], $update_id);
+	} catch (Exception $e) {
+		if (!($e instanceof GrnRefused)) {
+			fnLogError($e);
+		}
+		$_SESSION['_msg_err'] = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
+		header("location:" . $grn_back);
+		die();
+	}
 
 	// 2026-11-13 stock goes in the item's main unit: a line in an extra unit (PO in MTR, item in NOS) is converted with the
 	// conversion set on the Item Price screen; with none set the GRN is not saved (it was added to stock unconverted)
@@ -286,7 +345,7 @@ if (isset($_POST['FINALIZE'])) {
 	}
 	if (count($no_conv) > 0) {
 		$_SESSION['_msg_err'] = str_replace("'", "", 'GRN not saved - ' . implode(', ', $no_conv) . '. Set the conversion on the Item Price screen, then save again.');
-		header("location:grn_add.php?" . ($update_id > 0 ? "grn_id=" . (int)$update_id : "po_id=" . (int)$_REQUEST['po_id']));
+		header("location:" . $grn_back);
 		die();
 	}
 	if ($update_id != '' && $update_id > 0) {
@@ -295,15 +354,15 @@ if (isset($_POST['FINALIZE'])) {
 			// 2026-11-19 saving a GRN again added its stock again
 			$cur_status = (int)$conn->query("SELECT grn_status FROM tbl_grn WHERE grn_id = " . (int)$update_id . " FOR UPDATE")->fetchColumn();
 			if ($cur_status == 3) {	// 2026-11-19 cancelled GRN
-				throw new Exception("This GRN is cancelled - it cannot be saved..!");
+				throw new GrnRefused("This GRN is cancelled - it cannot be saved..!");
 			}
 			if ($cur_status == 2) {
-				throw new Exception("This GRN is already saved and its stock added - only the bill details can be changed (UPDATE)..!");
+				throw new GrnRefused("This GRN is already saved and its stock added - only the bill details can be changed (UPDATE)..!");
 			}
 			$conn->query("SELECT po_id FROM tbl_purchase_order WHERE po_id = " . (int)$_REQUEST['po_id'] . " FOR UPDATE");
 			$over = fnGrnOverPo($conn, $_REQUEST['po_id'], $update_id);
 			if ($over != '') {
-				throw new Exception("GRN not saved - more than the PO qty: " . $over);
+				throw new GrnRefused("GRN not saved - more than the PO qty: " . $over);
 			}
 
 			$_REQUEST['modify_date_time'] = date('Y-m-d H:i:s');
@@ -316,7 +375,7 @@ if (isset($_POST['FINALIZE'])) {
 				':grn_refno' =>  $_REQUEST['grn_refno'],
 				':grn_date' =>  $_REQUEST['grn_date'],
 				':supp_id' =>  $_REQUEST['supp_id'],
-				':branch_id' =>  $_SESSION['_user_branch'],
+				':branch_id' =>  $grn_branch,
 				':party_dc_no' => $_REQUEST['party_dc_no'],
 				':party_bill_date' => $_REQUEST['party_bill_date'],
 				':modify_by' => $_REQUEST['modify_by'],
@@ -367,7 +426,7 @@ if (isset($_POST['FINALIZE'])) {
 				// moves the branch qty and writes tbl_stock_flow on $conn, inside this transaction
 				fnApplyStockMovement($conn, array(
 					'item_id'    => $_REQUEST['temp_item_id'][$x],
-					'branch_id'  => $_SESSION['_user_branch'],
+					'branch_id'  => $grn_branch,
 					'dir'        => 'I',
 					'qty'        => $grn_stock_qty[$x]['qty'],	// 2026-11-13 in the main unit
 					'rcvd_qty'   => $_REQUEST['grn_recived_qty'][$x],
@@ -405,31 +464,19 @@ if (isset($_POST['FINALIZE'])) {
 
 			/* GRN status */
 
-			for ($x = 0; $x < fnRowCount('temp_item_id'); $x++) {
-				$pend_qty +=  $_REQUEST['grn_pending_qty'][$x];
-			}
-
-			if ($pend_qty <= 0) {
-				$sql2 = "UPDATE tbl_purchase_order SET grn_status = 2 WHERE po_id = " . $_REQUEST['po_id'] . " ";
-				$conn->query($sql2);
-			} else {
-				$sql2 = "UPDATE tbl_purchase_order SET grn_status = 1 WHERE po_id = " . $_REQUEST['po_id'] . " ";
-				$conn->query($sql2);
-			}
+			fnGrnSetPoStatus($conn, $_REQUEST['po_id']);
 
 			$_SESSION['_msg'] = "GRN Successfully Recorded..!";
 			/* GRN status */
 			db_commit($conn);
 		} catch (Exception $e) {
-			if (strpos($e->getMessage(), 'GRN not saved') === false && strpos($e->getMessage(), 'already saved') === false && strpos($e->getMessage(), 'cancelled') === false) {	// 2026-11-19 a refusal is not an error
+			if (!($e instanceof GrnRefused)) {	// 2026-11-19 a refusal is not an error
 				fnLogError($e);
 			}
 			db_rollback($conn);
-			$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-			$_SESSION['_msg_err'] = $str;
-		}
-		if (empty($_SESSION['_msg_err'])) {	// 2026-11-19 no success message over a refusal
-			$_SESSION['_msg'] = "GRN succesfully Sent..!";
+			$_SESSION['_msg_err'] = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
+			header("location:" . $grn_back);
+			die();
 		}
 		header("location:grn_list.php");
 		die();
@@ -441,7 +488,7 @@ if (isset($_POST['FINALIZE'])) {
 			$conn->query("SELECT po_id FROM tbl_purchase_order WHERE po_id = " . (int)$_REQUEST['po_id'] . " FOR UPDATE");
 			$over = fnGrnOverPo($conn, $_REQUEST['po_id'], 0);
 			if ($over != '') {
-				throw new Exception("GRN not saved - more than the PO qty: " . $over);
+				throw new GrnRefused("GRN not saved - more than the PO qty: " . $over);
 			}
 
 			$_REQUEST['grn_date'] = ($_REQUEST['grn_date'] != '') ? date('Y-m-d', strtotime($_REQUEST['grn_date'])) : NULL;
@@ -451,7 +498,7 @@ if (isset($_POST['FINALIZE'])) {
     		$_REQUEST['branch'] = $dbconn->GetSingleReconrd("mst_branch", "branch_code", "branch_id='".$_SESSION['_user_branch']."' AND branch_status", 1);
 			// $_REQUEST['grn_slno'] = $dbconn->GetMaxValue('tbl_grn', 'grn_slno', 'grn_finyr',$_REQUEST['grn_finyr']) +1;
 			$_REQUEST['grn_finyr'] = $dbconn->GetSingleReconrd("mst_finyear", "finyr", "finyr_active", 1);
-	    	$_REQUEST['grn_slno'] = $dbconn->GetMaxValue('tbl_grn', 'grn_slno', 'grn_finyr = "' . $_REQUEST['grn_finyr'] . '" AND branch_id="'.$_SESSION['_user_branch'].'" AND 1 ', 1) + 1;
+	    	$_REQUEST['grn_slno'] = fnGrnNextNo($conn, $_REQUEST['grn_finyr'], $_SESSION['_user_branch']);
 
 			$_REQUEST['grn_ref_code'] = 'GRN/' . leadingZeros($_REQUEST['grn_slno'], 4). '/BIE/'.$_REQUEST['branch'].'/' . $_REQUEST['grn_finyr'];
 
@@ -565,17 +612,7 @@ if (isset($_POST['FINALIZE'])) {
 
 			/* GRN status */
 
-			for ($x = 0; $x < fnRowCount('temp_item_id'); $x++) {
-				$pend_qty +=  $_REQUEST['grn_pending_qty'][$x];
-			}
-
-			if ($pend_qty <= 0) {
-				$sql2 = "UPDATE tbl_purchase_order SET grn_status = 2 WHERE po_id = " . $_REQUEST['po_id'] . " ";
-				$conn->query($sql2);
-			} else {
-				$sql2 = "UPDATE tbl_purchase_order SET grn_status = 1 WHERE po_id = " . $_REQUEST['po_id'] . " ";
-				$conn->query($sql2);
-			}
+			fnGrnSetPoStatus($conn, $_REQUEST['po_id']);
 
 			$_SESSION['_msg'] = "GRN Successfully Recorded..!";
 			/* GRN status */
@@ -583,18 +620,14 @@ if (isset($_POST['FINALIZE'])) {
 			header("location:grn_list.php");
 			die;
 		} catch (Exception $e) {
-			if (strpos($e->getMessage(), 'GRN not saved') === false && strpos($e->getMessage(), 'already saved') === false && strpos($e->getMessage(), 'cancelled') === false) {	// 2026-11-19 a refusal is not an error
+			if (!($e instanceof GrnRefused)) {	// 2026-11-19 a refusal is not an error
 				fnLogError($e);
 			}
 			db_rollback($conn);
-			$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-			echo $_SESSION['_msg_err'] = $str;
+			$_SESSION['_msg_err'] = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
+			header("location:" . $grn_back);
+			die();
 		}
-		if (empty($_SESSION['_msg_err'])) {	// 2026-11-19 no success message over a refusal
-			$_SESSION['_msg'] = "GRN succesfully Recorded..!";
-		}
-		header("location:grn_list.php");
-		die();
 	}
 }
 
@@ -692,20 +725,14 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 		}
 
 		
-		var a=0;
-		var tot_accepted_qty = 0 ;
-		$('.grn_accepted_qty').each(function()
-		{
-			var accepted_qty = $(this).val();
-
-			tot_accepted_qty = tot_accepted_qty + accepted_qty ;
-		    	
+		// 2026-12-23 added as numbers - as text "0" + "0.000" + "0.000" passed as a qty
+		var tot_received_qty = 0;
+		$('.grn_recived_qty').each(function() {
+			tot_received_qty += parseFloat($(this).val()) || 0;
 		});
-        if(tot_accepted_qty == 0){
-			alert('Please enter Atleast One Accepted Quantity');
-			//  $('.grn_recived_qty').val('');
+		if (tot_received_qty <= 0 && $('.grn_recived_qty').length > 0) {
+			alert('Please enter Atleast One Received Quantity');
 			return false;
-		   
 		}
 
 	
@@ -739,7 +766,6 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 
 		if (!wasSubmitted) {
 			wasSubmitted = true;
-			document.thisForm.submit();
 			return true;
 		}
 		return false;
@@ -935,7 +961,7 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 														echo $dbconn->fnFillComboFromTable_Where("supp_id", "supp_name", "mst_supplier_new", "supp_id", " WHERE supp_status = '1' AND supp_type = 'S' AND supp_approve_status = '1'") ?>
 													</select>
 													<script>
-														document.thisForm.supp_id.value = "<?php echo $get->supp_id; ?>";
+														document.thisForm.supp_id.value = "<?php echo $this_grn ? $this_grn->supp_id : $get->supp_id; ?>";	// 2026-12-23 the GRN's own supplier - Update put back the PO's
 													</script>
 												</div>
 
@@ -948,15 +974,15 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 											<div class="row pt-2">
 												<label class="col-lg-1 col-form-label">Party Bill No. <span class="text-mandatory"> *</span></label>
 												<div class="col-lg-3">
-													<input type="text" name="grn_refno" id="grn_refno" class="form-control" maxlength="50" placeholder="Party Bill No" value="<?php echo $getGrn->grn_refno; ?>" />
+													<input type="text" name="grn_refno" id="grn_refno" class="form-control" maxlength="30" placeholder="Party Bill No" value="<?php echo htmlspecialchars((string)$getGrn->grn_refno); ?>" />
 												</div>
 												<label class="col-lg-1 col-form-label">Party DC No. <span class="text-mandatory"> *</span></label>
 												<div class="col-lg-3">
-													<input type="text" name="party_dc_no" id="party_dc_no" class="form-control" maxlength="15" placeholder="Party DC No" value="<?php echo $getGrn->party_dc_no; ?>" />
+													<input type="text" name="party_dc_no" id="party_dc_no" class="form-control" maxlength="15" placeholder="Party DC No" value="<?php echo htmlspecialchars((string)$getGrn->party_dc_no); ?>" />
 												</div>
 												<label class="col-lg-1 col-form-label">Party Bill Date <span class="text-mandatory"> *</span></label>
 												<div class="col-lg-3">
-													<input type="date" name="party_bill_date" id="party_bill_date" class="form-control" placeholder="Party Bill Date" value="<?php echo $party_bill_date; ?>" />
+													<input type="date" name="party_bill_date" id="party_bill_date" class="form-control" max="<?php echo date('Y-m-d'); ?>" placeholder="Party Bill Date" value="<?php echo $party_bill_date; ?>" />
 												</div>
 											</div>
 
@@ -1040,6 +1066,9 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 																		$grn_reje = $dbconn->GetSingleReconrd("tbl_grn_details", "grn_rejected_qty", "grn_id = ".$_REQUEST['grn_id']." AND grn_item_id ", $itm->item_id);
 																		$grn_acpt = $dbconn->GetSingleReconrd("tbl_grn_details", "grn_accepted_qty", "grn_id = ".$_REQUEST['grn_id']." AND grn_item_id ", $itm->item_id);
 																	}
+																	if ($this_grn && $getGrn->grn_status < 2) {	// 2026-12-23 a draft's own qty is not pending any more
+																		$pending_qty -= $grn_acpt;
+																	}
 																	// if($pending_qty ==0)
 																	// {
 
@@ -1054,10 +1083,10 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 																					<input type="hidden" class="temp_item_id" name="temp_item_id[]" value="' . $itm->item_id . '" />
 																					<input type="hidden" class="prev_rec_qty" name="prev_rec_qty[]" value="' . $obj1->total_recived_qty . '" />
 																					<input type="hidden" class="item_curr_stock" name="item_curr_stock[]" value="' . $item_curr_stock . '" />
-																					<input type="hidden" class="act_pending_qty" name="act_pending_qty[]" value="' . $pending_qty . '" />
+																					<input type="hidden" class="act_pending_qty" name="act_pending_qty[]" value="' . ($itm->po_qty - $obj1->total_recived_qty) . '" />
 																				</td>
 																				<td>' . $item_desciption . '
-																					<input type="hidden" class="item_desciption" name="item_desciption[]" value="' . $item_desciption . '" />
+																					<input type="hidden" class="item_desciption" name="item_desciption[]" value="' . htmlspecialchars((string)$item_desciption) . '" />
 																					
 																				</td>
 																				<td style = "text-align:center;" name="item_uom_code" class="item_uom_code">'.$uom_code.'
@@ -1104,10 +1133,10 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 																						<input type="hidden" class="temp_item_id" name="temp_item_id[]" value="' . $itm->item_id . '" />
 																						<input type="hidden" class="prev_rec_qty" name="prev_rec_qty[]" value="' . $obj1->total_recived_qty . '" />
 																						<input type="hidden" class="item_curr_stock" name="item_curr_stock[]" value="' . $item_curr_stock . '" />
-																						<input type="hidden" class="act_pending_qty" name="act_pending_qty[]" value="' . $pending_qty . '" />
+																						<input type="hidden" class="act_pending_qty" name="act_pending_qty[]" value="' . ($itm->po_qty - $obj1->total_recived_qty) . '" />
 																					</td>
 																					<td>' . $item_desciption . '
-																						<input type="hidden" class="item_desciption" name="item_desciption[]" value="' . $item_desciption . '" />
+																						<input type="hidden" class="item_desciption" name="item_desciption[]" value="' . htmlspecialchars((string)$item_desciption) . '" />
 																					</td>
 																					<td style = "text-align:center; color:green;" name="item_uom_code" class="item_uom_code"><b>'.$uom_code.'</b>
 																						<input type="hidden" name="item_uom_code" class="item_uom_code" value="'.$uom_code.'"></td>
@@ -1149,10 +1178,10 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 																							<input type="hidden" class="temp_item_id" name="temp_item_id[]" value="' . $itm->item_id . '" />
 																							<input type="hidden" class="prev_rec_qty" name="prev_rec_qty[]" value="' . $obj1->total_recived_qty . '" />
 																							<input type="hidden" class="item_curr_stock" name="item_curr_stock[]" value="' . $item_curr_stock . '" />
-																							<input type="hidden" class="act_pending_qty" name="act_pending_qty[]" value="' . $pending_qty . '" />
+																							<input type="hidden" class="act_pending_qty" name="act_pending_qty[]" value="' . ($itm->po_qty - $obj1->total_recived_qty) . '" />
 																						</td>
 																						<td>' . $item_desciption . '
-																							<input type="hidden" class="item_desciption" name="item_desciption[]" value="' . $item_desciption . '" />
+																							<input type="hidden" class="item_desciption" name="item_desciption[]" value="' . htmlspecialchars((string)$item_desciption) . '" />
 																						</td>
 																						<td style = "text-align:center; color:green;" name="item_uom_code" class="item_uom_code"><b>'.$uom_code.'</b>
 																							<input type="hidden" name="item_uom_code" class="item_uom_code" value="'.$uom_code.'"></td>
@@ -1216,7 +1245,7 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 
 										<div class="form-group pl-0 col-md-12 pt-4">
 											<label>GRN Note <span class="text-mandatory">*</span></label>
-											<textarea name="common_remarks" maxlength="500" id="common_remarks" class="form-control"><?php echo $common_remarks; ?></textarea>
+											<textarea name="common_remarks" maxlength="250" id="common_remarks" class="form-control"><?php echo htmlspecialchars((string)$common_remarks); ?></textarea>
 										</div>
 									</div>
 									
@@ -1225,7 +1254,7 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 													<?php
 
 													if (isset($_REQUEST["grn_id"]) && ($_REQUEST["grn_id"] != '')) { ?>
-														<INPUT class="btn btn-primary mr-2" type="submit" name="UPDATE" value="UPDATE">
+														<INPUT class="btn btn-primary mr-2" type="submit" name="UPDATE" value="UPDATE" onclick="return fnValidate2();">
 														<INPUT class="btn btn-success mr-2" type="submit" name="FINALIZE" <?php echo $disabled; ?> value="Save GRN - Stock Will be Updated" onclick="return fnValidate2();">
 														<INPUT class="btn btn-light" type="button" name="Cancel" value="Cancel" onClick="javascript:window.location.href='grn_list.php'">
 														<input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['grn_id']; ?>">

@@ -4,6 +4,12 @@ session_start();
 
 require_once("inc/common/userclass.php");
 
+// 2026-12-23 login needed, and the User menu right - these pages opened, and saved, without any login
+isAdmin();
+if (!fnMenuCan('mst_user.php')) {
+	fnAccessDenied(false, 'home.php');
+}
+
 
 
 $conn = new dbconnect();

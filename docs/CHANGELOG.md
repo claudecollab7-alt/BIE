@@ -8,6 +8,43 @@ dated one-liner near the top, just above the commented-out `ini_set` lines. Deta
 
 ---
 
+## 2026-12-23 - Login gaps closed, GRN checks on the server, created / modified columns on all tables
+
+First round of the everyday-forms bug check. GRN is the most used form, so it was done first.
+
+**Login (urgent - upload first)**
+- `mst_user.php`, `mst_users_add.php`, `mst_users_rights.php`, `user_actions.php` opened and saved **without any login**: anyone could
+  make an admin user. They now need the login and the User menu right. The form makes staff users only, and an admin user
+  is changed by an admin only (editing an admin here also turned them into staff).
+- `myprofile.php` saves the logged-in user only - a changed id could set another user's password, the admin's too.
+- The data calls in `inc/cis_ajax`, `inc/datatable`, `inc/auto`, `inc/popup` answer a logged-in user only (one check in
+  `inc/common/functions.php`); about 100 answered anyone. The branch switch in the header is admin only on the server too.
+- `excel_insert.php`, `update_stock.php`, `update_stock copy.php`, `test.php`: switched off. Opening one ran an old import again.
+- `post_img()` takes pictures, PDF, Word, Excel, CSV and text files only. `db/.htaccess` stops the SQL files being downloaded.
+
+**GRN** (`grn_add.php`, rules in the new `inc/common/grn.php`)
+- A GRN saved from a **draft** left its PO at Partial after everything was received. The PO status now comes from the saved
+  GRNs. `db/fix_po_grn_status_231226.sql` corrects the old POs (16 in the 17-11-26 copy).
+- Checked at save, not only on the page: PO approved, item on the PO, qty not minus, rejected not above received, something
+  received, supplier, GRN date and party bill date (not later than today), bill no. or DC no. Accepted, pending, unit and PO qty are
+  worked out on the server. A fully rejected delivery can be saved. A refused save goes back to the form with the reason.
+- Draft needs the form token, saves in one transaction, and says so when it was not saved (it always said it was).
+- Two GRNs saved at the same moment no longer get the same number.
+- A draft saved by a user of another branch keeps its branch and its stock goes there (it went to the user's branch).
+- Branch users open and receive their own branch only; Head Office viewers as before.
+- The supplier shown is the GRN's own (Update put back the PO's); it cannot change once the bill amount is entered.
+- Party bill no. is 30 and GRN note 250 letters on the page, as in the table - longer text was cut without a word.
+- A saved GRN cannot be cancelled (its stock stayed in). The PO list opens the draft GRN, not a later saved one.
+- `inc/datatable/ajaxCostWorkSheet.php`: an item with no stock row stopped the Cost Work Sheet report.
+
+**Created / modified by and date-time on all tables**: run **`db/post_upload_231226_audit_all_tables.sql`** - 49 tables that did not
+have them (item lines of every document, item stock, stock flow, price history, user rights, small masters), filled by
+triggers as on 11-11-26, no form change. Lines are written again at each edit, so on lines "created" is the last save of the document.
+
+**Tests**: new `tests/` folder (`login_test.php`, `grn_test.php`) - run on the test copy before an upload; see `tests/README.md`.
+
+---
+
 ## 2026-12-23 - Approvals app: admin logins only
 
 MD approvals app (`app_api`): only admin logins can sign in and approve - user type A, the same admins as on the web. The sign-in now carries a mark that the

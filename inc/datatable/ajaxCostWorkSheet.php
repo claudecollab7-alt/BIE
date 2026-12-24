@@ -111,7 +111,7 @@ if ($itemRecords->rowCount() > 0) {
         $item_cost_price = $item_cost_price;
 
 
-       if ($item_selling_price != 0 && $item_cost_price != 0) {
+       if ((float)$item_selling_price != 0 && (float)$item_cost_price != 0) {	// 2026-12-23 an item with no stock row gave '' - division by zero, the report stayed empty
 
             $margin_price = (float)$item_selling_price - (float)$item_cost_price;
 

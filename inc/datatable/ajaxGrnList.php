@@ -44,11 +44,11 @@ if ($searchByCode != '') {
 }
 if ($searchByBranch != '') {
     
-    $searchQuery .= " and (branch_id =".$searchByBranch.") ";
+    $searchQuery .= " and (branch_id =".(int)$searchByBranch.") ";
 }
 if ($searchByYear != '') {
     
-    $searchQuery .= " and (a.grn_finyr =".$searchByYear.") ";
+    $searchQuery .= " and (a.grn_finyr ='".$searchByYear."') ";
 }
 if (fnTaskCan('GRN', 'W'))
 {

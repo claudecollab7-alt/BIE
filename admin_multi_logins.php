@@ -5,6 +5,9 @@ require_once("inc/common/userclass.php");
 // require_once ("inc/common/dbrowiterator.php");	
 
 isAdmin();
+if (!fnTaskIsAdmin()) {	// 2026-12-23 admin only - it gave any user's login to anyone
+	fnAccessDenied(false, 'home.php');
+}
 
 $conn = new dbconnect();
 $dbconn = new dbhandler();

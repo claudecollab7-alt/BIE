@@ -1,0 +1,19 @@
+# Automatic tests
+
+Each bug fixed gets a check here, so it cannot come back unseen. Run them before every upload.
+
+They write records, so they run **only on a test copy**: they stop when the database name in `inc/common/config.php`
+does not contain `test`. Do not upload this folder to the live server.
+
+1. Make a database `bie_test` from the latest copy and run the newer `db/post_upload_*` scripts on it.
+2. In the test copy of the files set `DB_NAME` to `bie_test` in `inc/common/config.php`.
+3. Give the test users one password: `UPDATE tbl_user SET usr_logpwd = MD5('test:Tulips2015');`
+4. Start the site: `php -S 127.0.0.1:8090` in the test copy (or set `BIE_TEST_URL` to its address).
+5. Run from this folder:
+
+| Test | What it checks |
+|---|---|
+| `php login_test.php` | Pages and data calls refuse a visitor without login or without the right |
+| `php grn_test.php` | GRN draft, save, wrong values, saving twice, branches, stock and PO status |
+
+Every line says `ok` or `FAIL`; the last line gives the count.

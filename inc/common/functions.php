@@ -9,6 +9,18 @@ date_default_timezone_set('Asia/Calcutta');
 
 $ip=$_SERVER['REMOTE_ADDR']; 
 
+// 2026-12-23 the screens' own data calls (inc/cis_ajax, inc/datatable, inc/auto, inc/popup) answer a logged in user only -
+// most had no login check, so customers, prices and stock could be read without a login
+if (preg_match('#/inc/(cis_ajax|datatable|auto|popup)/#', str_replace('\\', '/', (string)$_SERVER['SCRIPT_NAME']))) {
+	if (session_status() === PHP_SESSION_NONE) {
+		session_start();
+	}
+	if (!fnIsLoggedIn()) {
+		http_response_code(403);
+		die('Session expired - please log in again');
+	}
+}
+
 
 // logged in to this app: the login sets the user and the branch - a session holding only _user
 // (for example from another app on the same server) is not a BIE login
@@ -313,6 +325,11 @@ return substr($str,0,strlen($str)-$chars);
 
 function post_img($fileName,$tempFile,$targetFolder)
 {	
+	// 2026-12-23 pictures and documents only - a program file (.php) could be uploaded and run
+	if ($fileName != "" && !in_array(strtolower(pathinfo($fileName, PATHINFO_EXTENSION)), array('jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'txt', 'dat'))) {
+		$_SESSION['_msg_err'] = "File not saved - only pictures, PDF, Word, Excel, CSV and text files can be uploaded..!";
+		return "";
+	}
  	if ($fileName!="")
 	{
 		if(!(is_dir($targetFolder)))

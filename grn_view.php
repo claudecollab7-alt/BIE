@@ -16,6 +16,13 @@ $dbconn = new dbhandler();
 
 $grn_date = date("Y-m-d");
 
+// 2026-12-23 the id is a number; opened without one it goes to the list
+$_REQUEST['grn_id'] = isset($_REQUEST['grn_id']) ? (int)$_REQUEST['grn_id'] : 0;
+if ($_REQUEST['grn_id'] == 0) {
+	header("location:grn_list.php");
+	die();
+}
+
 if (isset($_REQUEST['grn_id']) && $_REQUEST['grn_id'] != "") {
 
 	$result = $conn->query("SELECT * FROM tbl_grn WHERE grn_id = " . $_REQUEST['grn_id']);

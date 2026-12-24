@@ -5,6 +5,11 @@ session_start();
 require_once("../common/dbconnect.php");
 require_once("../common/functions.php");
 require_once("../common/dbhandler.php");
+require_once("../common/access.php");
+
+if (!fnTaskIsAdmin()) {	// 2026-12-23 admin only - it gave any user's login to anyone
+	fnAccessDenied(true);
+}
 $conn = new dbconnect();
 $dbconn= new dbhandler();
 
