@@ -8,6 +8,51 @@ dated one-liner near the top, just above the commented-out `ini_set` lines. Deta
 
 ---
 
+## 2026-12-25 - Remaining flows checked: security, purchase side, service, masters, employees, reports
+
+After uploading run `db/post_upload_251226_item_qty.sql`.
+
+**Security**
+- User Rights block the page and its data calls, not only the menu (`fnPageMenus`, `fnPageAllowed` in `inc/common/functions.php`): settings, masters, item prices, stock adjustment, HR, attendance, salary, reports. The day-to-day documents (indent, PO, GRN, quotation, sales order, DC, invoice, receipt, GRN payment) stay open, because staff without the menu use them every week.
+- 10 wrong passwords in 15 minutes: the login waits. Session cookie is not readable by scripts.
+- Delete links ask for the right and refuse a master that is in use. Certificate delete needs the HR right.
+- Uploads cannot leave their folder; `.htaccess` in `project_img`, `docs`, `tests` stops programs there.
+- Text typed by a user is escaped on the screens and in the queries; errors are not shown on the page (they are in the Error Log); shift timing form has the form token.
+- A tick on a main menu gave the right to the sub menu with the same number. Corrected in `access.php`, `sidebar.php`, `mst_users_rights.php`.
+- Small masters (`inc/common/master.php`): must fields, same name twice refused.
+
+**Purchase side** (`inc/common/purchase_return.php`)
+- Purchase Return listed and saved the rejected goods of every GRN. Now only of its own GRN, one return for each GRN, approve and reject checked.
+- Stock Adjustment: quantity, stock and reason checked by the server, two users at once.
+- PO Transfer and PO Close: double-save guard, a refused save says why.
+
+**Service** (`inc/common/service_call.php`, `inc/common/repair.php`)
+- Service Call: dates, mobile, engineer and charges checked, edit warning, keyword search in the report works.
+- Repair Indent: prices come from the server, Remove takes out the right row, a changed customer or invoice is saved, the branch stays, no edit after it is sent.
+
+**Masters** (`inc/common/item.php`, `item_price.php`, `party.php`, `proforma.php`)
+- Item Price: saving a price wrote the stock shown on the page back to the user's own branch. A Kerala price saved from Head Office put the Kerala stock into Head Office. A price save does not touch the stock any more, and the Head Office price is also put in the item master.
+- Item: must fields, numbers, discount, codes used twice, picture files only; cost and margin worked out by the server; the branch is saved on edit.
+- Customer: an edit gave all branches of the customer new numbers, so older quotations, DCs and invoices lost their delivery address. The numbers are kept, a branch in use cannot be removed.
+- Supplier: an edit does not change its branch or clear other fields any more. Same customer or supplier twice refused.
+- Item Group: must fields, same name refused. Proforma: made from the approved quotation itself, once.
+
+**Employees** (`inc/common/hr_pay.php`, `inc/common/attendance.php`)
+- Attendance: the boxes to add and to correct a day had no form token, so every save was refused. Check out before check in, a later date and another employee's day are refused.
+- Advance deduction: not more than the balance, on the advance that was chosen, and not after the salary of that month is issued.
+- Issue Salary: month, amounts and deduction are compared with the records. The deduction was saved as 0 (without PF) and the paid days as 0 (PF).
+- Employee: a new employee's certificates and first salary, and a login given later, are saved. Same biometric number or login name refused.
+- Attendance and salary reports say when the month is not in the Month Master. They stopped half way.
+
+**Reports and lists**
+- Sales Order report: Pending, Partial and Completed list the same orders as the status shown.
+- Sales List and Credit List: one row for each invoice with its total. The amount of the first item was taken.
+- Lists do not stop when the S.No heading is clicked. Prints go back to the list when the number is not there. Item Stock History shows the branch.
+
+Tests: `security_test.php`, `purchase_test.php`, `service_test.php`, `masters_test.php`, `hr_test.php`, `reports_test.php` new.
+
+---
+
 ## 2026-12-24 - Receipt checked
 
 Ninth and last round of the everyday-forms bug check. No database script.
