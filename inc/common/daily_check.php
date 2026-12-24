@@ -124,6 +124,18 @@ function fnDailyChecks()
 			'sql' => "SELECT g.grn_ref_code AS `GRN`, DATE_FORMAT(g.grn_date, '%d-%m-%Y') AS `Date`, p.po_refno AS `PO`, CONCAT('grn_add.php?grn_id=', g.grn_id) AS url
 					  FROM tbl_grn g LEFT JOIN tbl_purchase_order p ON p.po_id = g.po_id WHERE g.grn_status < 2 AND g.grn_cancel_status <> 1 AND g.grn_date < DATE_SUB(CURDATE(), INTERVAL 3 DAY) ORDER BY g.grn_date DESC",
 		),
+		array(
+			'title' => 'Supplier bill entered on two GRNs',
+			'note' => 'The bills of these GRNs, which have the same party bill no., come to more than their goods as per PO. The bill may be entered twice, or paid twice.',
+			'sql' => "SELECT c.supp_name AS `Supplier`, g.grn_refno AS `Party bill`, GROUP_CONCAT(g.grn_ref_code, ': ', g.grn_pay_amount, IF(g.grn_pay_finished_status = 3, ' paid', '') ORDER BY g.grn_id SEPARATOR ', ') AS `GRN and bill`,
+						SUM(g.grn_pay_amount) AS `Bills`, ROUND(SUM(v.goods), 2) AS `Goods as per PO`, CONCAT('grn_pay_receipt.php?grn_id=', MAX(g.grn_id)) AS url
+					  FROM tbl_grn g JOIN mst_supplier_new c ON c.supp_id = g.supp_id
+					  JOIN (SELECT d.grn_id, SUM(d.grn_accepted_qty * x.unit_net) AS goods FROM tbl_grn_details d JOIN tbl_grn h ON h.grn_id = d.grn_id
+						JOIN (SELECT po_id, item_id, SUM(net_value) / NULLIF(SUM(po_qty), 0) AS unit_net FROM tbl_purchase_order_details GROUP BY po_id, item_id) x ON x.po_id = h.po_id AND x.item_id = d.grn_item_id
+						GROUP BY d.grn_id) v ON v.grn_id = g.grn_id
+					  WHERE g.grn_status = 2 AND g.grn_pay_amount > 1 AND TRIM(g.grn_refno) <> '' GROUP BY g.supp_id, TRIM(g.grn_refno)
+					  HAVING COUNT(*) > 1 AND `Bills` > `Goods as per PO` * 1.05 + 100 AND MAX(g.grn_date) BETWEEN :from AND :to ORDER BY MAX(g.grn_date) DESC",
+		),
 		$twice('Same quotation number twice', 'tbl_quotation', 'quo_refno', 'quo_date', 'rec_del_status = 0'),
 		$twice('Same sales order number twice', 'tbl_sales_order', 'so_refno', 'so_date', '1 = 1'),
 		$twice('Same DC number twice', 'tbl_dc', 'dc_refno', 'dc_date', '1 = 1'),

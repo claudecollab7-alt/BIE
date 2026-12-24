@@ -1,4 +1,5 @@
 <?php
+// 2026-12-24 GRNs billed on another GRN (Multiple) left out of GRN Payment Pending
 // MD approvals app - BIE pending queues (the same waiting rules as inc/common/task_queues.php, approve step only)
 // 2026-12-11 new
 
@@ -120,7 +121,7 @@ function app_queues()
 
 		'GRN_PAY' => array('label' => 'GRN Payment Pending', 'module' => 'Accounts', 'icon' => 'payment',
 			'from' => "tbl_grn a LEFT JOIN mst_supplier_new s ON s.supp_id = a.supp_id LEFT JOIN mst_branch b ON b.branch_id = a.branch_id",
-			'where' => "a.grn_status = 2 AND a.grn_bill_status != '1' AND a.grn_pay_status != '1'", 'fy' => 'a.grn_finyr',
+			'where' => "a.grn_status = 2 AND a.grn_bill_status != '1' AND a.grn_pay_status != '1' AND a.pay_type != 'N'", 'fy' => 'a.grn_finyr',
 			'id' => 'a.grn_id', 'ref' => 'a.grn_refno', 'date' => 'a.grn_date', 'party' => 's.supp_name', 'party_label' => 'Supplier',
 			'value' => 'a.grn_pay_amount', 'branch' => 'b.branch_name', 'detail' => 'bie_detail_grn', 'actions' => array(),
 			'note' => 'GRN payments are entered with the bill and paid amounts on the web (GRN Payment).'),

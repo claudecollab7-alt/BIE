@@ -75,7 +75,7 @@ $searchByYear = $dbconn->GetSingleReconrd("mst_finyear", "finyr", "finyr_active"
                                     <div class="col-md-4">
                                         <div class="form-group">
                                             <label>Search</label>
-                                            <input type='text' class="form-control" id='searchByCode' name="searchByCode" placeholder='Grn No. / Supplier Name '>
+                                            <input type='text' class="form-control" id='searchByCode' name="searchByCode" placeholder='Grn No. / Supplier Name / Party Bill No.'>
                                         </div>
                                     </div>
                                     <?php if (fnTaskCan('GRN_PAYMENT', 'W')) { ?>

@@ -8,6 +8,29 @@ dated one-liner near the top, just above the commented-out `ini_set` lines. Deta
 
 ---
 
+## 2026-12-24 - GRN Payment checked
+
+Sixth round of the everyday-forms bug check. No database script.
+
+**GRN Payment form** (`grn_pay_receipt.php`, both saves in the new `inc/common/grn_pay.php`)
+- A payment is checked on the server: above zero, not more than the balance, pay mode with its number, date within the last 6 days. It took any value.
+- No payment before the bill is entered, on a paid bill, on a draft GRN, or on a GRN that is billed on another GRN.
+- Another branch's GRN is refused, also when its address is typed.
+- One supplier bill is entered once. The whole amount again on a second GRN with the same party bill no. is refused; splitting it by goods is allowed.
+- The form shows the goods value as per PO, and other GRNs with the same party bill no. It asks when the bill is over 10 % more than the goods.
+- Multiple GRN list: GRN and bill number shown, same bill no. first. A GRN already billed is refused with a message; it was left out silently.
+- A bill copy that cannot be taken stops the save; the bill was saved without it. Bill Copy is no longer marked as a must (it never was).
+- Net banking and account transfer numbers can have letters. Credit Note and Debit Note were called Credit Card and Debit Card.
+- Payments table shows paise. Only the fields of the pay mode picked are shown. Same-time edit warning.
+
+**List** (`inc/datatable/ajaxGrnPaymentList.php`): row numbers go on over the pages, search by party bill no., blank bill date stays blank.
+**GRN Payment Pending** (dashboard, page and approvals app): GRNs billed on another GRN are left out.
+**Daily Check**: new check, supplier bill entered on two GRNs.
+
+Tests: `tests/grn_pay_test.php` new.
+
+---
+
 ## 2026-12-24 - Quotation checked
 
 Fifth round of the everyday-forms bug check. No database script.

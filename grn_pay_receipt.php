@@ -3,11 +3,14 @@ ob_start();
 session_start();
 require_once("inc/common/userclass.php");
 require_once("inc/common/css-js.php");
+require_once("inc/common/save_guard.php");
+require_once("inc/common/grn_pay.php");
 
 isAdmin();
 $conn = new dbconnect();
 $dbconn = new dbhandler();
 
+// 2026-12-24 both saves moved to inc/common/grn_pay.php: payment not more than the balance, own branch, one bill entered once, same-time edit warning
 // 2026-10-01 csrf + form token guard, transaction rollback, errors logged
 // 2026-10-06 paid total read on $conn - it left out the payment being saved, so a grn never showed fully paid
 // 2026-10-07 posted row counts via fnRowCount() - count() on a single value is fatal on php 8
@@ -38,223 +41,7 @@ function fnGrnDnActive($conn, $grn_id, $for_update = false)
 	}
 }
 
-if (isset($_POST['SAVE'])) {
-	if (!csrf_check('grn_pay_receipt')) {
-		csrf_fail('grn_payment_details.php');
-	}
-	// $no_bal = $_REQUEST['pay_amount'] - $_REQUEST['bal_value'];
-
-
-
-	$file_pre = str_replace('/', '', $_REQUEST['grn_id']);
-
-
-	if (isset($_FILES['grn_bill_copy']) && $_FILES['grn_bill_copy']['name'] != "") {
-		$ext = pathinfo($_FILES['grn_bill_copy']['name'], PATHINFO_EXTENSION);
-		$customfilename = $file_pre . '_grn_bill.' . $ext;
-		$_REQUEST['grn_bill_copy'] = post_img($customfilename, $_FILES['grn_bill_copy']['tmp_name'], "project_img/grn_payment/");
-	} else {
-		$_REQUEST['grn_bill_copy'] = $_REQUEST["hide_grn_bill_copy"];
-	}
-
-	try {
-		db_begin($conn);
-
-		$_REQUEST['modify_date_time'] = date('Y-m-d H:i:s');
-		$_REQUEST['modify_by'] = $_SESSION['_user_id'];
-		//$last_id = $conn->lastInsertId();
-		$pay_type = "S";
-
-		if (isset($_REQUEST['grn_ids'])) {
-			foreach ($_REQUEST['grn_ids'] as $key => $value) {
-				$grn_ids = implode(',', $_REQUEST['grn_ids']);
-			}
-
-			if (fnRowCount('grn_ids') > 0) {
-				$pay_type = "M";
-			}
-		} else {
-			$grn_ids = '';
-		}
-
-		// grns on one bill: same supplier and branch as this grn, from any PO - they were only linked when on the same
-		// PO, so a grn picked from another PO stayed unbilled (Not Yet) though paid on this bill. Ids as numbers.
-		$main_id = (int)$_REQUEST['grn_id'];
-		// 2026-11-17 changing a bill amount already entered needs Task Settings GRN_PAYMENT approver for the GRN's branch
-		// (the edit buttons were hidden, the post was open); the first entry stays open to every user
-		$was = $conn->query("SELECT grn_pay_amount, branch_id FROM tbl_grn WHERE grn_id = " . $main_id . " FOR UPDATE")->fetch(PDO::FETCH_OBJ);
-		if ($was && (float)$was->grn_pay_amount > 0 && !fnTaskCan('GRN_PAYMENT', 'A', $was->branch_id)) {
-			throw new Exception("You are not allowed to change the bill amount..!");
-		}
-		$dn_chk = fnGrnDnActive($conn, $main_id);	// 2026-12-09
-		if ($dn_chk && $dn_chk->gdn_verify_status == 1) {
-			throw new Exception("This GRN has a debit note " . ($dn_chk->gdn_approve_status == 1 ? "(approved)" : "waiting for approval") . " - revoke it before changing the bill amount..!");
-		}
-		$main = $conn->prepare("SELECT supp_id, branch_id FROM tbl_grn WHERE grn_id = :id");
-		$main->execute(array(':id' => $main_id));
-		$main = $main->fetch(PDO::FETCH_OBJ);
-		if ($grn_ids !== '') {
-			$grn_ids = implode(',', array_filter(array_map('intval', explode(',', $grn_ids))));
-		}
-		// release the grns this bill held before; the ones still picked are linked again below
-		$reverse_multi_grn = $conn->prepare("UPDATE tbl_grn SET pay_type= 'S', grn_ids= NULL, grn_bill_copy= '', grn_pay_amount=0, grn_bal_value=0  WHERE pay_type = 'N' AND grn_ids = :main_id");
-		$reverse_multi_grn->execute(array(':main_id' => (string)$main_id));
-
-		// paid so far on this grn: the status and balance follow the new bill amount
-		$bill_amount = round((float)$_REQUEST['grn_pay_amount'], 3);
-		$paid_sofar = round((float)db_value($conn, "SELECT IFNULL(SUM(pay_amount), 0) FROM tbl_grn_pay_receipt WHERE grn_id = :grn_id", array(':grn_id' => (int)$_REQUEST['grn_id'])), 3);
-		if ($bill_amount <= 0 || $bill_amount < $paid_sofar) {
-			throw new Exception("Bill amount must be more than 0 and not less than the paid amount " . $paid_sofar);
-		}
-		if ($paid_sofar <= 0) {
-			$finished_status = 1;			// bill entered, nothing paid
-		} elseif ($paid_sofar >= $bill_amount) {
-			$finished_status = 3;			// fully paid
-		} else {
-			$finished_status = 2;			// part paid
-		}
-
-		// print_r($grn_ids);
-
-		$update_so = $conn->prepare("UPDATE tbl_grn SET grn_bill_copy = :grn_bill_copy, grn_pay_amount = :grn_pay_amount, grn_bal_value = :grn_bal_value, pay_type = :pay_type, grn_ids = :grn_ids, grn_bill_status = :grn_bill_status, grn_pay_finished_status = :grn_pay_finished_status, modify_by= :modify_by, modify_date_time= :modify_date_time WHERE grn_id = :grn_id");
-		$data1 = array(
-			':grn_id' => $_REQUEST['grn_id'],
-			':grn_bill_copy' =>  $_REQUEST['grn_bill_copy'],
-			':grn_pay_amount' => $bill_amount,
-			':grn_bal_value' => $bill_amount - $paid_sofar,
-			':pay_type' => $pay_type,
-			':grn_ids' => $grn_ids,
-			':grn_bill_status' => 1,
-			':grn_pay_finished_status' => $finished_status,
-			':modify_by' => $_REQUEST['modify_by'],
-			':modify_date_time' => $_REQUEST['modify_date_time']
-
-
-		);
-		$update_so->execute($data1);
-
-		if (isset($_REQUEST['grn_ids'])) {
-			if (fnRowCount('grn_ids') > 0 && $grn_ids !== '') {
-				$update_multi_grn = $conn->prepare("UPDATE tbl_grn SET pay_type= 'N', grn_ids= :main_id, grn_bill_copy= :bill_copy, grn_pay_amount=0, grn_bal_value=0
-					WHERE grn_id IN (" . $grn_ids . ") AND grn_id <> :self AND supp_id = :supp AND branch_id = :branch AND grn_status = 2 AND pay_type = 'S' AND grn_pay_finished_status = 0");
-				$update_multi_grn->execute(array(':main_id' => (string)$main_id, ':self' => $main_id, ':bill_copy' => $_REQUEST['grn_bill_copy'], ':supp' => $main->supp_id, ':branch' => $main->branch_id));
-			}
-		}
-		// this bill lists only the grns actually linked to it
-		$linked = (string)db_value($conn, "SELECT GROUP_CONCAT(grn_id ORDER BY grn_id) FROM tbl_grn WHERE pay_type = 'N' AND grn_ids = :main_id", array(':main_id' => (string)$main_id));
-		$conn->prepare("UPDATE tbl_grn SET pay_type = :pt, grn_ids = :ids WHERE grn_id = :id")
-			->execute(array(':pt' => $linked !== '' ? 'M' : 'S', ':ids' => $linked, ':id' => $main_id));
-
-		$_SESSION['_msg'] = "GRN Payment succesfully saved..!";
-		db_commit($conn);
-	} catch (Exception $e) {
-		db_rollback($conn);
-		if (strpos($e->getMessage(), 'not allowed') === false) {	// 2026-11-17 a refusal is not an error
-			fnLogError($e);
-		}
-		$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-		$_SESSION['_msg_err'] = $str;
-	}
-
-	header("location:grn_pay_receipt.php?grn_id=" . $_REQUEST['grn_id']);
-	die();
-}
-
-if (isset($_POST['UPDATE'])) {
-	if (!csrf_check('grn_pay_receipt')) {
-		csrf_fail('grn_payment_details.php');
-	}
-
-	// $grn_pay_status = 0;
-	$update_id = $_REQUEST['txtHid'];
-	$_REQUEST['modify_date_time'] = date('Y-m-d H:i:s');
-	$_REQUEST['pay_date'] = date("Y-m-d", strtotime($_REQUEST['pay_date']));
-	$_REQUEST['pay_finyr'] = $dbconn->GetSingleReconrd("mst_finyear", "finyr", "finyr_active", 1);
-	$_REQUEST['pay_slno'] = $dbconn->GetMaxValue('tbl_grn_pay_receipt', 'pay_slno', 'pay_finyr', $_REQUEST['pay_finyr']) + 1;
-
-	$file_pre = str_replace('/', '', $_REQUEST['grn_id']);
-
-
-	if (isset($_FILES['grn_bill_copy']) && $_FILES['grn_bill_copy']['name'] != "") {
-		$ext = pathinfo($_FILES['grn_bill_copy']['name'], PATHINFO_EXTENSION);
-		$customfilename = $file_pre . '_grn_bill.' . $ext;
-		$_REQUEST['grn_bill_copy'] = post_img($customfilename, $_FILES['grn_bill_copy']['tmp_name'], "project_img/grn_payment/");
-	} else {
-		$_REQUEST['grn_bill_copy'] = $_REQUEST["hide_grn_bill_copy"];
-	}
-
-	if ($_REQUEST['pay_type'] == 'Q') {
-		$chq_passed = "NO";
-	} else {
-		$chq_passed = "";
-	}
-
-	try {
-		db_begin($conn);
-		$conn->query("SELECT grn_id FROM tbl_grn WHERE grn_id = " . (int)$update_id . " FOR UPDATE");
-		$dn_chk = fnGrnDnActive($conn, $update_id);	// 2026-12-09 no payment while a debit note waits or is approved
-		if ($dn_chk && $dn_chk->gdn_verify_status == 1) {
-			throw new Exception("This GRN has a debit note " . ($dn_chk->gdn_approve_status == 1 ? "(approved)" : "waiting for approval") . " - revoke it before adding a payment..!");
-		}
-
-		$stmt = null;
-		$stmt = $conn->prepare("INSERT INTO tbl_grn_pay_receipt (grn_id, pay_slno, pay_finyr, pay_date, pay_type, pay_amount, pay_cardno, pay_creditcardno, pay_debitcardno, pay_at, pay_netbank, pay_refno, pay_chq_no, pay_chq_dt, pay_remarks, 
-		chq_passed, modify_date_time, pay_status) VALUES (:grn_id, :pay_slno, :pay_finyr, :pay_date, :pay_type, :pay_amount, :pay_cardno, :pay_creditcardno, :pay_debitcardno, :pay_at, :pay_netbank,	 :pay_refno, :pay_chq_no, :pay_chq_dt, 
-		:pay_remarks, :chq_passed, :modify_date_time, :pay_status)");
-		$data = array(
-			':grn_id' => $update_id,
-			':pay_slno' => $_REQUEST['pay_slno'],
-			':pay_finyr' => $_REQUEST['pay_finyr'],
-			':pay_date' => $_REQUEST['pay_date'],
-			':pay_type' => $_REQUEST['pay_type'],
-			':pay_amount' => $_REQUEST['pay_amount'],
-			':pay_cardno' => $_REQUEST['pay_cardno'],
-			':pay_refno' => strtoupper($_REQUEST['pay_refno']),
-			':pay_creditcardno' => ($_REQUEST['pay_creditcardno']),
-			':pay_debitcardno' => ($_REQUEST['pay_debitcardno']),
-			':pay_at' => ($_REQUEST['pay_at']),
-			':pay_netbank' => ($_REQUEST['pay_netbank']),
-			':pay_chq_no' => $_REQUEST['pay_chq_no'],
-			':pay_chq_dt' => $_REQUEST['pay_chq_dt'],
-			':pay_remarks' => $_REQUEST['pay_remarks'],
-			':chq_passed' => $chq_passed,
-			':modify_date_time' => $_REQUEST['modify_date_time'],
-			':pay_status' => 1
-
-		);
-		$stmt->execute($data);
-
-
-		$sum_pay_amount = round((float)db_value($conn, "SELECT SUM(pay_amount) FROM tbl_grn_pay_receipt WHERE grn_id = :grn_id", array(':grn_id' => $update_id)), 3);
-		$payable_amount = round((float)db_value($conn, "SELECT grn_pay_amount FROM tbl_grn WHERE grn_id = :grn_id", array(':grn_id' => $update_id)), 3);
-		$grn_pay_finish_status = $sum_pay_amount >= $payable_amount ? 3 : 2;
-
-		$update_so = $conn->prepare("UPDATE tbl_grn SET grn_bill_copy = :grn_bill_copy, grn_bal_value = :grn_bal_value, grn_pay_status = :grn_pay_status, grn_pay_finished_status = :grn_pay_finished_status WHERE grn_id = :grn_id");
-		$data1 = array(
-			':grn_id' => $update_id,
-			':grn_bill_copy' =>  $_REQUEST['grn_bill_copy'],
-			':grn_bal_value' => max(0, $payable_amount - $sum_pay_amount),
-			':grn_pay_status' =>  1,
-			':grn_pay_finished_status' =>  $grn_pay_finish_status
-
-
-
-		);
-		$update_so->execute($data1);
-
-
-		$_SESSION['_msg'] = "GRN Payment succesfully Updated..!";
-		db_commit($conn);
-	} catch (Exception $e) {
-		db_rollback($conn);
-		fnLogError($e);
-		$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-		$_SESSION['_msg_err'] = $str;
-	}
-
-	header("location:grn_payment_details.php");
-	die();
-}
+fnGrnPayPost($conn);
 
 
 // 2026-12-09 Payment Debit Note: send for approval / delete a draft (V), approve (A); revoke is the shared Revoke button
@@ -359,61 +146,27 @@ if (isset($_POST['DN_SEND']) || isset($_POST['DN_DELETE']) || isset($_POST['DN_A
 
 //------------------ECHO-----------------------//
 
-$pay_date = date('d-m-Y');
 $minDate = date('Y-m-d', strtotime('-6 days'));
 
+$obj = fnGrnPayOpen($conn);
+$so_link = '';
+$grn_pay_amount = $obj->grn_pay_amount;
+$grn_bill_copy = $obj->grn_bill_copy;
+$paid_amount = fnGrnPaid($conn, $obj->grn_id);
 
-if ($_REQUEST['grn_id'] != "") {
-	$result = $conn->query("SELECT * FROM  tbl_grn_pay_receipt WHERE  grn_id = '" . $_REQUEST['grn_id'] . "'");
-	if ($result->rowCount() > 0) {
-		$res = $result->fetch(PDO::FETCH_OBJ);
-		$pay_amount = $res->pay_amount;
+// 2026-12-09 an approved debit note closes the balance
+$grn_dn_amount = isset($obj->grn_dn_amount) ? (float)$obj->grn_dn_amount : 0;
+$grn_bal_value = round($grn_pay_amount - $paid_amount - $grn_dn_amount, 2);
+$dn_row = fnGrnDnActive($conn, $obj->grn_id);
+$dn_state = $dn_row ? ($dn_row->gdn_approve_status == 1 ? 'approved' : ($dn_row->gdn_verify_status == 1 ? 'pending' : 'draft')) : '';
+$dn_locked = ($dn_state == 'pending' || $dn_state == 'approved');
+$dn_can_send = !$dn_locked && fnTaskCan('GRN_DN', 'V', $obj->branch_id) && (float)$grn_pay_amount > 0 && $obj->pay_type != 'N' && $grn_bal_value > 0.005;
+$dn_can_approve = $dn_state == 'pending' && fnTaskCan('GRN_DN', 'A', $obj->branch_id);
 
-
-		// print_r($res);
-	}
-}
-
-$so_link = $so_no = '';
-$dn_row = null;
-$dn_state = '';
-$dn_locked = $dn_can_send = $dn_can_approve = false;
-$grn_dn_amount = 0;
-if ($_REQUEST['grn_id'] != "") {
-	$result1 = $conn->query("SELECT * FROM  tbl_grn WHERE grn_id = '" . $_REQUEST['grn_id'] . "'");
-	if ($result1->rowCount() > 0) {
-		$obj = $result1->fetch(PDO::FETCH_OBJ);
-
-		$grn_pay_amount = $obj->grn_pay_amount;
-		$grn_bill_copy = $obj->grn_bill_copy;
-
-		$grn_slno = leadingZeros($obj->grn_slno, 3);
-		$paid_amount = $dbconn->GetSingleReconrd("tbl_grn_pay_receipt", "sum(pay_amount)", "grn_id", $obj->grn_id);
-
-
-		// 2026-12-09 an approved debit note closes the balance
-		$grn_dn_amount = isset($obj->grn_dn_amount) ? (float)$obj->grn_dn_amount : 0;
-		$grn_bal_value = $grn_pay_amount - $paid_amount - $grn_dn_amount;
-		$dn_row = fnGrnDnActive($conn, $obj->grn_id);
-		$dn_state = $dn_row ? ($dn_row->gdn_approve_status == 1 ? 'approved' : ($dn_row->gdn_verify_status == 1 ? 'pending' : 'draft')) : '';
-		$dn_locked = ($dn_state == 'pending' || $dn_state == 'approved');
-		$dn_can_send = !$dn_locked && fnTaskCan('GRN_DN', 'V', $obj->branch_id) && (float)$grn_pay_amount > 0 && $obj->pay_type != 'N' && $grn_bal_value > 0.005;
-		$dn_can_approve = $dn_state == 'pending' && fnTaskCan('GRN_DN', 'A', $obj->branch_id);
-
-
-		$customer_name = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_name", "supp_status = '1' AND supp_id", $obj->supp_id);
-		// $party_bill_date = $dbconn->GetSingleReconrd("tbl_purchase_inward","party_bill_date","pi_id",$obj->pi_id);
-		$pi_slno = $dbconn->GetSingleReconrd("tbl_purchase_order", "po_slno", "po_id", $obj->po_id);
-		$pi_date = $dbconn->GetSingleReconrd("tbl_purchase_order", "po_date", "po_id", $obj->po_id);
-		$pi_refno = $dbconn->GetSingleReconrd("tbl_purchase_order", "po_refno", "po_id", $obj->po_id);
-		// $party_dc_no = $dbconn->GetSingleReconrd("tbl_purchase_order","party_dc_no","pi_id",$obj->pi_id);
-		// $po_ids = $dbconn->GetSingleReconrd("tbl_purchase_order","po_id","pi_id",$obj->pi_id);
-		// $po_slno = $dbconn->GetSingleReconrd("tbl_purchase_order","po_slno","po_id",$po_ids);
-
-
-		$so_link .= '<a href="grn_view.php?grn_id=' . $obj->grn_id . '" target="_blank">' . leadingZeros($obj->grn_slno, 3) . '</a>';
-	}
-}
+$customer_name = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_name", "supp_id", $obj->supp_id);
+$pi_date = $dbconn->GetSingleReconrd("tbl_purchase_order", "po_date", "po_id", $obj->po_id);
+$pi_refno = $dbconn->GetSingleReconrd("tbl_purchase_order", "po_refno", "po_id", $obj->po_id);
+$so_link .= '<a href="grn_view.php?grn_id=' . $obj->grn_id . '" target="_blank">' . $obj->grn_ref_code . '</a>';
 
 ?>
 
@@ -423,7 +176,7 @@ if ($_REQUEST['grn_id'] != "") {
 <head>
 	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0" />
-	<title><?php echo PAGE_TITLE; ?> - Sales Receipt </title>
+	<title><?php echo PAGE_TITLE; ?> - GRN Payment</title>
 	<link href="css/main.css" rel="stylesheet" type="text/css" />
 
 	<?php include_once("inc/common/css-js.php"); ?>
@@ -452,7 +205,7 @@ if ($_REQUEST['grn_id'] != "") {
 						<div class="breadcrumb">
 							<a href="home.php" class="breadcrumb-item"><i class="icon-home2 mr-2"></i> Home</a>
 							<a href="#" class="breadcrumb-item">Work Area</a>
-							<span class="breadcrumb-item active">Sales Receipt</span>
+							<span class="breadcrumb-item active">GRN Payment</span>
 						</div>
 						<a href="#" class="header-elements-toggle text-default d-md-none"><i class="icon-more"></i></a>
 					</div>
@@ -463,14 +216,11 @@ if ($_REQUEST['grn_id'] != "") {
 					<div class="col-md-7">
 						<form name='thisForm' id="validate" class="form-horizontal" method='post' action="grn_pay_receipt.php" onSubmit="return fnValidate();" enctype="multipart/form-data">
 							<?php csrf_fields('grn_pay_receipt'); ?>
-							<input type="hidden" name="grn_id" id="grn_id" value="<?php echo $_REQUEST['grn_id']; ?>">
-							<input type="hidden" name="saved_grn_ids" id="saved_grn_ids" value="<?php echo $obj->grn_ids; ?>">
-							<input type="hidden" name="supp_id" id="supp_id" value="<?php echo $obj->supp_id; ?>">
-							<input type="hidden" name="grn_pay_status" id="grn_pay_status" value="0.00">
-							<input type="hidden" name="po_id" id="po_id" value="<?php echo $obj->po_id; ?>">
+							<?php fnEditStampField($conn, 'GRN_PAY', $obj->grn_id); ?>
+							<input type="hidden" name="grn_id" id="grn_id" value="<?php echo (int)$obj->grn_id; ?>">
+							<input type="hidden" name="grn_pay_status" id="grn_pay_status" value="0">
 							<input type="hidden" name="grn_paid_amount" id="grn_paid_amount" value="<?php echo $paid_amount; ?>">
 							<input type="hidden" name="grn_bal_value" id="grn_bal_value" value="<?php echo $grn_bal_value; ?>">
-							<input type="hidden" name="grn_bal_value1" id="grn_bal_value1" value="">
 							<div class="card">
 								<div class="card-header bg-pgheader text-white header-elements-inline">
 									<h6 class="card-title">GRN Payment Details</h6>
@@ -481,9 +231,6 @@ if ($_REQUEST['grn_id'] != "") {
 										</div>
 									</div>
 								</div>
-								<?php
-								$numbers = str_pad($so_no, 3, '0', STR_PAD_LEFT);
-								?>
 								<div class="card-body">
 									<div class="form-group row">
 
@@ -505,9 +252,9 @@ if ($_REQUEST['grn_id'] != "") {
 									</div>
 									<div class="form-group row">
 										<label class="col-lg-2 col-form-label">Party Bill No. :</label>
-										<input class="col-md-3 col-form-label" type="text" id="exissed_amount" name="exissed_amount" readonly tabindex="-1" style="font-size:15px; border: none; text-align: left; color: blue; font-weight: bold;" value='<?php echo $obj->grn_refno; ?>' />
+										<input class="col-md-3 col-form-label" type="text" id="exissed_amount" name="exissed_amount" readonly tabindex="-1" style="font-size:15px; border: none; text-align: left; color: blue; font-weight: bold;" value='<?php echo htmlspecialchars($obj->grn_refno, ENT_QUOTES); ?>' />
 										<label class="col-md-3 col-form-label">Party Bill Dt. :</label>
-										<input class="col-md-3 col-form-label" type="text" name="exissed_amount" id="exissed_amount" tabindex="-1" style="font-size:15px; border: none; text-align: left; color: blue; font-weight: bold;" value='<?php echo date('d-m-Y', strtotime($obj->party_bill_date)); ?>' />
+										<input class="col-md-3 col-form-label" type="text" name="exissed_amount" id="exissed_amount" tabindex="-1" style="font-size:15px; border: none; text-align: left; color: blue; font-weight: bold;" value='<?php echo $obj->party_bill_date > '2000-01-01' ? date('d-m-Y', strtotime($obj->party_bill_date)) : ''; ?>' />
 									</div>
 
 
@@ -518,7 +265,7 @@ if ($_REQUEST['grn_id'] != "") {
 								<div class="card-body">
 									<div class="form-group row">
 										<!-- &nbsp;  -->
-										<label class="col-lg-2 col-form-label">Bill Copy <span class="text-mandatory"> *</span></label>
+										<label class="col-lg-2 col-form-label">Bill Copy</label>
 										<div class="col-lg-4"><input type="file" name="grn_bill_copy" id="grn_bill_copy" class="styled">
 											<?php if ($grn_bill_copy != "") {
 												echo '<a href="javascript:void(0)" onClick="window.open(\'project_img/grn_payment/' . $grn_bill_copy . '\',\'' . $grn_bill_copy . '\',\'width=700,height=505,menubar=no,status=no,scrollbars=no\')" class=\'sub\' title=\'' . $grn_bill_copy . '\' >' . $grn_bill_copy . '</a>';
@@ -533,33 +280,21 @@ if ($_REQUEST['grn_id'] != "") {
 										</div>
 									</div>
 									<div class="form-group row">
-										<label class="col-lg-2 col-form-label">Multiple GRN <span class="text-mandatory"> </span></label>
-										<div class="col-lg-4">
+										<label class="col-lg-2 col-form-label">Multiple GRN</label>
+										<div class="col-lg-10">
 											<select name="grn_ids[]" id="grn_ids" data-placeholder="Choose a GRN.." class="select" multiple>
 												<option value="">--- Select GRN ---</option>
 												<?php
-												$grn_query = "SELECT a.grn_slno,a.grn_id,b.supp_name FROM tbl_grn  as a LEFT JOIN mst_supplier_new as b ON a.supp_id=b.supp_id WHERE a.supp_id ='" . (int)$obj->supp_id . "' AND a.branch_id = '" . (int)$obj->branch_id . "' AND a.grn_status = 2 AND grn_id !='" . (int)$_REQUEST['grn_id'] . "' AND grn_pay_finished_status = 0 AND (a.pay_type = 'S' OR a.grn_ids = '" . (int)$_REQUEST['grn_id'] . "') ";
-												$grn_res = $conn->query($grn_query);
-												if ($grn_res->rowCount() > 0) {
-													if ($obj->grn_ids != '') {
-														$grn_ids = explode(',', $obj->grn_ids);
-													}
-
-													while ($grnObj = $grn_res->fetch()) {
-														$selected = '';
-
-														if (isset($grnObj->grn_id) && isset($grn_ids)) {
-
-															if (in_array($grnObj->grn_id, $grn_ids)) {
-																$selected = "selected";
-															}
-														}
-														echo '<option value="' . $grnObj->grn_id . '" ' . $selected . '>' . $grnObj->grn_slno . ' - ' . $grnObj->supp_name . '</option>';
-													}
+												$goods = fnGrnValue($conn, $obj->grn_id);
+												foreach (fnGrnForBill($conn, $obj) as $o) {	// GRNs of the same party bill first
+													echo '<option value="' . $o->grn_id . '" data-goods="' . fnGrnValue($conn, $o->grn_id) . '"' . ($o->on_bill ? ' selected' : '') . '>' . htmlspecialchars($o->grn_ref_code . ' - Bill ' . $o->grn_refno) . '</option>';
 												}
 												?>
 											</select>
-
+											<div class="small mt-1">Goods as per PO, with GST: <b id="goods_value"><?php echo number_format($goods, 2, '.', ''); ?></b></div>
+											<?php foreach (fnGrnSameBill($conn, $obj) as $o) { ?>
+												<div class="small text-danger">Bill <?php echo htmlspecialchars($obj->grn_refno); ?> is also entered on <a href="grn_pay_receipt.php?grn_id=<?php echo (int)$o->grn_id; ?>" target="_blank"><?php echo htmlspecialchars($o->grn_ref_code); ?></a>: <?php echo number_format((float)$o->grn_pay_amount, 2) . ($o->grn_pay_finished_status == 3 ? ', paid' : ''); ?></div>
+											<?php } ?>
 										</div>
 									</div>
 									<div class="form-group row">
@@ -576,7 +311,7 @@ if ($_REQUEST['grn_id'] != "") {
 
 								</div>
 								<div class="card-header bg-pgheader text-white header-elements-inline hide_pay">
-									<h6 class="card-title">New Payment Details</h6><span style="font-size:16px;  float:right;">Balance Amount : <?php echo '<span style="color:red; font-size:20px;">' . $grn_bal_value . '</span>'; ?></b></span>
+									<h6 class="card-title">New Payment Details</h6><span style="font-size:16px;  float:right;">Balance Amount : <?php echo '<span style="color:red; font-size:20px;">' . number_format($grn_bal_value, 2) . '</span>'; ?></b></span>
 								</div>
 
 								<div class="card-body">
@@ -614,13 +349,6 @@ if ($_REQUEST['grn_id'] != "") {
 										</div>
 									</div>
 									<legend></legend>
-									<div class="form-group row hide_pay" id="pay_refno_div">
-										<label class="col-lg-2 col-form-label">Ref No <span class="text-mandatory">*</span></label>
-										<div class="form-group  col-lg-10">
-											<input type="text" class="form-control" name="pay_refno" id="pay_refno" placeholder="Ref No." maxlength="50" value="" autocomplete="off" />
-										</div>
-									</div>
-
 									<div class="form-group row hide_pay" id="pay_chq_div">
 
 										<label class=" col-lg-2 col-form-label">Cheque No. <span class="text-mandatory">*</span></label>
@@ -637,25 +365,25 @@ if ($_REQUEST['grn_id'] != "") {
 									<div class="form-group row hide_pay" id="pay_net_bank_div">
 										<label class="col-lg-2 col-form-label">Net Banking Reference No. <span class="text-mandatory">*</span></label>
 										<div class=" col-lg-10">
-											<input type="text" class="form-control col-lg-12" name="pay_netbank" id="pay_netbank" placeholder="Net Banking Reference No." value="" maxlength="20" onkeypress="return isNumberKey(event)" />
+											<input type="text" class="form-control col-lg-12" name="pay_netbank" id="pay_netbank" placeholder="Net Banking Reference No." value="" maxlength="50" />
 										</div>
 									</div>
 									<div class="form-group row hide_pay" id="pay_at_div">
 										<label class="col-lg-2 col-form-label">Account Transfer <span class="text-mandatory">*</span></label>
 										<div class=" col-lg-10">
-											<input type="text" class="form-control col-lg-12" name="pay_at" id="pay_at" placeholder="Account Transfer No" value="" maxlength="20" onkeypress="return isNumberKey(event)" />
+											<input type="text" class="form-control col-lg-12" name="pay_at" id="pay_at" placeholder="Account Transfer No" value="" maxlength="50" />
 										</div>
 									</div>
 									<div class="form-group row hide_pay" id="pay_creditcardno_div">
-										<label class="col-lg-2 col-form-label">Credit Card No. <span class="text-mandatory">*</span></label>
+										<label class="col-lg-2 col-form-label">Credit Note No. <span class="text-mandatory">*</span></label>
 										<div class=" col-lg-10">
-											<input type="text" class="form-control col-lg-12" name="pay_creditcardno" id="pay_creditcardno" placeholder="Credit Card No" value="" maxlength="20" onkeypress="return isNumberKey(event)" />
+											<input type="text" class="form-control col-lg-12" name="pay_creditcardno" id="pay_creditcardno" placeholder="Credit Note No" value="" maxlength="50" />
 										</div>
 									</div>
 									<div class="form-group row hide_pay" id="pay_debitcardno_div">
-										<label class="col-lg-2 col-form-label">Debit Card No. <span class="text-mandatory">*</span></label>
+										<label class="col-lg-2 col-form-label">Debit Note No. <span class="text-mandatory">*</span></label>
 										<div class=" col-lg-10">
-											<input type="text" class="form-control col-lg-12" name="pay_debitcardno" id="pay_debitcardno" placeholder="Debit Card No" value="" maxlength="20" onkeypress="return isNumberKey(event)" />
+											<input type="text" class="form-control col-lg-12" name="pay_debitcardno" id="pay_debitcardno" placeholder="Debit Note No" value="" maxlength="50" />
 										</div>
 									</div>
 									<!-- <legend></legend> -->
@@ -670,11 +398,9 @@ if ($_REQUEST['grn_id'] != "") {
 									<?php if ((float)$grn_pay_amount <= 0) { ?>
 										<INPUT class="btn btn-custom mr-2" type="submit" name="SAVE" value="SAVE">
 										<INPUT class="btn btn-light mr-2" type="button" name="Cancel" value="Cancel" onClick="javascript:window.location.href='grn_payment_details.php'">
-										<input type="hidden" name="txtHid" id="txtHid" value="0">
 									<?php } else { ?>
-										<?php if ($grn_pay_amount != $paid_amount && !$dn_locked) {	// 2026-12-09 no payment while a debit note waits / is approved ?>
+										<?php if ($grn_bal_value > 0 && !$dn_locked) {	// 2026-12-09 no payment while a debit note waits / is approved ?>
 											<INPUT class="btn btn-info hide_btns" type="submit" name="UPDATE" value="Update">
-											<input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['grn_id']; ?>">
 										<?php } ?>
 										<INPUT class="btn btn-light mr-2 hide_btns" type="button" name="Cancel" value="Cancel" onClick="javascript:window.location.href='grn_payment_details.php'">
 
@@ -701,7 +427,7 @@ if ($_REQUEST['grn_id'] != "") {
 									</thead>
 
 									<?php
-									$result1 = $conn->query("SELECT * FROM tbl_grn_pay_receipt WHERE pay_status = 1 AND grn_id = '" . $_REQUEST['grn_id'] . "' ORDER BY pay_date");
+									$result1 = $conn->query("SELECT * FROM tbl_grn_pay_receipt WHERE pay_status = 1 AND grn_id = " . (int)$obj->grn_id . " ORDER BY pay_date, pay_receipt_id");
 
 									if ($result1->rowCount() > 0) {
 										$Sno = 1;
@@ -710,35 +436,18 @@ if ($_REQUEST['grn_id'] != "") {
 
 										echo "<tbody>";
 										while ($pay = $result1->fetch()) {
-											$remarks = '';
-											if ($pay->pay_type == "C") {
-												// $pmode="Cash";
-												$pmode = "Cash";
-											} elseif ($pay->pay_type == 'Q') {
-												$pmode = "Cheque No. " . $pay->pay_chq_no . " | dt. " . MyFormatDate($pay->pay_chq_dt);
-											} elseif ($pay->pay_type == 'B') {
-												$pmode = "Card";
-											} elseif ($pay->pay_type == 'N') {
-												$pmode = "Net Banking <br> <b>Ref.No:</b>" . $pay->pay_netbank;
-											} elseif ($pay->pay_type == 'A') {
-												$pmode = "Account Transfer <br> <b>Ref.No:</b>" . $pay->pay_at;
-											} elseif ($pay->pay_type == 'CN') {
-												$pmode = "Credit Card No. <br> <b>Ref.No:</b>" . $pay->pay_creditcardno;
-											} elseif ($pay->pay_type == 'DN') {
-												$pmode = "Debit Card No. <br> <b>Ref.No:</b>" . $pay->pay_debitcardno;
+											$modes = fnGrnPayModes();
+											$m = isset($modes[$pay->pay_type]) ? $modes[$pay->pay_type] : array('', '', '');
+											if ($pay->pay_type == 'Q') {
+												$pmode = "Cheque No. " . htmlspecialchars($pay->pay_chq_no) . " | dt. " . MyFormatDate($pay->pay_chq_dt);
+											} else {
+												$pmode = $m[0] . ($m[1] != '' ? " <br> <b>Ref.No:</b>" . htmlspecialchars($pay->{$m[1]}) : '');
 											}
-											// else
-											// {
-
-											// 	$pmode="Credit note againt Sales Order";
-											// 	$remarks = 'Invoice ' .$invoice_no;	
-											// }	
-											//<a href = "print_receipt.php?pay_receipt_id='.$pay->pay_receipt_id.'">'.number_format(round($pay->pay_amount),2).'</a>
 											echo '<tr class="align-left">						
 													<td>' . MyFormatDate($pay->pay_date) . '</td>
-													<td align="right">' . number_format(round($pay->pay_amount), 2) . '</td>
+													<td align="right">' . number_format((float)$pay->pay_amount, 2) . '</td>
 													<td>' . $pmode . '</td>									
-													<td>' . $pay->pay_remarks . '</td>									
+													<td>' . htmlspecialchars($pay->pay_remarks) . '</td>									
 												</tr>';
 											$total_amt = $total_amt + $pay->pay_amount;
 											$Sno++;
@@ -749,7 +458,7 @@ if ($_REQUEST['grn_id'] != "") {
 
 
 
-									$grn_pay_amt = $dbconn->GetSingleReconrd("tbl_grn_pay_receipt", "sum(pay_amount)", "grn_id", $_REQUEST['grn_id']);
+									$grn_pay_amt = $paid_amount;
 									$bal = floatval($grn_pay_amount) - floatval($grn_pay_amt) - $grn_dn_amount;	// all payments, not just the first; less an approved debit note
 									if ($grn_dn_amount > 0) {
 										echo '<tr style="font-weight:bold; color:#e65100;"><td align="right">Debit Note</td><td align="right">' . number_format($grn_dn_amount, 2) . '</td>
@@ -778,7 +487,7 @@ if ($_REQUEST['grn_id'] != "") {
 						<?php
 						// 2026-12-09 Payment Debit Note - fields belong to dn_form below the page form (form="dn_form")
 						if ($dn_row || $dn_can_send) {
-							$kept = (isset($_SESSION['gdn_form']) && (int)$_SESSION['gdn_form']['grn_id'] == (int)$_REQUEST['grn_id']) ? $_SESSION['gdn_form'] : null;
+							$kept = (isset($_SESSION['gdn_form']) && (int)$_SESSION['gdn_form']['grn_id'] == (int)$obj->grn_id) ? $_SESSION['gdn_form'] : null;
 							unset($_SESSION['gdn_form']);
 							$dn_date_v = $kept ? $kept['gdn_date'] : ($dn_row ? $dn_row->gdn_date : date('Y-m-d'));
 							$dn_rem_v = $kept ? $kept['gdn_remarks'] : ($dn_row ? $dn_row->gdn_remarks : '');
@@ -840,7 +549,7 @@ if ($_REQUEST['grn_id'] != "") {
 			</div>
 			</form>
 			<!-- 2026-12-09 Payment Debit Note form - its fields sit in the debit note card with form="dn_form" -->
-			<form id="dn_form" name="dn_form" method="post" action="grn_pay_receipt.php"><?php csrf_fields('grn_debit_note'); ?><input type="hidden" name="grn_id" value="<?php echo (int)$_REQUEST['grn_id']; ?>"></form>
+			<form id="dn_form" name="dn_form" method="post" action="grn_pay_receipt.php"><?php csrf_fields('grn_debit_note'); ?><input type="hidden" name="grn_id" value="<?php echo (int)$obj->grn_id; ?>"></form>
 			<?php include("inc/common/footer.php") ?>
 		</div>
 	</div>
@@ -890,6 +599,10 @@ if ($_REQUEST['grn_id'] != "") {
 				$('#grn_pay_amount').val('');
 				return false;
 			}
+			var goods = parseFloat($('#goods_value').text()) || 0;
+			if (goods > 0 && grn_pay_amount > goods * 1.1 && !confirm("The bill is " + (grn_pay_amount - goods).toFixed(2) + " more than the goods as per PO (" + goods.toFixed(2) + "). Save it?")) {
+				return false;
+			}
 		} else {
 
 			if (isNull(document.thisForm.pay_date, "Pay Date...!")) {
@@ -898,24 +611,15 @@ if ($_REQUEST['grn_id'] != "") {
 			if (isNull(document.thisForm.pay_amount, "Amount...!")) {
 				return false;
 			}
-			if (document.thisForm.pay_amount.value < 1) {
+			if (!(parseFloat(document.thisForm.pay_amount.value) > 0)) {
 				alert("Please enter the amount...");
 				return false;
 			}
 
-			// var grn_bal_value = $('#grn_bal_value').val();
-			// var pay_amount = parseFloat(document.thisForm.pay_amount.value);
-
-
-			// if(pay_amount > grn_bal_value)
-			// { 
-			// 	alert("Pay Amount should not be greater then Bill Amount" + grn_pay_amount +" ...");
-			// 	$('#pay_amount').val('');
-			// 	return false; 
-
-
-			// }
-
+			if (parseFloat(document.thisForm.pay_amount.value) > parseFloat($('#grn_bal_value').val())) {
+				alert("Amount is more than the balance " + $('#grn_bal_value').val() + "..!");
+				return false;
+			}
 			if (notSelected(document.thisForm.pay_type, "Payment Mode..!")) {
 				return false;
 			}
@@ -939,12 +643,12 @@ if ($_REQUEST['grn_id'] != "") {
 				}
 			}
 			if (document.thisForm.pay_type.value == "CN") {
-				if (isNull(document.thisForm.pay_creditcardno, "Credit Card No. ..!")) {
+				if (isNull(document.thisForm.pay_creditcardno, "Credit Note No. ..!")) {
 					return false;
 				}
 			}
 			if (document.thisForm.pay_type.value == "DN") {
-				if (isNull(document.thisForm.pay_debitcardno, "Debit Card No. ..!")) {
+				if (isNull(document.thisForm.pay_debitcardno, "Debit Note No. ..!")) {
 					return false;
 				}
 			}
@@ -955,17 +659,24 @@ if ($_REQUEST['grn_id'] != "") {
 			}
 
 		}
-		// 	alert();
-		if (!wasSubmitted) {
-			wasSubmitted = true;
-			document.thisForm.submit();
-			return true;
+		if (wasSubmitted) {
+			return false;
 		}
-		return false;
+		wasSubmitted = true;
+		return true;
 
 	}
 
 	$(function() {
+		// goods value of this GRN and the ones picked
+		$('#grn_ids').change(function() {
+			var goods = <?php echo $goods; ?>;
+			$('#grn_ids option:selected').each(function() {
+				goods += parseFloat($(this).data('goods')) || 0;
+			});
+			$('#goods_value').text(goods.toFixed(2));
+		}).trigger('change');
+
 		$("#save_grn_amt").hide();
 		$("#edit_grn_amt").click(function() {
 			$(this).hide();
@@ -982,11 +693,6 @@ if ($_REQUEST['grn_id'] != "") {
 			// alert();
 			var pay_amount = parseFloat($('#pay_amount').val());
 			var grn_bal_value = parseFloat($('#grn_bal_value').val());
-
-			var bal = grn_bal_value - pay_amount;
-
-
-			$('#grn_bal_value1').val(bal);
 
 			if (grn_bal_value < pay_amount) {
 				alert("Please check your payment amount >" + grn_bal_value + " ...");
@@ -1017,6 +723,7 @@ if ($_REQUEST['grn_id'] != "") {
 				// alert();
 
 				$('.hide_pay').show();
+				$('#pay_type').trigger('change');	// only the fields of the pay mode picked
 				$('#grn_pay_status').val("1");
 
 			}
@@ -1039,125 +746,17 @@ if ($_REQUEST['grn_id'] != "") {
 
 		});
 
-		$(document).ready(function() {
-			$('#pay_chq_div').hide();
-			$('#pay_refno_div').hide();
-			$('#pay_chq_dt').hide();
-			$('#pay_cardno_div').hide();
-			$('#cash_denomination').hide();
-			$('#pay_debitcardno_div').hide();
-			$('#pay_creditcardno_div').hide();
-			$('#pay_type').trigger("change");
-
-		});
-
 		$('#pay_type').change(function() {
-			var pay_mode = $('#pay_type').val();
-			if (pay_mode == "Q") {
-				$('#pay_chq_div').show();
-				$('#pay_refno_div').hide();
-				$('#pay_refno').val('');
-				$('#pay_chq_dt').show();
-				$('#pay_cardno_div').hide();
-				$('#pay_cardno').val('');
-				$('#pay_creditcardno_div').hide();
-				$('#pay_debitcardno_div').hide();
-				$('#pay_at_div').hide();
-				$('#pay_net_bank_div').hide();
-				$('#cash_denomination').hide();
-			} else if (pay_mode == "N") {
-				$('#pay_net_bank_div').show();
-				$('#pay_chq_dt').hide();
-				$('#pay_chq_div').hide();
-				$('#pay_chq_no').val('');
-				$('#pay_cardno_div').hide();
-				$('#pay_cardno').val('');
-				$('#pay_creditcardno_div').hide();
-				$('#pay_debitcardno_div').hide();
-				$('#pay_at_div').hide();
-				$('#cash_denomination').hide();
-
-			} else if (pay_mode == "B") {
-				$('#pay_cardno_div').show();
-				//$('#pay_refno').show();
-				$('#pay_chq_dt').hide();
-				$('#pay_chq_div').hide();
-				$('#pay_chq_no').val('');
-				$('#pay_refno_div').hide();
-				$('#pay_refno').val('');
-				$('#pay_creditcardno_div').hide();
-				$('#pay_debitcardno_div').hide();
-				$('#pay_at_div').hide();
-				$('#pay_net_bank_div').hide();
-
-				$('#cash_denomination').hide();
-			} else if (pay_mode == "A") {
-
-				$('#pay_at_div').show();
-				$('#pay_chq_dt').hide();
-				$('#pay_chq_div').hide();
-				$('#pay_chq_no').val('');
-				$('#pay_cardno_div').hide();
-				$('#pay_cardno').val('');
-				$('#pay_refno_div').hide();
-				$('#pay_refno').val('');
-				$('#pay_net_bank_div').hide();
-				$('#cash_denomination').hide();
-			} else if (pay_mode == "C") {
-				$('#pay_refno_div').hide();
-				$('#pay_chq_dt').hide();
-				$('#pay_chq_div').hide();
-				$('#pay_chq_no').val('');
-				$('#pay_cardno_div').hide();
-				$('#pay_cardno').val('');
-				$('#pay_creditcardno_div').hide();
-				$('#pay_debitcardno_div').hide();
-				$('#pay_at_div').hide();
-				$('#pay_net_bank_div').hide();
-				$('#cash_denomination').show();
-			} else if (pay_mode == "CN") {
-				$('#pay_creditcardno_div').show();
-				$('#pay_debitcardno_div').hide();
-				$('#pay_chq_dt').hide();
-				$('#pay_chq_div').hide();
-				$('#pay_chq_no').val('');
-				$('#pay_refno_div').hide();
-				$('#pay_refno').val('');
-				$('#pay_cardno_div').hide();
-				$('#pay_at_div').hide();
-				$('#pay_net_bank_div').hide();
-				$('#pay_cardno').val('');
-				$('#cash_denomination').hide();
-			} else if (pay_mode == "DN") {
-				$('#pay_debitcardno_div').show();
-				$('#pay_creditcardno_div').hide();
-				$('#pay_chq_dt').hide();
-				$('#pay_chq_div').hide();
-				$('#pay_refno_div').hide();
-				$('#pay_refno').val('');
-				$('#pay_chq_no').val('');
-				$('#pay_cardno_div').hide();
-				$('#pay_at_div').hide();
-				$('#pay_net_bank_div').hide();
-				$('#pay_cardno').val('');
-				$('#cash_denomination').hide();
-			} else {
-				$('#pay_chq_div').hide();
-				$('#pay_chq_no').val('');
-				$('#pay_refno_div').hide();
-				$('#pay_refno').val('');
-				$('#pay_chq_dt').hide();
-				$('#pay_cardno_div').hide();
-				$('#pay_cardno').val('');
-				$('#pay_debitcardno_div').hide();
-				$('#pay_debitcardno').val();
-				$('#pay_creditcardno_div').hide();
-				$('#pay_at_div').hide();
-				$('#pay_net_bank_div').hide();
-				$('#pay_creditcardno').val();
-				$('#cash_denomination').hide();
-			}
-		});
+			var fields = {Q: 'pay_chq', B: 'pay_cardno', N: 'pay_net_bank', A: 'pay_at', CN: 'pay_creditcardno', DN: 'pay_debitcardno'};
+			var mode = $('#pay_type').val();
+			$.each(fields, function(m, f) {
+				$('#' + f + '_div').toggle(m == mode);
+				if (m != mode) {
+					$('#' + f + '_div input').val('');
+				}
+			});
+			$('#pay_chq_dt').toggle(mode == 'Q');
+		}).trigger('change');
 
 
 

@@ -8,6 +8,7 @@ isAdmin();
 $conn = new dbconnect();
 $dbconn = new dbhandler();
 
+// 2026-12-24 GRNs billed on another GRN (Multiple) are not pending
 // 2026-10-27 bill due date = party bill date + supplier credit days - it read an unset variable, so it showed today + credit days
 // 2026-10-26 supplier names / credit days and paid amounts read once for the list, not 3 queries per GRN
 // 2026-10-13 list limited to the branches the user approves for (GRN_PAY in task_queues.php), the same rule as its dashboard tile
@@ -97,7 +98,7 @@ $dbconn = new dbhandler();
                                     <tbody>
                             
                                         <?php 									
-                                            $SQL = "SELECT * FROM tbl_grn WHERE grn_status = '2' AND grn_bill_status != '1' AND grn_pay_status != '1' " . fnQueueScopeSql('GRN_PAY');
+                                            $SQL = "SELECT * FROM tbl_grn WHERE grn_status = '2' AND grn_bill_status != '1' AND grn_pay_status != '1' AND pay_type != 'N' " . fnQueueScopeSql('GRN_PAY');
                                             
                                             $SQL .= " ORDER BY grn_id DESC";
 
