@@ -158,7 +158,7 @@ else
 
                                         <div class="form-group col-md-3">
                                             <label>Search</label>
-                                            <input type="text" class="form-control" placeholder="Ref No. / Customer Name" name='keyword' id='keyword' autocomplete="off" value="<?php echo $_REQUEST['keyword']; ?>">
+                                            <input type="text" class="form-control" placeholder="Ref No. / Customer Name" name='keyword' id='keyword' autocomplete="off" value="<?php echo fnV($_REQUEST['keyword']); ?>">
                                         </div>
 
                                         <div class="form-group col-md-3">

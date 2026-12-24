@@ -12,7 +12,8 @@ define('TEST_URL', getenv('BIE_TEST_URL') ? getenv('BIE_TEST_URL') : 'http://127
 define('TEST_PASSWORD', getenv('BIE_TEST_PASSWORD') ? getenv('BIE_TEST_PASSWORD') : 'test');
 
 $db = new PDO("mysql:host=" . DB_HOST . ";dbname=" . DB_NAME, DB_USERNAME, DB_PASSWORD, array(PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION));
-$db->exec("SET sql_mode = ''");
+date_default_timezone_set('Asia/Kolkata');	// as the site: after midnight in India the test server can still be on the day before
+$db->exec("SET sql_mode = '', time_zone = '+05:30'");
 $passed = 0;
 $failed = 0;
 

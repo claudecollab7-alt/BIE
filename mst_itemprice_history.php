@@ -652,7 +652,7 @@ if ($_REQUEST['item_id'] != "") {
 						<!-- Basic datatable -->
 						<form name='thisForm' class="form-horizontal" method='POST' action="" onSubmit="return fnValidate();" enctype="multipart/form-data">
 							<?php csrf_fields('itemprice_history'); ?>
-							<input type="hidden" name="item_id" id="item_id" value="<?php echo $_REQUEST['item_id']; ?>">
+							<input type="hidden" name="item_id" id="item_id" value="<?php echo fnV($_REQUEST['item_id']); ?>">
 
 							<div class="card">
 								<div class="card-header bg-pgheader text-white header-elements-inline">
@@ -678,9 +678,9 @@ if ($_REQUEST['item_id'] != "") {
 												echo $dbconn->fnFillComboFromTable_Where("item_id", "CONCAT(item_code,' - ',item_purchase_code)", "tbl_item_details", "item_id", " WHERE item_status = 1"); ?>
 											</select>
 											<script>
-												document.thisForm.item_id_old.value = "<?php echo $obj->item_id; ?>";
+												document.thisForm.item_id_old.value = "<?php echo fnV($obj->item_id); ?>";
 											</script>
-											<input type="hidden" class="form-control" name="item_id" id="item_id" maxlength="9" value="<?php echo $obj->item_id; ?>" />
+											<input type="hidden" class="form-control" name="item_id" id="item_id" maxlength="9" value="<?php echo fnV($obj->item_id); ?>" />
 										</div>
 									</div>
 									<div class="form-group row pt-2">
@@ -813,7 +813,7 @@ if ($_REQUEST['item_id'] != "") {
 									<?php if ($_REQUEST["auto_id"] != '') { ?>
 										<INPUT class="btn btn-info" type="submit" name="UPDATE" value="UPDATE">
 										<INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:window.location.href='lst_item_details.php'">
-										<input type="hiddden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['auto_id']; ?>">
+										<input type="hiddden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['auto_id']); ?>">
 									<?php } else { ?>
 										<INPUT class="btn btn-info" type="submit" name="SAVE1" value="SAVE">
 										<INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:window.location.href='lst_item_details.php'">

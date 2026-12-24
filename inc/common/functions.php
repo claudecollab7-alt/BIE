@@ -26,7 +26,7 @@ if (preg_match('#/inc/(cis_ajax|datatable|auto|popup)/#', str_replace('\\', '/',
 function fnIdGuard($data)
 {
 	foreach ($data as $k => $v) {
-		if (!preg_match('/(^|_)ids?$/i', (string)$k) || stripos((string)$k, 'mail') !== false) {
+		if (!preg_match('/(^|_)ids?$|^(txtHid|atten_year|atten_month|start|length)$/i', (string)$k) || stripos((string)$k, 'mail') !== false) {
 			continue;
 		}
 		foreach ((array)$v as $x) {
@@ -40,6 +40,78 @@ function fnIdGuard($data)
 }
 fnIdGuard($_GET);
 fnIdGuard($_POST);
+
+// 2026-12-25 the page is not shown inside another website, and an uploaded file is not run as a page
+if (!headers_sent()) {
+	header('X-Frame-Options: SAMEORIGIN');
+	header('X-Content-Type-Options: nosniff');
+}
+
+// 2026-12-25 User Rights: pages of Settings, Masters, HR, item prices and stock open only for a user who has the menu.
+// page (or its list call) => menus that open it. The day to day documents (indent to receipt) are not here: staff use them
+// from each other's screens, they have their own checks. Pages that are no longer on any menu: admin only (empty list)
+function fnPageMenus($page)
+{
+	$hr = array('employee_salary.php');
+	$own = array('mst_branch.php', 'mst_common_settings.php', 'mst_task.php', 'mst_state.php', 'mst_district.php', 'mst_city.php', 'mst_department.php',
+		'mst_designation.php', 'mst_month_master.php', 'mst_boxtype.php', 'mst_principal.php', 'mst_division.php', 'mst_category.php', 'mst_brand.php',
+		'mst_uom.php', 'mst_hsn.php', 'mst_color.php', 'mst_labour.php', 'lst_customers.php', 'lst_supplier.php', 'lst_item_details.php', 'lst_item_grouping.php',
+		'mst_itemprice_history_list.php', 'item_bulk_discount.php', 'item_price_list.php', 'lst_item_stock.php', 'import_attendance.php',
+		'attendance_report_pf.php', 'attendance_report_withoutpf.php', 'attendance_report_ot.php', 'attendance_report_epf.php', 'employee_advance.php',
+		'employee_debit_note.php', 'shift_wise.php', 'employee_salary.php', 'lst_labour.php', 'lst_staff.php', 'lst_salary_package.php', 'mst_letterhead.php',
+		'letter_list.php', 'store_stock_list.php', 'rpt_all_store_stock_list.php', 'rpt_branch_wise_stock.php', 'rpt-item-stock-history.php',
+		'rpt_item_stock_history_branch_wise.php', 'rpt_cost_worksheet.php', 'quotation_branch_rept.php', 'invoice_report.php', 'rpt_sales_order.php',
+		'rpt_so_stock_list_branchwise.php', 'rpt_item_discount.php', 'rpt_purchase_order.php', 'service_call_rept.php', 'rpt_grn_debit_note.php');
+	$salary = array('attendance_report_pf.php', 'attendance_report_withoutpf.php', 'attendance_report_ot.php', 'attendance_report_epf.php');
+	$staff = array('mst_employee_add.php', 'lst_staff.php', 'lst_labour.php');
+	$price = array('mst_itemprice_history_list.php', 'lst_item_details.php');
+	$forms = array(
+		'mst_month_master_add.php' => array('mst_month_master.php'),
+		'mst_customer_new.php' => array('lst_customers.php'), 'ajaxCustomerList.php' => array('lst_customers.php'),
+		'mst_supplier_new.php' => array('lst_supplier.php'), 'mst_supplier_approve.php' => array('lst_supplier.php'), 'supp_items.php' => array('lst_supplier.php'),
+		'ajaxSupplierList.php' => array('lst_supplier.php'), 'jquery_save_supp_items.php' => array('lst_supplier.php'), 'jquery_save_supp_items_bal.php' => array('lst_supplier.php'),
+		'mst_item_details.php' => array('lst_item_details.php'), 'branch_wise_item_update.php' => array('lst_item_details.php'),
+		'mst_item_grouping.php' => array('lst_item_grouping.php'),
+		'mst_itemprice_history.php' => array_merge($price, array('po_prepare_list.php')), 'ajaxItemPriceHistoryList.php' => $price, 'rpt_uom_price_missing.php' => $price,
+		'stock_adjustment.php' => array('stock_adjustment.php', 'lst_item_stock.php'), 'ajaxCostWorkSheet.php' => array('rpt_cost_worksheet.php'),
+		'attendance_report.php' => array('import_attendance.php'), 'attendance_new.php' => array('import_attendance.php'),
+		'checkattendance.php' => array_merge($salary, array('import_attendance.php')), 'issue_salary.php' => $salary,
+		'attendance_report_epf_txt.php' => array('attendance_report_epf.php'),
+		'emp_advance_return_payment.php' => array_merge($salary, array('employee_advance.php')),
+		'emp_advance_update.php' => array('employee_advance.php'), 'ajaxEmployeeAdvance.php' => array('employee_advance.php'),
+		'emp_debit_note.php' => array_merge($salary, array('employee_debit_note.php')), 'ajaxEmployeeDebit.php' => array('employee_debit_note.php'),
+		'shift_wise_time_setting.php' => array('shift_wise.php'),
+		'mst_employee_add.php' => $staff, 'lst_employee.php' => $staff, 'ajaxEmployeelist.php' => $staff, 'ajaxStaffList.php' => $staff, 'ajaxLabourList.php' => $staff,
+		'mst_salary_package_add.php' => array('lst_salary_package.php'), 'ajaxSalaryPackageList.php' => array('lst_salary_package.php'),
+		'emp_setsalary.php' => $hr, 'ajaxEmployeeSalarySet.php' => $hr, 'emp_salary_cal.php' => $hr, 'emp_sal_package_type.php' => $hr,
+		'mst_letterhead_add.php' => array('mst_letterhead.php'), 'letter_add.php' => array('letter_list.php'),
+		'mst_product_add.php' => array(), 'supp_approval_list.php' => array(), 'rpt_item_details_check.php' => array(), 'rpt_item_history.php' => array(),
+		'rpt_store_stock_list.php' => array(), 'rpt_sales_list.php' => array(), 'rpt_credit_list.php' => array(), 'user_actions.php' => array(),
+	);
+	return isset($forms[$page]) ? $forms[$page] : (in_array($page, $own) ? array($page) : null);
+}
+
+function fnPageAllowed($page)
+{
+	$menus = fnPageMenus($page);
+	if ($menus === null || (isset($_SESSION['_user_type']) && $_SESSION['_user_type'] == 'A')) {
+		return true;
+	}
+	require_once(dirname(__FILE__) . '/access.php');
+	// an approver of Task Settings opens the page from the dashboard tile
+	$tasks = array('lst_supplier.php' => 'SUPPLIER', 'lst_item_details.php' => 'ITEM');
+	foreach ($menus as $m) {
+		if (fnMenuCan($m) || (isset($tasks[$m]) && fnTaskBranches($tasks[$m], 'A') !== array())) {
+			return true;
+		}
+	}
+	return false;
+}
+
+if (preg_match('#/inc/(cis_ajax|datatable|auto|popup)/#', str_replace('\\', '/', (string)$_SERVER['SCRIPT_NAME'])) && !fnPageAllowed(basename($_SERVER['SCRIPT_NAME']))) {
+	http_response_code(403);
+	die('Not allowed');
+}
 
 // logged in to this app: the login sets the user and the branch - a session holding only _user
 // (for example from another app on the same server) is not a BIE login
@@ -60,6 +132,12 @@ function fnSqlColumn($s)
 function fnSqlDir($s)
 {
 	return strtolower((string)$s) === 'desc' ? 'desc' : 'asc';
+}
+
+// 2026-12-25 a saved text inside value="..." - text with an inch sign (2" VALVE) was cut there, and the next save lost the rest
+function fnV($s)
+{
+	return str_replace(array('"', '<', '>'), array('&quot;', '&lt;', '&gt;'), (string)$s);
 }
 
 // 2026-10-30 a quantity for display: up to 3 decimals, no trailing zeros (2.000 -> 2, 0.500 -> 0.5) - items can be sold in part qty
@@ -281,6 +359,25 @@ function fnIsLoggedIn()
 		&& !empty($_SESSION['_user_id']) && !empty($_SESSION['_user_branch']);
 }
 
+// 2026-12-25 10 wrong passwords for one login name from one place in 15 minutes: wait. Counted from the error log
+function fnLoginWait($name)
+{
+	$n = 0;
+	$from = date('Y-m-d H:i:s', time() - 900);
+	foreach (fnLogRead(date('Y-m')) as $r) {
+		if ($r['time'] < $from) {
+			break;
+		}
+		$n += $r['type'] == 'Login' && $r['text'] == fnLoginFailText($name) ? 1 : 0;
+	}
+	return $n >= 10;
+}
+
+function fnLoginFailText($name)
+{
+	return 'login - failed login for ' . trim(preg_replace('/[\s|]+/', ' ', substr((string)$name, 0, 60))) . ' from ' . $_SERVER['REMOTE_ADDR'];
+}
+
 function isAdmin()
 {
 	if(isset($_SESSION['_user']))
@@ -300,6 +397,12 @@ function isAdmin()
 	{
 	    $_SESSION['_msg']="Session Expired. Please Relogin";	
 		header("Location:index.php");		
+		die();
+	}
+	// 2026-12-25 User Rights: the page opened when its address was typed, the menu was only hidden
+	if (!fnPageAllowed(basename($_SERVER['SCRIPT_NAME']))) {
+		$_SESSION['_msg_err'] = "You are not allowed to open that page..!";
+		header("location:home.php");
 		die();
 	}
 }
@@ -344,6 +447,7 @@ return substr($str,0,strlen($str)-$chars);
 
 function post_img($fileName,$tempFile,$targetFolder)
 {	
+	$fileName = str_replace(array('/', '\\'), '-', (string)$fileName);	// 2026-12-25 a name cannot leave its folder
 	// 2026-12-23 pictures and documents only - a program file (.php) could be uploaded and run
 	if ($fileName != "" && !in_array(strtolower(pathinfo($fileName, PATHINFO_EXTENSION)), array('jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'txt', 'dat'))) {
 		$_SESSION['_msg_err'] = "File not saved - only pictures, PDF, Word, Excel, CSV and text files can be uploaded..!";
@@ -380,7 +484,8 @@ function post_img($fileName,$tempFile,$targetFolder)
 
 function removeFile($filename)
 {
-	if (file_exists($filename))
+	// 2026-12-25 only a file inside the project_img folders - the name comes from the page and could point to any file
+	if (preg_match('#project_img/#', $filename) && !preg_match('#project_img/.*(\.\.|\\\\)#', $filename) && is_file($filename))
 	{
 		unlink($filename);
 	}
@@ -887,11 +992,11 @@ $tablefields = explode(",",GetFieldList($table));
 # build SQL statement
 $sql = "INSERT INTO $table (";
 foreach ($postfields as $field) {
-	if (in_array($field,$tablefields)) { echo $sql .= "$field,"; }
+	if (in_array($field,$tablefields)) { $sql .= "$field,"; }
 }			
 $sql = StrTruncate($sql,1).") VALUES (";
 foreach ($postfields as $field) {
-	$subdata[$field] = trim(str_replace("'", "&prime;",$subdata[$field]));
+	$subdata[$field] = trim(str_replace(array("\\", "'"), array("\\\\", "&prime;"), $subdata[$field]));
 	if (in_array($field,$tablefields)) { $sql .= "'".$subdata[$field]."',"; }
 }
 $sql = StrTruncate($sql,1).");";
@@ -924,7 +1029,7 @@ function CIS_UpdateRecord($table,$subdata) {
 					# add normal field to SQL statement					
 	
 					if ($subdata[$field] || $subdata[$field] == 0) {
-						$subdata[$field] = trim(str_replace("'", "&prime;",$subdata[$field]));
+						$subdata[$field] = trim(str_replace(array("\\", "'"), array("\\\\", "&prime;"), $subdata[$field]));
 						$sql .= "$field='". $subdata[$field]."',";
 					}			
 		

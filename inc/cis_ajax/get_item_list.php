@@ -12,14 +12,14 @@ $dbconn= new dbhandler();
 		
 		if(isset($_GET["cat"]) && $_GET["cat"] != '')
 		{
-			$srchQuery = "SELECT * FROM bar_mst_items WHERE rec_del_status=0 AND item_category = ".$_GET["cat"]. " AND
-					( item_name LIKE '%".$_GET["q"]."%' or item_code LIKE '%".$_GET["q"]."%' )
+			$srchQuery = "SELECT * FROM bar_mst_items WHERE rec_del_status=0 AND item_category = ".(int)$_GET["cat"]. " AND
+					( item_name LIKE '%".fnSqlText($_GET["q"])."%' or item_code LIKE '%".fnSqlText($_GET["q"])."%' )
 						ORDER BY item_name ASC ";
 		}
 		else
 		{
 			$srchQuery = "SELECT * FROM bar_mst_items WHERE rec_del_status=0 AND
-					( item_name LIKE '%".$_GET["q"]."%' or item_code LIKE '%".$_GET["q"]."%' )
+					( item_name LIKE '%".fnSqlText($_GET["q"])."%' or item_code LIKE '%".fnSqlText($_GET["q"])."%' )
 						ORDER BY item_name ASC ";
 		}
 		//echo $srchQuery;

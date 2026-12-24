@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/master.php");	// 2026-12-25 must fields and same name / code checked on the server
 
 isAdmin();
 
@@ -24,25 +25,15 @@ if (isset($_POST['SAVE'])) {
 
     try {
     	db_begin($conn);
-        $is_exist = $dbconn->GetSingleReconrd(
-            "mst_labour",
-            "labour_id",
-            "(labour_name = '" . $_REQUEST['labour_name'] . "') AND rec_del_status ",
-            1
-        );
-
-        if ($is_exist != "") {
-            $_SESSION['_msg_err'] = "Labour Name / Code  already exist..!";
-            header("location:mst_labour.php");
-            die();
-        }
-
-
+		$bad = fnMasterError($conn, 'mst_labour', 'labour_id', 'rec_del_status', 0, array('labour_name' => array('Labour Name', $_REQUEST['labour_name'])));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_labour.php');
+		}
         $stmt = null;
         $stmt = $conn->prepare("INSERT INTO mst_labour (labour_name, created_by, created_dtm) VALUES 
 											(:labour_name, :created_by, :created_dtm)");
         $data = array(
-            ':labour_name' => ucwords($_REQUEST['labour_name']),
+            ':labour_name' => ucwords(trim($_REQUEST['labour_name'])),
             ':created_by' => $_SESSION['_user_id'],
             ':created_dtm' => date('Y-m-d H:i:s')
         );
@@ -66,19 +57,14 @@ if (isset($_POST['UPDATE'])) {
 		csrf_fail('mst_labour.php');
 	}
 
-    $update_id = $_REQUEST['txtHid'];
+    $update_id = (int)$_REQUEST['txtHid'];
 
     try {
     	db_begin($conn);
-        $mst_exist = $dbconn->GetSingleReconrd("mst_labour", "labour_id", "labour_id <> " . $update_id . " AND 
-					 labour_name ='" . $_REQUEST['labour_name'] . "' AND rec_del_status", 1);
-
-        if ($mst_exist != "") {
-            $_SESSION['_msg_err'] = "Labour Already Exist..!";
-            header("location:mst_labour.php");
-            die();
-        }
-
+		$bad = fnMasterError($conn, 'mst_labour', 'labour_id', 'rec_del_status', $update_id, array('labour_name' => array('Labour Name', $_REQUEST['labour_name'])));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_labour.php');
+		}
         $stmt = null;
         $stmt = $conn->prepare("UPDATE mst_labour SET 
 							labour_name = :labour_name, 
@@ -86,7 +72,7 @@ if (isset($_POST['UPDATE'])) {
 				WHERE labour_id = :labour_id");
         $data = array(
             ':labour_id' => $update_id,
-            ':labour_name' => ucwords($_REQUEST['labour_name']),
+            ':labour_name' => ucwords(trim($_REQUEST['labour_name'])),
             ':modify_by' => $_SESSION['_user_id'],
             ':modify_dtm' => date('Y-m-d H:i:s')
         );
@@ -271,7 +257,7 @@ if (isset($_REQUEST['labour_id']) && $_REQUEST['labour_id'] != "") {
                                                 <div class="form-group row">
                                                     <label class="col-lg-5 col-form-label">Labour Name <span class="text-mandatory">*</span></label>
                                                     <div class="col-lg-7">
-                                                        <input type="text" class="form-control text-capitalize alpha_only" id="labour_name" name="labour_name" maxlength="75" value="<?php echo $labour_name; ?>">
+                                                        <input type="text" class="form-control text-capitalize alpha_only" id="labour_name" name="labour_name" maxlength="75" value="<?php echo fnV($labour_name); ?>">
                                                     </div>
                                                 </div>
 
@@ -283,7 +269,7 @@ if (isset($_REQUEST['labour_id']) && $_REQUEST['labour_id'] != "") {
                                     <?php if (isset($_REQUEST["labour_id"]) && $_REQUEST["labour_id"] != '') { ?>
                                         <INPUT class="btn btn-info" type="submit" name="UPDATE" value="Update">
                                         <INPUT class="btn btn-light" type="button" name="Cancel" value="Cancel" onClick="javascript:window.location.href='mst_labour.php'">
-                                        <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['labour_id']; ?>">
+                                        <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['labour_id']); ?>">
                                     <?php } else { ?>
                                         <INPUT class="btn btn-custom" type="submit" name="SAVE" value="Save">
                                         <INPUT class="btn btn-light" type="button" name="Cancel" value="Cancel" onClick="javascript:window.location.href='mst_labour.php'">

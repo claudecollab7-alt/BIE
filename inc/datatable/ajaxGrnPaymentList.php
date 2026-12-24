@@ -17,9 +17,9 @@ $dbconn = new dbhandler();
 // 2026-10-22 status from the saved status (exact amount matching sent some rows to Not Yet); paid shown as 0.00 when nothing is paid
 // 2026-10-22 filters and sort taken only as numbers / column names, search text quoted
 // 2026-10-22 Multiple rows: edit icon opens the main grn's payment page (it had none)
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
 
 ## Read value
 $draw = $_POST['draw'];

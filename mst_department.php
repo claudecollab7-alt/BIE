@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/master.php");	// 2026-12-25 must fields and same name / code checked on the server
 
 isAdmin();
 
@@ -24,20 +25,15 @@ if (isset($_POST['SAVE'])) {
 
     try {
     	db_begin($conn);
-        $is_exist = $dbconn->GetSingleReconrd("mst_department","department_id","(department_name = '" . trim($_REQUEST['department_name']) . "') AND rec_del_status ",1 );
-
-        if ($is_exist != "") {
-            $_SESSION['_msg_err'] = "Department Name / Code  already exist..!";
-            header("location:mst_department.php");
-            die();
-        }
-
-
+		$bad = fnMasterError($conn, 'mst_department', 'department_id', 'rec_del_status', 0, array('department_name' => array('Department Name', $_REQUEST['department_name'])));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_department.php');
+		}
         $stmt = null;
         $stmt = $conn->prepare("INSERT INTO mst_department (department_name, created_by, created_dtm) VALUES 
 											(:department_name, :created_by, :created_dtm)");
         $data = array(
-            ':department_name' => ucwords($_REQUEST['department_name']),
+            ':department_name' => ucwords(trim($_REQUEST['department_name'])),
             ':created_by' => $_SESSION['_user_id'],
             ':created_dtm' => date('Y-m-d H:i:s')
         );
@@ -61,25 +57,20 @@ if (isset($_POST['UPDATE'])) {
 		csrf_fail('mst_department.php');
 	}
 
-    $update_id = $_REQUEST['txtHid'];
+    $update_id = (int)$_REQUEST['txtHid'];
 
     try {
     	db_begin($conn);
-        $mst_exist = $dbconn->GetSingleReconrd("mst_department", "department_id", "department_id <> " . $update_id . " AND 
-					 department_name ='" . trim($_REQUEST['department_name']) . "' AND rec_del_status", 1);
-
-        if ($mst_exist != "") {
-            $_SESSION['_msg_err'] = "Department Already Exist..!";
-            header("location:mst_department.php");
-            die();
-        }
-
+		$bad = fnMasterError($conn, 'mst_department', 'department_id', 'rec_del_status', $update_id, array('department_name' => array('Department Name', $_REQUEST['department_name'])));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_department.php');
+		}
         $stmt = null;
         $stmt = $conn->prepare("UPDATE mst_department SET department_name = :department_name,   modify_by = :modify_by, modify_dtm = :modify_dtm
 				WHERE department_id = :department_id");
         $data = array(
             ':department_id' => $update_id,
-            ':department_name' => ucwords($_REQUEST['department_name']),
+            ':department_name' => ucwords(trim($_REQUEST['department_name'])),
             ':modify_by' => $_SESSION['_user_id'],
             ':modify_dtm' => date('Y-m-d H:i:s')
         );
@@ -267,7 +258,7 @@ if (isset($_REQUEST['department_id']) && $_REQUEST['department_id'] != "") {
                                                 <div class="form-group row">
                                                     <label class="col-lg-5 col-form-label">Department Name <span class="text-mandatory">*</span></label>
                                                     <div class="col-lg-7">
-                                                        <input type="text" maxlength="35" class="form-control" id="department_name" name="department_name" maxlength="75" value="<?php echo $department_name; ?>">
+                                                        <input type="text" maxlength="35" class="form-control" id="department_name" name="department_name" maxlength="75" value="<?php echo fnV($department_name); ?>">
                                                     </div>
                                                 </div>
 
@@ -279,7 +270,7 @@ if (isset($_REQUEST['department_id']) && $_REQUEST['department_id'] != "") {
                                     <?php if (isset($_REQUEST["id"]) && $_REQUEST["department_id"] != '') { ?>
                                         <INPUT class="btn btn-custom" type="submit" name="UPDATE" value="Update">
                                         <INPUT class="btn btn-light" type="button" name="Cancel" value="Cancel" onClick="javascript:window.location.href='mst_department.php'">
-                                        <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['department_id']; ?>">
+                                        <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['department_id']); ?>">
                                     <?php } else { ?>
                                         <INPUT class="btn btn-custom" type="submit" name="SAVE" value="Save">
                                         <INPUT class="btn btn-light" type="button" name="Cancel" value="Cancel" onClick="javascript:window.location.href='mst_department.php'">

@@ -512,7 +512,7 @@ $(function() {
                                         <div class="row pt-2 pl-2 pr-2">
                                             
                                                 <label class="col-lg-1 col-form-label">Purchase Order No <span class="text-error"></span></label>
-                                                <div class="col-lg-3"><input type="text" tabindex="-1" class="form-control" name="po_no" readonly value="<?php echo $po_no; ?>" /></div>
+                                                <div class="col-lg-3"><input type="text" tabindex="-1" class="form-control" name="po_no" readonly value="<?php echo fnV($po_no); ?>" /></div>
                                             
                                           
                                                 <label class="col-lg-1 col-form-label">Purchase Order Date <span class="text-error"></span></label>
@@ -537,7 +537,7 @@ $(function() {
                                         <div class="row pt-2 pl-2 pr-2">
                                             
                                                 <label class="col-lg-1 col-form-label">Purchase Return No <span class="text-error"></span></label>
-                                                <div class="col-lg-3"><input type="text" class="form-control" name="rtn_no" readonly tabindex="-1" value="<?php echo $rtn_no; ?>" /></div>
+                                                <div class="col-lg-3"><input type="text" class="form-control" name="rtn_no" readonly tabindex="-1" value="<?php echo fnV($rtn_no); ?>" /></div>
                                            
                                             
                                             
@@ -556,7 +556,7 @@ $(function() {
                                         <div class="row pt-2 pl-2 pr-2">
                                             
                                                 <label class="col-lg-1 col-form-label">Party DC No <span class="text-error"></span></label>
-                                                <div class="col-lg-3"><input type="text" class="form-control" name="party_dc_no"  readonly tabindex="-1" value="<?php echo $party_dc_no; ?>" /></div>
+                                                <div class="col-lg-3"><input type="text" class="form-control" name="party_dc_no"  readonly tabindex="-1" value="<?php echo fnV($party_dc_no); ?>" /></div>
                                            
                                                 <label class="col-lg-1 col-form-label">Remarks:</label>
                                                 <div class="col-lg-3"><textarea name="common_remarks" id="common_remarks" maxlength="250" class="form-control"><?php echo $get->common_remarks; ?></textarea></div>
@@ -713,7 +713,7 @@ $(function() {
                                             <INPUT class="btn btn-info mr-2" type="submit" name="UPDATE" value="UPDATE">
                                             <INPUT class="btn btn-light mr-2" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
 											<INPUT class="btn btn-success" type="submit" name="FINALIZE" value="Send for Approval" onclick="return fnValidate();">
-                                            <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['rtn_id'];?>">
+                                            <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['rtn_id']); ?>">
                                             
                                             <?php } else if(isset($_REQUEST['grn_id'])){ ?>
 												<INPUT class="btn btn-custom mr-2" type="submit" name="SAVE" value="Draft" >

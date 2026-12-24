@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/master.php");	// 2026-12-25 must fields and same name / code checked on the server
 
 isAdmin();
 
@@ -14,9 +15,9 @@ $dbconn= new dbhandler();
 // 2026-11-11 edit: duplicate check used a column that does not exist (division) - now name or code, as on add;
 // a blank code is not compared (every division has a blank code - a new one without a code was always refused)
 
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
 
 
 if (isset($_POST['SAVE']))
@@ -28,13 +29,9 @@ if (isset($_POST['SAVE']))
 	try
 	{
 		db_begin($conn);
-		$is_exist = $dbconn->GetSingleReconrd("mst_division","division_id",
-					"(division_name = '".fnSqlText($_REQUEST['division_name'])."' OR ('".fnSqlText(trim($_REQUEST['division_code']))."' <> '' AND division_code = '".fnSqlText($_REQUEST['division_code'])."')) AND division_status ",1);	// a blank code matched every division
-				
-		if($is_exist != ""){
-			$_SESSION['_msg_err'] = "Division / Code  already exist..!";
-			header("location:mst_division.php");	
-			die();
+		$bad = fnMasterError($conn, 'mst_division', 'division_id', 'division_status', 0, array('division_name' => array('Division Name', $_REQUEST['division_name']), 'division_code' => array('Division Code', $_REQUEST['division_code'])));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_division.php');
 		}
 	
 	
@@ -42,8 +39,8 @@ if (isset($_POST['SAVE']))
 		$stmt = $conn->prepare("INSERT INTO mst_division (division_name, division_code, division_status, created_by, created_dtm) VALUES 
 											(:division_name, :division_code, '1', :created_by, :created_dtm)");		
 		$data = array(				
-			':division_name' => ucwords($_REQUEST['division_name']),
-			':division_code' => strtoupper($_REQUEST['division_code']),
+			':division_name' => ucwords(trim($_REQUEST['division_name'])),
+			':division_code' => strtoupper(trim($_REQUEST['division_code'])),
 			':created_by' => $_SESSION['_user_id'],
 			':created_dtm' => date('Y-m-d H:i:s')
 		);
@@ -71,19 +68,14 @@ if (isset($_POST['UPDATE']))
 		csrf_fail('mst_division.php');
 	}
 	
-	$update_id = $_REQUEST['txtHid'];		
+	$update_id = (int)$_REQUEST['txtHid'];		
 	
 	try
 	{
 		db_begin($conn);
-		// same name or code on another division (the column is division_name - 'division' does not exist, the check failed)
-		$mst_exist = $dbconn->GetSingleReconrd("mst_division","division_id","division_id <> ".(int)$update_id." AND 
-					 (division_name ='".fnSqlText($_REQUEST['division_name'])."' OR ('".fnSqlText(trim($_REQUEST['division_code']))."' <> '' AND division_code = '".fnSqlText($_REQUEST['division_code'])."')) AND division_status", 1);
-	
-		if($mst_exist != ""){
-			$_SESSION['_msg_err'] = "Division Already Exist..!";
-			header("location:mst_division.php");	
-			die();
+		$bad = fnMasterError($conn, 'mst_division', 'division_id', 'division_status', $update_id, array('division_name' => array('Division Name', $_REQUEST['division_name']), 'division_code' => array('Division Code', $_REQUEST['division_code'])));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_division.php');
 		}
 	
 		$stmt = null;				
@@ -93,14 +85,13 @@ if (isset($_POST['UPDATE']))
 				WHERE division_id = :division_id");		
 		$data = array(				
 			':division_id' => $update_id,
-			':division_name' => ucwords($_REQUEST['division_name']),
-			':division_code' => strtoupper($_REQUEST['division_code']),
+			':division_name' => ucwords(trim($_REQUEST['division_name'])),
+			':division_code' => strtoupper(trim($_REQUEST['division_code'])),
 			':modify_by' => $_SESSION['_user_id'],
 			':modify_dtm' => date('Y-m-d H:i:s')			
 		);
 		
 		$stmt->execute($data);
-		echo $stmt->fullQuery;
 		
 		$_SESSION['_msg'] = "Division succesfully Updated..!";
 		db_commit($conn);
@@ -298,14 +289,14 @@ if (isset($_REQUEST['division_id']) && $_REQUEST['division_id'] != "")
 													<label class="col-lg-3 col-form-label">Division Name <span class="text-mandatory">*</span></label>
 													<div class="col-lg-9">
 														<input type="text" class="form-control text-capitalize alpha_only" id="division_name" name="division_name" maxlength="75"  
-														value="<?php echo $division_name; ?>">
+														value="<?php echo fnV($division_name); ?>">
 													</div>
 												</div>
 												<div class="form-group row">
 													<label class="col-lg-3 col-form-label">Division Code <span class="text-mandatory">*</span></label>
 													<div class="col-lg-9">
 														<input type="text" class="form-control text-uppercase" id="division_code" name="division_code" maxlength="4"
-														value="<?php echo $division_code; ?>">
+														value="<?php echo fnV($division_code); ?>">
 													</div>
 												</div>														
 											</fieldset>
@@ -316,7 +307,7 @@ if (isset($_REQUEST['division_id']) && $_REQUEST['division_id'] != "")
 									<?php if(isset($_REQUEST["id"]) && $_REQUEST["division_id"]!='')  { ?>
 										  <INPUT class="btn btn-custom" type="submit" name="UPDATE" value="Update">
 										  <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
-										  <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['division_id'];?>">
+										  <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['division_id']); ?>">
 									<?php }else{ ?>
 										  <INPUT class="btn btn-custom" type="submit" name="SAVE" value="Save">
 										  <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">

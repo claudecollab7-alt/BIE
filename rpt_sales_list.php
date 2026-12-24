@@ -20,9 +20,9 @@ if ($_REQUEST['to_dt'] == '')
 else
     $rpt_to_dt = $_REQUEST['to_dt'];
 
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
 
 ?>
 
@@ -175,7 +175,7 @@ error_reporting(E_ALL);
                                             ?>
                                         </select>
                                         <script>
-                                            document.getElementById('pay_id').value = "<?php echo $_REQUEST['pay_id']; ?>";
+                                            document.getElementById('pay_id').value = "<?php echo fnV($_REQUEST['pay_id']); ?>";
 
                                         </script>
                                     </div>
@@ -188,7 +188,7 @@ error_reporting(E_ALL);
                                             ?>
                                         </select>
                                         <script>
-                                            document.getElementById('supp_id').value = "<?php echo $_REQUEST['supp_id']; ?>";
+                                            document.getElementById('supp_id').value = "<?php echo fnV($_REQUEST['supp_id']); ?>";
 
                                         </script>
                                     </div>

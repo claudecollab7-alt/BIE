@@ -205,10 +205,10 @@ if ($_REQUEST['id'] != '') {
                         	<?php csrf_fields('emp_advance_return_payment'); ?>
 
                             <input type="hidden" name="emp_id" id="emp_id" value="<?php echo $emp_id; ?>">
-                            <input type="hidden" name="atten_year" id="atten_year" value="<?php echo $_REQUEST['atten_year']; ?>">
-                            <input type="hidden" name="atten_month" id="atten_month" value="<?php echo $_REQUEST['atten_month']; ?>">
-                            <input type="hidden" name="net_amount" id="net_amount" value="<?php echo $_REQUEST['net']; ?>">
-                            <input type="hidden" name="redirect_page" id="redirect_page" value="<?php echo $_REQUEST['page']; ?>">
+                            <input type="hidden" name="atten_year" id="atten_year" value="<?php echo fnV($_REQUEST['atten_year']); ?>">
+                            <input type="hidden" name="atten_month" id="atten_month" value="<?php echo fnV($_REQUEST['atten_month']); ?>">
+                            <input type="hidden" name="net_amount" id="net_amount" value="<?php echo fnV($_REQUEST['net']); ?>">
+                            <input type="hidden" name="redirect_page" id="redirect_page" value="<?php echo fnV($_REQUEST['page']); ?>">
                             <input type="hidden" name="balance_amount" id="balance_amount" value="<?php echo $balance_amount; ?>">
                             <fieldset>
                                 <div class="card">  

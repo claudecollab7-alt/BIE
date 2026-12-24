@@ -22,9 +22,9 @@ else
 
 // 2026-09-22 reason column + ADJ rows, qty shown signed
 
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
 
 ?>
 
@@ -176,7 +176,7 @@ error_reporting(E_ALL);
                                             ?>
                                         </select>
                                         <script>
-                                            document.getElementById('item_id').value = "<?php echo $_REQUEST['item_id']; ?>";
+                                            document.getElementById('item_id').value = "<?php echo fnV($_REQUEST['item_id']); ?>";
                                         </script>
                                     </div>
 

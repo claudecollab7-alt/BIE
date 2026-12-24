@@ -232,7 +232,7 @@ if ($_REQUEST['item_id'] != "") {
 						<!-- Basic datatable -->
 						<form name='thisForm' class="form-horizontal" method='POST' action="" onSubmit="return fnValidate();" enctype="multipart/form-data">
 							<?php csrf_fields('branch_wise_item_update'); ?>
-							<input type="hidden" name="item_id" id="item_id" value="<?php echo $_REQUEST['item_id']; ?>">
+							<input type="hidden" name="item_id" id="item_id" value="<?php echo fnV($_REQUEST['item_id']); ?>">
 
 							<div class="card" style="width:50%; margin: 0 auto;">
 								<div class="card-header bg-pgheader text-white header-elements-inline">
@@ -290,7 +290,7 @@ if ($_REQUEST['item_id'] != "") {
 									<?php if ($_REQUEST["item_id"] != '') { ?>
 										<INPUT class="btn btn-info" type="submit" name="UPDATE" value="UPDATE">
 										<INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:window.location.href='lst_item_details.php'">
-										<input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['item_id']; ?>">
+										<input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['item_id']); ?>">
 									<?php } else { ?>
 										<INPUT class="btn btn-info" type="submit" name="SAVE" value="SAVE">
 										<INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:window.location.href='lst_item_details.php'">

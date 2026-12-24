@@ -223,7 +223,7 @@ else
                                             ?>
                                         </select>
                                         <script>
-                                            document.getElementById('item_id').value = "<?php echo $_REQUEST['item_id']; ?>";
+                                            document.getElementById('item_id').value = "<?php echo fnV($_REQUEST['item_id']); ?>";
                                         </script>
                                     </div>
                                     <div class="form-group col-md-3">

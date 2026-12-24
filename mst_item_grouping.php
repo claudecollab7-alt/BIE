@@ -605,7 +605,7 @@ if (isset($_REQUEST['group_id'])) {
 										<?php if($_REQUEST["group_id"]!='') { ?>
 											<INPUT class="btn btn-info" type="submit" name="UPDATE" value="UPDATE">
 											<INPUT class="btn" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
-											<input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['group_id'];?>">
+											<input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['group_id']); ?>">
 											<?php }else{ ?>
 											<INPUT class="btn btn-info" type="submit" name="SAVE" value="SAVE">
 											<INPUT class="btn" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">

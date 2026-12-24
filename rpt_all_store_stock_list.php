@@ -208,7 +208,7 @@ else
                                             <option value="2">Trading</option>
                                         </select>
                                         <script>
-                                            document.getElementById('item_type_id').value = "<?php echo $_REQUEST['item_type_id']; ?>";
+                                            document.getElementById('item_type_id').value = "<?php echo fnV($_REQUEST['item_type_id']); ?>";
 
                                         </script>
                                     </div>
@@ -221,7 +221,7 @@ else
                                             ?>
                                         </select>
                                         <script>
-                                            document.getElementById('item_id').value = "<?php echo $_REQUEST['item_id']; ?>";
+                                            document.getElementById('item_id').value = "<?php echo fnV($_REQUEST['item_id']); ?>";
 
                                         </script>
                                     </div>

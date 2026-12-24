@@ -239,7 +239,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                                 <div class="form-group row  pt-2">
                                                                     <label class="col-lg-5 col-form-label"><b>Advance <span class="text-mandatory">*</span></b></label>
                                                                     <div class="col-lg-7">
-                                                                        <input  class=" form-control" type="text" name="advance_amount" id="advance_amount"  onkeypress="return event.charCode >= 48 && event.charCode <= 57" maxlength="7" value="<?php echo $obj->advance_amount; ?>" />
+                                                                        <input  class=" form-control" type="text" name="advance_amount" id="advance_amount"  onkeypress="return event.charCode >= 48 && event.charCode <= 57" maxlength="7" value="<?php echo fnV($obj->advance_amount); ?>" />
                                                                     </div>
                                                                 </div>
                                                                 <div class="form-group row  pt-2">
@@ -278,20 +278,20 @@ if ($_REQUEST['emp_id'] != '') {
                                                                 <div class="form-group row  pt-2" id="pay_chq_no_div">
                                                                     <label class="col-lg-5 col-form-label"><b>Cheque No. <span class="text-mandatory">*</span></b></label>
                                                                     <div class="col-lg-7">
-                                                                        <input class=" form-control" type="text" name="pay_chq_no" id="pay_chq_no" onkeypress="return event.charCode >= 48 && event.charCode <= 57" maxlength="15" placeholder="Cheque No." value="<?php echo $obj->advance_amount; ?>" />
+                                                                        <input class=" form-control" type="text" name="pay_chq_no" id="pay_chq_no" onkeypress="return event.charCode >= 48 && event.charCode <= 57" maxlength="15" placeholder="Cheque No." value="<?php echo fnV($obj->advance_amount); ?>" />
                                                                     </div>
                                                                 </div>
 
                                                                 <div class="form-group row  pt-2" id="pay_cardno_div">
                                                                     <label class="col-lg-5 col-form-label"><b>Card No. <span class="text-mandatory">*</span></b></label>
                                                                     <div class="col-lg-7">
-                                                                        <input class=" form-control" type="text" name="pay_cardno" id="pay_cardno" placeholder="Card No." value="<?php echo $obj->advance_amount; ?>" />
+                                                                        <input class=" form-control" type="text" name="pay_cardno" id="pay_cardno" placeholder="Card No." value="<?php echo fnV($obj->advance_amount); ?>" />
                                                                     </div>
                                                                 </div>
                                                                 <div class="form-group row  pt-2" id="pay_refno_div">
                                                                     <label class="col-lg-5 col-form-label"><b>Ref No. <span class="text-mandatory">*</span></b></label>
                                                                     <div class="col-lg-7">
-                                                                        <input class=" form-control" type="text" name="pay_refno" id="pay_refno" placeholder="Ref No." value="<?php echo $obj->advance_amount; ?>" />
+                                                                        <input class=" form-control" type="text" name="pay_refno" id="pay_refno" placeholder="Ref No." value="<?php echo fnV($obj->advance_amount); ?>" />
                                                                     </div>
                                                                 </div>
 
@@ -307,7 +307,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                             <?php if ($_REQUEST["emp_id"] != '' && $obj->rec_del_status == 1) { ?>
                                                                 <INPUT class="btn btn-info" type="submit" name="SAVE" id="submit" value="Save">
                                                                 <INPUT class="btn btn-light" type="button" name="Cancel" value="Cancel" onClick="javascript:history.go(-1);">
-                                                                <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['emp_id']; ?>">
+                                                                <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['emp_id']); ?>">
                                                             <?php } ?>
                                                         </div>
                                                     </div>

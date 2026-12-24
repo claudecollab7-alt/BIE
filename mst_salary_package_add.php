@@ -210,7 +210,7 @@ if (isset($_REQUEST['sal_id'])) {
                                         <div class="form-group row p-2">
                                             <label class="col-lg-2 col-form-label"><b>Salary Package <span class="text-mandatory">*</span></b></label>
                                             <div class="col-lg-4">
-                                                <input type="text" class="form-control" name="sal_package_name" id="sal_package_name" onkeypress='return event.charCode >= 48 && event.charCode <= 57' maxlength="10" value="<?php echo $obj->sal_package_name; ?>" />
+                                                <input type="text" class="form-control" name="sal_package_name" id="sal_package_name" onkeypress='return event.charCode >= 48 && event.charCode <= 57' maxlength="10" value="<?php echo fnV($obj->sal_package_name); ?>" />
                                             </div>
                                             <label class="col-lg-2 col-form-label"><b>CTC Per Day / Month<span class="text-mandatory"> *</span></b></label>
                                             <div class="col-lg-4">
@@ -220,7 +220,7 @@ if (isset($_REQUEST['sal_id'])) {
                                                     <option value="2">Per Month</option>
                                                 </select>
                                                 <script>
-                                                    document.thisform.sal_period.value = "<?php echo $obj->sal_period; ?>";
+                                                    document.thisform.sal_period.value = "<?php echo fnV($obj->sal_period); ?>";
                                                 </script>
                                             </div>
                                         </div>
@@ -280,7 +280,7 @@ if (isset($_REQUEST['sal_id'])) {
                                         <?php if ($_REQUEST["sal_id"] != '') { ?>
                                             <INPUT class="btn btn-info" type="submit" name="UPDATE" id="submit" value="Update">
                                             <INPUT class="btn btn-light" type="button" name="Cancel" onclick="javascript:history.go(-1);" value="Cancel" >
-                                            <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['sal_id']; ?>">
+                                            <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['sal_id']); ?>">
                                         <?php } else { ?>
                                             <INPUT class="btn btn-custom" type="submit" name="SAVE" id="submit" value="Save">
                                             <INPUT class="btn btn-light" type="button" onclick="window.location='lst_salary_package.php';" name="Cancel" value="Cancel" >

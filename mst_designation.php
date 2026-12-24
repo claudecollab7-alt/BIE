@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/master.php");	// 2026-12-25 must fields and same name / code checked on the server
 
 isAdmin();
 
@@ -26,22 +27,15 @@ if (isset($_POST['SAVE'])) {
     try {
     	db_begin($conn);
 
-        $is_exist = $dbconn->GetSingleReconrd(
-            "mst_designation","designation_id","(designation_name = '" . fnSqlText($_REQUEST['designation']) . "') AND (department_id = '" . (int)$_REQUEST['department_id'] . "') AND rec_del_status ",
-            1
-        );
-
-        if ($is_exist != "") {
-            $_SESSION['_msg_err'] = "designation Name already exist..!";
-            header("location:mst_designation.php");
-            die();
-        }
-
+		$bad = fnMasterError($conn, 'mst_designation', 'designation_id', 'rec_del_status', 0, array('designation_name' => array('Designation', $_REQUEST['designation'])), array('department_id' => $_REQUEST['department_id']));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_designation.php');
+		}
         $stmt = null;
         $stmt = $conn->prepare("INSERT INTO mst_designation (designation_name, department_id, created_by, created_dtm) VALUES 
 											(:designation_name, :department_id, :created_by, :created_dtm)");
         $data = array(
-            ':designation_name' => ucwords($_REQUEST['designation']),
+            ':designation_name' => ucwords(trim($_REQUEST['designation'])),
             ':department_id' => $_REQUEST['department_id'],
             ':created_by' => $_SESSION['_user_id'],
             ':created_dtm' => date('Y-m-d H:i:s')
@@ -67,17 +61,14 @@ if (isset($_POST['UPDATE'])) {
 		csrf_fail('mst_designation.php');
 	}
 
-    $update_id = $_REQUEST['txtHid'];
+    $update_id = (int)$_REQUEST['txtHid'];
 
     try {
     	db_begin($conn);
-        $mst_exist = $dbconn->GetSingleReconrd("mst_designation","designation_id","designation_id <> " . (int)$update_id . " AND (designation_name = '" . fnSqlText($_REQUEST['designation']) . "') AND (department_id = '" . (int)$_REQUEST['department_id'] . "') AND rec_del_status ",1);	// AND was missing - the check failed and was skipped
-
-        if ($mst_exist != "") {
-            $_SESSION['_msg_err'] = "designation Name already exist..!";
-            header("location:mst_designation.php");
-            die();
-        }
+		$bad = fnMasterError($conn, 'mst_designation', 'designation_id', 'rec_del_status', $update_id, array('designation_name' => array('Designation', $_REQUEST['designation'])), array('department_id' => $_REQUEST['department_id']));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_designation.php');
+		}
         $stmt = null;
         $stmt = $conn->prepare("UPDATE mst_designation SET 
 							designation_name = :designation_name, department_id = :department_id, 
@@ -85,7 +76,7 @@ if (isset($_POST['UPDATE'])) {
 				WHERE designation_id = :designation_id");
         $data = array(
             ':designation_id' => $update_id,
-            ':designation_name' => ucwords($_REQUEST['designation']),
+            ':designation_name' => ucwords(trim($_REQUEST['designation'])),
             ':department_id' => $_REQUEST['department_id'],
             ':modify_by' => $_SESSION['_user_id'],
             ':modify_dtm' => date('Y-m-d H:i:s')
@@ -291,7 +282,7 @@ if (isset($_REQUEST['designation_id']) && $_REQUEST['designation_id'] != "") {
                                                     <div class="col-lg-8">
                                                         <input type="text" maxlength="35" class="form-control"
                                                             id="designation" name="designation" maxlength=""
-                                                            value="<?php echo $designation_name; ?>">
+                                                            value="<?php echo fnV($designation_name); ?>">
                                                     </div>
                                                 </div>
                                             </fieldset>
@@ -303,7 +294,7 @@ if (isset($_REQUEST['designation_id']) && $_REQUEST['designation_id'] != "") {
                                     <INPUT class="btn btn-custom" type="submit" name="UPDATE" value="Update">
                                     <INPUT class="btn btn-light" type="button" name="Cancel" value="Cancel" onClick="javascript:window.location.href='mst_desigination.php'">
                                     <input type="hidden" name="txtHid" id="txtHid"
-                                        value="<?php echo $_REQUEST['designation_id']; ?>">
+                                        value="<?php echo fnV($_REQUEST['designation_id']); ?>">
                                     <?php } else { ?>
                                     <INPUT class="btn btn-custom" type="submit" name="SAVE" value="Save">
                                     <INPUT class="btn btn-light" type="button" name="Cancel" value="Cancel" onClick="javascript:window.location.href='mst_designation.php'">

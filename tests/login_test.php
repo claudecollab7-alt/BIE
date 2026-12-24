@@ -9,7 +9,7 @@ echo "Without a login\n";
 foreach (array('mst_user.php', 'mst_users_add.php', 'mst_users_rights.php?usr_id=2', 'grn_add.php?po_id=1', 'quotation.php', 'mng_invoice.php') as $p) {
 	check("$p asks for the login", $out($anon->get($p)));
 }
-$new = array('SAVE' => 1, 'usr_name' => 'x', 'usr_email' => 'x@test', 'usr_logname' => 'xtest', 'usr_logpwd' => 'x', 'usr_type' => 'A', 'usr_status' => 1, 'usr_access' => 1, 'branch_id' => 1);
+$new = array('SAVE' => 1, 'usr_name' => 'x', 'usr_mobile' => '9000000009', 'usr_email' => 'x@test', 'usr_logname' => 'xtest', 'usr_logpwd' => 'x', 'usr_type' => 'A', 'usr_status' => 1, 'usr_access' => 1, 'branch_id' => 1);
 $anon->post('mst_users_add.php', $new);
 check('no user can be created', val("SELECT COUNT(*) FROM tbl_user WHERE usr_logname = 'xtest'") == 0);
 $open = array();
@@ -57,7 +57,7 @@ $admin = new Browser('admin@bie.com');
 $admin->post('inc/cis_ajax/jquery_multi_login_direct.php', array('branch_id' => 2));
 check('admin can still switch branch', strpos($admin->get('home.php'), 'Kerala') !== false);
 $id = (int)val("SELECT usr_id FROM tbl_user WHERE usr_logname = 'xstaff'");
-$admin->post('mst_users_add.php', array('txtHid' => $id, 'UPDATE' => 1, 'usr_name' => 'New name', 'usr_logname' => 'xstaff', 'usr_logpwd' => 'x', 'usr_email' => 'xstaff@test', 'hide_usr_photo' => '') + $admin->form('mst_users_add.php'));
+$admin->post('mst_users_add.php', array('txtHid' => $id, 'UPDATE' => 1, 'usr_name' => 'New name', 'branch_id' => 1, 'usr_mobile' => '9000000009', 'usr_logname' => 'xstaff', 'usr_logpwd' => 'x', 'usr_email' => 'xstaff@test', 'hide_usr_photo' => '') + $admin->form('mst_users_add.php'));
 check('admin can edit a user, type stays staff', val("SELECT CONCAT(usr_name, usr_type) FROM tbl_user WHERE usr_id = ?", array($id)) === 'New nameS');
 $db->exec("DELETE FROM tbl_user WHERE usr_logname IN ('xstaff', 'xtest')");
 $db->exec("UPDATE tbl_user SET usr_logpwd = MD5(CONCAT('" . TEST_PASSWORD . "', ':Tulips2015')) WHERE usr_id IN (1, 6)");

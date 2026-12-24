@@ -3,6 +3,27 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/master.php");
+
+// 2026-12-25 checked on the server: code, rates between 0 and 100, IGST = CGST + SGST (every GST amount is worked out from them)
+function fnHsnError($conn, $id)
+{
+	foreach (array('cgst' => 'CGST', 'sgst' => 'SGST', 'igst' => 'IGST') as $f => $label) {
+		$v = trim((string)$_REQUEST[$f]);
+		if (!is_numeric($v) || $v < 0 || $v > 100) {
+			return 'Please enter a valid ' . $label . ' %..!';
+		}
+	}
+	if (abs($_REQUEST['cgst'] + $_REQUEST['sgst'] - $_REQUEST['igst']) > 0.001) {
+		return 'IGST must be CGST + SGST..!';
+	}
+	if (trim((string)$_REQUEST['hsn_code']) === '') {
+		return 'Please enter the HSN Code..!';
+	}
+	$st = $conn->prepare("SELECT COUNT(*) FROM mst_hsn WHERE hsn_status = 1 AND hsn_id <> ? AND hsn_code = ? AND cgst = ? AND sgst = ? AND igst = ?" . ($id > 0 ? " AND hsn_description = " . $conn->quote(trim($_REQUEST['hsn_description'])) : ""));
+	$st->execute(array((int)$id, trim($_REQUEST['hsn_code']), $_REQUEST['cgst'], $_REQUEST['sgst'], $_REQUEST['igst']));
+	return $st->fetchColumn() > 0 ? 'This HSN Code with these rates already exists..!' : '';
+}
 
 isAdmin();
 
@@ -13,9 +34,9 @@ $dbconn= new dbhandler();
 // 2026-10-01 csrf + form token guard, transaction rollback, errors logged
 // 2026-11-11 new HSN saved the code as the description too; the duplicate check on save compared nothing; save script error
 
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
 
 //echo "<pre>";print_r($_REQUEST);exit;
 
@@ -28,14 +49,9 @@ if (isset($_POST['SAVE']))
 	try
 	{
 		db_begin($conn);
-		// same code with the same rates already there (the values were compared to nothing - the check never matched)
-		$is_exist = $dbconn->GetSingleReconrd("mst_hsn","hsn_id",
-					  "hsn_code = '".fnSqlText($_REQUEST['hsn_code'])."' AND cgst = '".fnSqlText($_REQUEST['cgst'])."' AND sgst = '".fnSqlText($_REQUEST['sgst'])."' AND igst = '".fnSqlText($_REQUEST['igst'])."' AND hsn_status ",1);
-				
-		if($is_exist != ""){
-			$_SESSION['_msg_err'] = "hsn Code  already exist..!";
-			header("location:mst_hsn.php");	
-			die();
+		$bad = fnHsnError($conn, 0);
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_hsn.php');
 		}
 	
 	
@@ -43,7 +59,7 @@ if (isset($_POST['SAVE']))
 		$stmt = $conn->prepare("INSERT INTO mst_hsn (hsn_code, hsn_description, cgst, sgst, igst, hsn_status) VALUES 
 											(:hsn_code, :hsn_description, :cgst, :sgst, :igst, '1')");		
 		$data = array(				
-			':hsn_code' => strtoupper($_REQUEST['hsn_code']),
+			':hsn_code' => strtoupper(trim($_REQUEST['hsn_code'])),
 			':hsn_description' => strtoupper($_REQUEST['hsn_description']),	// was the code
 			':cgst' => strtoupper($_REQUEST['cgst']),
 			':sgst' => strtoupper($_REQUEST['sgst']),
@@ -76,19 +92,15 @@ if (isset($_POST['UPDATE']))
 	}
 
 	
-	$update_id = $_REQUEST['txtHid'];	
+	$update_id = (int)$_REQUEST['txtHid'];	
 
 	
 	try
 	{
 		db_begin($conn);
-		$mst_exist = $dbconn->GetSingleReconrd("mst_hsn","hsn_id","hsn_id <> ".$update_id." AND 
-					  hsn_code ='".fnSqlText($_REQUEST['hsn_code'])."' AND hsn_description ='".fnSqlText($_REQUEST['hsn_description'])."' AND cgst ='".fnSqlText($_REQUEST['cgst'])."' AND sgst ='".fnSqlText($_REQUEST['sgst'])."' AND igst ='".fnSqlText($_REQUEST['igst'])."' AND hsn_status", 1);
-	
-		if($mst_exist != ""){
-			$_SESSION['_msg_err'] = "hsn Already Exist..!";
-			header("location:mst_hsn.php");	
-			die();
+		$bad = fnHsnError($conn, $update_id);
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_hsn.php');
 		}
 	
 		$stmt = null;				
@@ -98,7 +110,7 @@ if (isset($_POST['UPDATE']))
 				WHERE hsn_id = :hsn_id");		
 		$data = array(				
 			':hsn_id' => $update_id,
-			':hsn_code' => strtoupper($_REQUEST['hsn_code']),
+			':hsn_code' => strtoupper(trim($_REQUEST['hsn_code'])),
 			':hsn_description' => strtoupper($_REQUEST['hsn_description']),
 			':cgst' => strtoupper($_REQUEST['cgst']),
 			':sgst' => strtoupper($_REQUEST['sgst']),
@@ -108,7 +120,6 @@ if (isset($_POST['UPDATE']))
 		);
 		
 		$stmt->execute($data);
-		echo $stmt->fullQuery;
 		
 		$_SESSION['_msg'] = "hsn succesfully Updated..!";
 		db_commit($conn);
@@ -406,34 +417,34 @@ function fnValidate()
 													<label class="col-lg-3 col-form-label">HSN Code <span class="text-mandatory">*</span></label>
 													<div class="col-lg-9">
 														<input type="text" class="form-control text-uppercase" id="hsn_code" name="hsn_code" maxlength="8"
-														value="<?php echo $hsn_code; ?>">
+														value="<?php echo fnV($hsn_code); ?>">
 													</div>
 												</div>
                                                 <div class="form-group row">
 													<label class="col-lg-3 col-form-label">HSN Description</label>
 													<div class="col-lg-9">
-														<input type="text" class="form-control text-uppercase" id="hsn_description" name="hsn_description" maxlength="8"
-														value="<?php echo $hsn_description; ?>">
+														<input type="text" class="form-control text-uppercase" id="hsn_description" name="hsn_description" maxlength="100"
+														value="<?php echo fnV($hsn_description); ?>">
 													</div>
 												</div>
                                                 <div class="form-group row">
 													<label class="col-lg-3 col-form-label"> CGST <span class="text-mandatory">*</span></label>
 													<div class="col-lg-9">
-														<input type="text" class="form-control text-uppercase" id="cgst" name="cgst" maxlength="4"
+														<input type="text" class="form-control text-uppercase" id="cgst" name="cgst" maxlength="5"
 														value="<?php echo $cgst; ?>">
 													</div>
 												</div>
                                                 <div class="form-group row">
 													<label class="col-lg-3 col-form-label"> SGST <span class="text-mandatory">*</span></label>
 													<div class="col-lg-9">
-														<input type="text" class="form-control text-uppercase" id="sgst" name="sgst" maxlength="4"
+														<input type="text" class="form-control text-uppercase" id="sgst" name="sgst" maxlength="5"
 														value="<?php echo $sgst; ?>">
 													</div>
 												</div>
                                                 <div class="form-group row">
 													<label class="col-lg-3 col-form-label"> IGST <span class="text-mandatory">*</span></label>
 													<div class="col-lg-9">
-														<input type="text" class="form-control text-uppercase" id="igst" name="igst" maxlength="4"
+														<input type="text" class="form-control text-uppercase" id="igst" name="igst" maxlength="5"
 														value="<?php echo $igst; ?>">
 													</div>
 												</div>												
@@ -445,7 +456,7 @@ function fnValidate()
 									<?php if(isset($_REQUEST["id"]) && $_REQUEST["hsn_id"]!='')  { ?>
 										  <INPUT class="btn btn-custom" type="submit" name="UPDATE" value="Update">
 										  <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
-										  <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['hsn_id'];?>">
+										  <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['hsn_id']); ?>">
 									<?php }else{ ?>
 										  <INPUT class="btn btn-custom" type="submit" name="SAVE" value="Save">
 										  <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">

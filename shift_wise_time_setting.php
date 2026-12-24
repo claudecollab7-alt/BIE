@@ -3,11 +3,10 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
-require_once("inc/common/css-js.php");
 
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
 
 isAdmin();
 
@@ -15,8 +14,18 @@ $conn = new dbconnect();
 $dbconn = new dbhandler();
 
 if (isset($_POST['UPDATE'])) {
+	if (!csrf_check('shift_wise')) {	// 2026-12-25 the form had no token; every time is checked
+		csrf_fail('shift_wise.php');
+	}
+	foreach (array('check_in', 'check_out', 'check_in_start', 'check_in_end', 'check_out_start', 'check_out_end') as $t) {
+		if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/', (string)$_REQUEST[$t])) {
+			$_SESSION['_msg_err'] = 'Please enter every time of the shift..!';
+			header("location:shift_wise.php");
+			die();
+		}
+	}
     try {
-        $update_id = $_REQUEST['txtHid'];
+        $update_id = (int)$_REQUEST['txtHid'];
         $stmt = null;
         $stmt = $conn->prepare("UPDATE  mst_shifts SET shift_name = :shift_name, check_in= :check_in,check_out=:check_out, check_in_start=:check_in_start, check_in_end=:check_in_end, check_out_start = :check_out_start,check_out_end = :check_out_end, duration = :duration
 					WHERE shift_id = :shift_id");
@@ -51,7 +60,7 @@ if (isset($_POST['UPDATE'])) {
 $shift_id = "";
 $year = "";
 if (isset($_REQUEST['shift_id'])) {
-    $result = $conn->query("SELECT * FROM mst_shifts WHERE status = 1 AND shift_id ='" . $_REQUEST['shift_id'] . "'");
+    $result = $conn->query("SELECT * FROM mst_shifts WHERE status = 1 AND shift_id = " . (int)$_REQUEST['shift_id']);
 
     // print_r($result );die();
     if ($result->rowCount() > 0) {
@@ -104,6 +113,7 @@ if (isset($_REQUEST['shift_id'])) {
                     <div class="col-md-12">
 
                         <form name="thisform" class="form-horizontal" method='POST' action="shift_wise_time_setting.php" onSubmit="return fnValidate();" enctype="multipart/form-data">
+                            <?php csrf_fields('shift_wise'); ?>
                             <fieldset>
                                 <div class="card">
                                     <div class="card-header bg-pgheader text-white header-elements-inline">
@@ -119,14 +129,14 @@ if (isset($_REQUEST['shift_id'])) {
                                         <div class="form-group row pt-2">
                                             <label class="col-lg-2 col-form-label"><b>Shift <span class="text-mandatory">*<span></b></label>
                                             <div class="col-lg-4">
-                                                <input type="text" class="form-control" readonly id="shift_name" name="shift_name" tabindex="-1" value="<?php echo $obj->shift_name; ?>" />
+                                                <input type="text" class="form-control" readonly id="shift_name" name="shift_name" tabindex="-1" value="<?php echo fnV($obj->shift_name); ?>" />
                                             </div>
                                             <label class="col-lg-2 col-form-label"><b>Duration </b></label>
                                             <div class="col-lg-4">
                                                 <input type="text" readonly class="form-control" id="duration" name="duration" tabindex="-1" value="" />
                                             </div>
                                             <script>
-                                                document.thisform.duration.value = "<?php echo $obj->duration; ?>";
+                                                document.thisform.duration.value = "<?php echo fnV($obj->duration); ?>";
                                             </script>
                                         </div>
                                         <div class="form-group row pt-2">
@@ -135,14 +145,14 @@ if (isset($_REQUEST['shift_id'])) {
                                                 <input type="time" class="form-control" id="check_in" name="check_in" tabindex="-1" value="" />
                                             </div>
                                             <script>
-                                                document.thisform.check_in.value = "<?php echo $obj->check_in; ?>";
+                                                document.thisform.check_in.value = "<?php echo fnV($obj->check_in); ?>";
                                             </script>
                                             <label class="col-lg-2 col-form-label"><b>Check Out Time <span class="text-mandatory">*</span></b></label>
                                             <div class="col-lg-4">
                                                 <input type="time" class="form-control" id="check_out" name="check_out" tabindex="-1" value="" />
                                             </div>
                                             <script>
-                                                document.thisform.check_out.value = "<?php echo $obj->check_out; ?>";
+                                                document.thisform.check_out.value = "<?php echo fnV($obj->check_out); ?>";
                                             </script>
                                         </div>
                                         <div class=" form-group row pt-2">
@@ -150,14 +160,14 @@ if (isset($_REQUEST['shift_id'])) {
                                             <div class="col-lg-4">
                                                 <input type="time" class="form-control" id="check_in_start" name="check_in_start" tabindex="-1" value="" />
                                                 <script>
-                                                    document.thisform.check_in_start.value = "<?php echo $obj->check_in_start; ?>";
+                                                    document.thisform.check_in_start.value = "<?php echo fnV($obj->check_in_start); ?>";
                                                 </script>
                                             </div>
                                             <label class="col-lg-2 col-form-label"><b>Check In End <span class="text-mandatory">*</span></b></label>
                                             <div class="col-lg-4">
                                                 <input type="time" class="form-control" id="check_in_end" name="check_in_end" tabindex="-1" value="" />
                                                 <script>
-                                                    document.thisform.check_in_end.value = "<?php echo $obj->check_in_end; ?>";
+                                                    document.thisform.check_in_end.value = "<?php echo fnV($obj->check_in_end); ?>";
                                                 </script>
                                             </div>
                                         </div>
@@ -166,14 +176,14 @@ if (isset($_REQUEST['shift_id'])) {
                                             <div class="col-lg-4">
                                                 <input type="time" class="form-control" id="check_out_start" name="check_out_start" tabindex="-1" value="" />
                                                 <script>
-                                                    document.thisform.check_out_start.value = "<?php echo $obj->check_out_start; ?>";
+                                                    document.thisform.check_out_start.value = "<?php echo fnV($obj->check_out_start); ?>";
                                                 </script>
                                             </div>
                                             <label class="col-lg-2 col-form-label"><b>Check Out End <span class="text-mandatory">*</span></b></label>
                                             <div class="col-lg-4">
                                                 <input type="time" class="form-control" id="check_out_end" name="check_out_end" tabindex="-1" value="" />
                                                 <script>
-                                                    document.thisform.check_out_end.value = "<?php echo $obj->check_out_end; ?>";
+                                                    document.thisform.check_out_end.value = "<?php echo fnV($obj->check_out_end); ?>";
                                                 </script>
                                             </div>
                                         </div>
@@ -181,7 +191,7 @@ if (isset($_REQUEST['shift_id'])) {
                                     <div class="card-footer text-center">
                                         <INPUT class="btn btn-info" type="submit" name="UPDATE" id="submit" value="Update">
                                         <INPUT class="btn btn-light" type="button" name="Cancel" value="Cancel" onClick="javascript:window.location.href='shift_wise.php'">
-                                        <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['shift_id']; ?>">
+                                        <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['shift_id']); ?>">
                                         <!--  -->
                                     </div>
 

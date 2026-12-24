@@ -20,13 +20,23 @@ if (isset($_POST['submit'])) {
 	if (!csrf_check('supp_items')) {
 		csrf_fail('lst_supplier.php');
 	}
-    $item_id = $_POST['select_item'];
+    // 2026-12-25 nothing ticked stopped the page; an item is mapped once
+    $supp_id = (int)$_REQUEST['hide_supp_id'];
+    $item_id = isset($_POST['select_item']) ? array_unique(array_map('intval', (array)$_POST['select_item'])) : array();
+    if ($supp_id <= 0 || count($item_id) == 0) {
+        $_SESSION['_msg_err'] = "Please select the supplier and at least one item..!";
+        header("location:" . ($supp_id > 0 ? "supp_items.php?supp_id=" . $supp_id : "lst_supplier.php"));
+        die();
+    }
     foreach ($item_id as $key => $value) {
+        if (db_value($conn, "SELECT COUNT(*) FROM tbl_supp_items WHERE supp_item_status = 1 AND supp_id = ? AND item_id = ?", array($supp_id, $value)) > 0) {
+            continue;
+        }
         $stmt = null;
         $stmt = $conn->prepare("INSERT INTO tbl_supp_items (supp_id, item_id) VALUES 
 											(:supp_id, :item_id)");
         $data = array(
-            ':supp_id' => $_REQUEST['hide_supp_id'],
+            ':supp_id' => $supp_id,
             ':item_id' => $value
         );
         $stmt->execute($data);
@@ -251,7 +261,7 @@ if (isset($_POST['submit'])) {
                             <div class="card-body">
                                 <form name='thisForm' id="validate" class="form-horizontal" method='post' action="supp_items.php" onSubmit="return fnValidate();" enctype="multipart/form-data">
                                 	<?php csrf_fields('supp_items'); ?>
-                                    <input type="hidden" name="hide_supp_id" id="hide_supp_id" value="<?php echo $_REQUEST['supp_id']; ?>">
+                                    <input type="hidden" name="hide_supp_id" id="hide_supp_id" value="<?php echo fnV($_REQUEST['supp_id']); ?>">
                                     <fieldset>
                                         <div class="row-fluid well">
                                             <div class="form-group">
@@ -266,7 +276,7 @@ if (isset($_POST['submit'])) {
                                                             echo $dbconn->fnFillComboFromTable_Where("supp_id", "supp_name", "mst_supplier_new", "supp_id", " WHERE supp_status = 1 ") ?>
                                                         </select>
                                                         <script>
-                                                            document.thisForm.supp_id.value = "<?php echo $_REQUEST['supp_id']; ?>";
+                                                            document.thisForm.supp_id.value = "<?php echo fnV($_REQUEST['supp_id']); ?>";
                                                         </script>
                                                     </div>
                                                 </div>

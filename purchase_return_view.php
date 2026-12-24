@@ -335,7 +335,7 @@ if (isset($_REQUEST['rtn_id']) && $_REQUEST['rtn_id'] != "") {
                                                         </p> -->
                                                         <?php if ($rtn_verify_status == 1 && $rtn_approve_status == 0 && fnTaskCan('PURCHASE_RETURN', 'A', $get->branch_id)) { ?> 
                                                         <div class="card-footer text-center">
-                                                            <input type="hidden" name="rtn_id" id="rtn_id" value="<?php echo $_REQUEST['rtn_id']; ?>" />
+                                                            <input type="hidden" name="rtn_id" id="rtn_id" value="<?php echo fnV($_REQUEST['rtn_id']); ?>" />
                                                             <INPUT class="btn btn-custom" type="button" id="APPROVE" name="APPROVE" value="Approve">
                                                             <INPUT class="btn btn-danger" type="button" id="REJECT" name="REJECT" value="Reject">
                                                         </div>

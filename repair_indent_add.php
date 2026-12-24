@@ -294,7 +294,7 @@ if (isset($_REQUEST['sal_repair_id'])) {
 										<div class="form-group row">
 											<label class="col-lg-2 col-form-label">Repair No <span class="text-mandatory"></span></label>
 											<div class="col-lg-4">
-												<input type="text" class="form-control" readonly id="repair_no" name="repair_no" tabindex="-1" style="font-size: 16px; color: blue; font-weight: bold;" value="<?php echo $repair_no; ?>" />
+												<input type="text" class="form-control" readonly id="repair_no" name="repair_no" tabindex="-1" style="font-size: 16px; color: blue; font-weight: bold;" value="<?php echo fnV($repair_no); ?>" />
 											</div>
 											<label class="col-lg-2 col-form-label">Repair Date <span class="text-mandatory"> *</span></label>
 											<div class="col-lg-4">
@@ -487,7 +487,7 @@ if (isset($_REQUEST['sal_repair_id'])) {
 
 							<?php if (isset($_REQUEST["sal_repair_id"])) { ?>
 								<INPUT class="btn btn-custom mr-2" type="submit" name="UPDATE" value="UPDATE">
-								<input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['sal_repair_id']; ?>">
+								<input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['sal_repair_id']); ?>">
 								<INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
 							<?php } else { ?>
 								<INPUT class="btn btn-custom mr-2" type="submit" name="SAVE" value="Save">

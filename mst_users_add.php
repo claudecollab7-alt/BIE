@@ -15,9 +15,9 @@ $conn = new dbconnect();
 $dbconn= new dbhandler();
 
 /*
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);*/
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);*/
 
 // the form makes staff users only; the user type cannot be sent from the page
 if (isset($_POST['SAVE']) || isset($_POST['UPDATE'])) {
@@ -32,16 +32,31 @@ if (isset($_POST['SAVE']) || isset($_POST['UPDATE'])) {
 	} else {
 		$_REQUEST['usr_type'] = 'S';
 	}
+	// 2026-12-25 must fields, and a login name / email used by another user is refused (the login name was not checked)
+	$me = isset($_POST['UPDATE']) ? $_REQUEST['txtHid'] : 0;
+	$bad = '';
+	foreach (array('usr_name' => 'name', 'branch_id' => 'branch', 'usr_mobile' => 'contact no', 'usr_email' => 'email id', 'usr_logname' => 'login name', 'usr_logpwd' => 'password') as $f => $label) {
+		if ($bad == '' && (!isset($_REQUEST[$f]) || trim((string)$_REQUEST[$f]) === '')) {
+			$bad = 'Please enter the ' . $label . '..!';
+		}
+	}
+	if ($bad == '') {
+		foreach (array('usr_logname' => 'Login name', 'usr_email' => 'Email id') as $f => $label) {
+			if (db_value($conn, "SELECT COUNT(*) FROM tbl_user WHERE usr_status = 1 AND usr_id <> ? AND " . $f . " = ?", array($me, trim($_REQUEST[$f]))) > 0) {
+				$bad = $label . ' is used by another user..!';
+			}
+		}
+	}
+	if ($bad != '') {
+		fnLogRefused($bad);
+		$_SESSION['_msg_err'] = $bad;
+		header("location:mst_user.php");
+		die();
+	}
 }
 
 if (isset($_POST['SAVE'])){
 	
-		$is_exist = $dbconn->GetSingleReconrd("tbl_user","usr_id","usr_status = 1 AND usr_email",$_REQUEST['usr_email']);
-		if($is_exist != ""){
-			$_SESSION['_msg'] = "User details already exist..!";
-			header("location:mst_user.php");	
-			die();
-		}
 	
 		if ($_FILES['usr_photo']['name']!="")
 		{			
@@ -50,12 +65,10 @@ if (isset($_POST['SAVE'])){
 				removeFile("project_img/usr_photo/".$_REQUEST["hide_usr_photo"]);
 			}
 			$ext = pathinfo($_FILES['usr_photo']['name'], PATHINFO_EXTENSION);
-			$customfilename = $_REQUEST['usr_name'].'_'.$update_id.'.'.$ext;
+			$customfilename = $_REQUEST['usr_name'].'.'.$ext;
 			$_REQUEST['usr_photo'] = 
 			post_img($customfilename, $_FILES['usr_photo']['tmp_name'],"project_img/usr_photo/");
 			$_REQUEST['usr_photo_size'] = $_FILES['usr_photo']['size'];
-			
-			$_SESSION['_usr_avatar'] =$_REQUEST['usr_photo'];
 		}
 		$_REQUEST['pw_hint'] = $_REQUEST['usr_logpwd'];
 		$_REQUEST['usr_logpwd'] = StandardHash($_REQUEST['usr_logpwd']);
@@ -78,12 +91,6 @@ if (isset($_POST['UPDATE'])){
 	
 		try {
 		$update_id = $_REQUEST["txtHid"];
-		$is_exist = $dbconn->GetSingleReconrd("tbl_user","usr_id","usr_id <> ".$update_id." AND usr_status = 1 AND usr_email",$_REQUEST['usr_email']);
-		if($is_exist != ""){
-			$_SESSION['_msg'] = "User details already exist..!";
-			header("location:mst_user.php");		
-			die();
-		}
 		if ($_FILES['usr_photo']['name']!="")
 		{			
 			if($_REQUEST["hide_usr_photo"] != "")	
@@ -96,7 +103,9 @@ if (isset($_POST['UPDATE'])){
 			post_img($customfilename, $_FILES['usr_photo']['tmp_name'],"project_img/usr_photo/");
 			$_REQUEST['usr_photo_size'] = $_FILES['usr_photo']['size'];
 			
-			$_SESSION['_usr_avatar'] =$_REQUEST['usr_photo'];
+			if ($update_id == $_SESSION['_user_id']) {	// 2026-12-25 it changed the picture of the admin who edits
+				$_SESSION['_usr_avatar'] = $_REQUEST['usr_photo'];
+			}
 		}
 		else
 		{
@@ -112,10 +121,10 @@ if (isset($_POST['UPDATE'])){
 		//echo $sql;exit;
 		$conn->query($sql);
 		
-		echo $_SESSION['_msg'] = "User details has been successfully updated..!";
+		$_SESSION['_msg'] = "User details has been successfully updated..!";
 		}catch(Exception $e){
 			fnLogError($e);
-			echo $_SESSION['_msg_err'] = $e;
+			$_SESSION['_msg_err'] = "Not saved because of an error. It is recorded in the error log..!";
 		}
 	
 		header("location:mst_user.php");
@@ -239,7 +248,7 @@ if ($_REQUEST["id"]!=""){
 											<div class="form-group row">
 												<label class="col-lg-4 col-form-label">Name <span class="text-mandatory">*</span></label>
 												<div class="col-lg-8">
-													<input type="text" name="usr_name" id="usr_name" class="form-control name_only" maxlength="100" value="<?php echo $obj->usr_name; ?>">
+													<input type="text" name="usr_name" id="usr_name" class="form-control name_only" maxlength="100" value="<?php echo fnV($obj->usr_name); ?>">
 													<input type="hidden" name="usr_type" id="usr_type" class="form-control name_only"  value="S">
 													<input type="hidden" name="usr_group" id="usr_group" class="form-control name_only"  value="B">
 													<input type="hidden" name="usr_access" id="usr_access" class="form-control name_only"  value="1">
@@ -256,7 +265,7 @@ if ($_REQUEST["id"]!=""){
                                                         echo $dbconn->fnFillComboFromTable_Where("branch_id", "branch_name", "mst_branch", "branch_id", " WHERE branch_status = '1'"); ?>
                                                     </select>
                                                     <script>
-                                                        document.thisForm.branch_id.value = "<?php echo $obj->branch_id; ?>";
+                                                        document.thisForm.branch_id.value = "<?php echo fnV($obj->branch_id); ?>";
                                                     </script>
                                                 </div>												
 											</div>
@@ -264,13 +273,13 @@ if ($_REQUEST["id"]!=""){
 											<div class="form-group row">
 												<label class="col-lg-4 col-form-label">Mobile No <span class="text-mandatory">*</span></label>
 												<div class="col-lg-8">
-													<input type="text" name="usr_mobile" id="usr_mobile" minlength="10" maxlength="21" class="form-control number_only_comma" value="<?php echo $obj->usr_mobile; ?>">
+													<input type="text" name="usr_mobile" id="usr_mobile" minlength="10" maxlength="21" class="form-control number_only_comma" value="<?php echo fnV($obj->usr_mobile); ?>">
 												</div>
 											</div>
 											<div class="form-group row">
 												<label class="col-lg-4 col-form-label">Email ID <span class="text-mandatory">*</span></label>
 												<div class="col-lg-8">
-													<input type="email" name="usr_email" id="usr_email" maxlength="150" class="form-control email_only" value="<?php echo $obj->usr_email; ?>">
+													<input type="email" name="usr_email" id="usr_email" maxlength="150" class="form-control email_only" value="<?php echo fnV($obj->usr_email); ?>">
 												</div>
 											</div>	
 											
@@ -284,7 +293,7 @@ if ($_REQUEST["id"]!=""){
 												<div class="col-lg-12">
 													<input type="file" id="usr_photo" name="usr_photo" class="file-input-overwrite image_only" data-size="250" data-submit='1' data-fouc >
 													<div id="usr_photo_error" class="cis-feedback help-block form-text text-muted">Accepted formats: jpeg, png, jpg. </div>
-													<input type="hidden" name="hide_usr_photo" value="<?php echo $obj->usr_photo; ?>">
+													<input type="hidden" name="hide_usr_photo" value="<?php echo fnV($obj->usr_photo); ?>">
 												</div>
 											</div>
 										</fieldset>
@@ -299,11 +308,11 @@ if ($_REQUEST["id"]!=""){
 											<div class="form-group row">
 												<label class="col-lg-2 col-form-label">Login Name <span class="text-mandatory">*</span></label>
 												<div class="col-lg-4">
-													<input type="text" name="usr_logname" id="usr_logname" maxlength="50" class="form-control splname_only" value="<?php echo $obj->usr_logname; ?>">
+													<input type="text" name="usr_logname" id="usr_logname" maxlength="50" class="form-control splname_only" value="<?php echo fnV($obj->usr_logname); ?>">
 												</div>
 												<label class="col-lg-2 col-form-label">Password <span class="text-mandatory">*</span></label>
 												<div class="col-lg-4">
-													<input type="password" name="usr_logpwd" id="usr_logpwd" maxlength="50" class="form-control" value="<?php echo $obj->pw_hint; ?>">
+													<input type="password" name="usr_logpwd" id="usr_logpwd" maxlength="50" class="form-control" value="<?php echo fnV($obj->pw_hint); ?>">
 												</div>
 											</div>
 											
@@ -316,7 +325,7 @@ if ($_REQUEST["id"]!=""){
 								<?php if($_REQUEST["usr_id"]!='') { ?>
 								  <INPUT class="btn btn-custom" type="submit" name="UPDATE" value="Update">
 								  <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
-								  <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['usr_id'];?>">
+								  <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['usr_id']); ?>">
 								  <?php }else{ ?>
 								  <INPUT class="btn btn-custom" type="submit" name="SAVE" value="Save">
 								  <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">

@@ -157,7 +157,8 @@ class dbhandler
 
 	   try
 	   {
-	      $SQL = "SELECT ".$sf." FROM ".$tbl." WHERE ".$wf." = '".$val."' ";
+	      // 2026-12-25 the value is quoted - a name with ' in it stopped the page
+	      $SQL = "SELECT ".$sf." FROM ".$tbl." WHERE ".$wf." = ".$this->conn->quote((string)$val);
 
 	      $res = $this->conn->query($SQL);
 

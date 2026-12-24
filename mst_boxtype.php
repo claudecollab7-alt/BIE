@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/master.php");	// 2026-12-25 must fields and same name / code checked on the server
 //  require_once("inc/common/css-js.php");
 
 isAdmin();
@@ -13,9 +14,9 @@ $dbconn = new dbhandler();
 
 // 2026-10-01 csrf + form token guard, transaction rollback, errors logged
 
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
 
 //-----------------------------------SAVE BOX TYPE---------------------------------------//
 
@@ -25,21 +26,17 @@ if (isset($_POST['SAVE'])) {
 		csrf_fail('mst_boxtype.php');
 	}
 
-    $mst_exist = $dbconn->GetSingleReconrd("tbl_dc_package_box", "box_id", "box_status = 1 AND box_name", $_REQUEST['box_name']);
-
-    if ($mst_exist != "") {
-        $_SESSION['_msg_err'] = "Box Type Already Exist..!";
-        header("location:mst_boxtype.php");
-        die();
-    }
-
+		$bad = fnMasterError($conn, 'tbl_dc_package_box', 'box_id', 'box_status', 0, array('box_name' => array('Box Type', $_REQUEST['box_name'])));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_boxtype.php');
+		}
     try {
     	db_begin($conn);
 
         $stmt = null;
 
         $stmt = $conn->prepare("INSERT INTO tbl_dc_package_box (box_name) VALUES (:box_name)");
-        $data = array(':box_name' => ucwords($_REQUEST['box_name']));
+        $data = array(':box_name' => ucwords(trim($_REQUEST['box_name'])));
 
         $stmt->execute($data);
         $_SESSION['_msg'] = "Box Type succesfully saved..!";
@@ -63,15 +60,11 @@ if (isset($_POST['UPDATE'])) {
 	if (!csrf_check('mst_boxtype')) {
 		csrf_fail('mst_boxtype.php');
 	}
-    $update_id = $_REQUEST['txtHid'];
-    $mst_exist = $dbconn->GetSingleReconrd("tbl_dc_package_box", "box_id", "box_id <> " . $update_id . " AND box_status = 1 AND box_name", $_REQUEST['box_name']);
-
-    if ($mst_exist != "") {
-        $_SESSION['_msg_err'] = "Box Type Already Exist..!";
-        header("location:mst_boxtype.php");
-        die();
-    }
-
+    $update_id = (int)$_REQUEST['txtHid'];
+		$bad = fnMasterError($conn, 'tbl_dc_package_box', 'box_id', 'box_status', $update_id, array('box_name' => array('Box Type', $_REQUEST['box_name'])));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_boxtype.php');
+		}
     try {
     	db_begin($conn);
 
@@ -79,7 +72,7 @@ if (isset($_POST['UPDATE'])) {
         $stmt = $conn->prepare("UPDATE  tbl_dc_package_box SET box_name = :box_name WHERE box_id = :box_id");
         $data = array(
             ':box_id' => $update_id,
-            ':box_name' => ucwords($_REQUEST['box_name'])
+            ':box_name' => ucwords(trim($_REQUEST['box_name']))
         );
 
         $stmt->execute($data);
@@ -296,7 +289,7 @@ if (isset($_REQUEST['box_id'])) {
                                                 <div class="form-group row">
                                                     <label class="col-lg-3 col-form-label">Box Type <span class="text-mandatory">*</span></label>
                                                     <div class="col-lg-9">
-                                                        <input type="text" class="form-control" placeholder="Box Type" maxlength="50" name="box_name" id="box_name" value="<?php echo $boxs_name ?>" />
+                                                        <input type="text" class="form-control" placeholder="Box Type" maxlength="50" name="box_name" id="box_name" value="<?php echo fnV($boxs_name); ?>" />
                                                     </div>
                                                 </div>
                                             </fieldset>
@@ -308,7 +301,7 @@ if (isset($_REQUEST['box_id'])) {
                                     <?php if (isset($_REQUEST["box_id"])) { ?>
                                         <INPUT class="btn btn-custom mr-2" type="submit" name="UPDATE" value="UPDATE">
                                         <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:window.location.href='mst_boxtype.php'">
-                                        <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['box_id']; ?>">
+                                        <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['box_id']); ?>">
                                     <?php } else { ?>
                                         <INPUT class="btn btn-custom mr-2" type="submit" name="SAVE" value="SAVE">
                                         <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="$('#box_name').val('');javascript:history.go(0);" data-toggle="collapse" data-target="#form_div">

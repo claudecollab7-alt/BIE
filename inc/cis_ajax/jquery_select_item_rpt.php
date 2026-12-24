@@ -7,7 +7,7 @@ require_once("../common/dbhandler.php");
 $conn = new dbconnect();
 $dbconn= new dbhandler();
 
-ini_set('display_errors', '1');ini_set('display_startup_errors', '1');error_reporting(E_ALL);
+// ini_set('display_errors', '1');ini_set('display_startup_errors', '1');error_reporting(E_ALL);
 
 
 
@@ -16,7 +16,7 @@ ini_set('display_errors', '1');ini_set('display_startup_errors', '1');error_repo
 	{
 		$itemtypeid = $_POST["itemtypeid"];
 		$stmt = null;
-		$stmt = $conn->prepare("SELECT * FROM tbl_item_details as a  WHERE a.item_type = '".$itemtypeid."' ");
+		$stmt = $conn->prepare("SELECT * FROM tbl_item_details as a  WHERE a.item_type = '".(int)$itemtypeid."' ");
 		//echo"<pre>";print_r($stmt);exit;
 		$stmt->execute();
 		$string = "";

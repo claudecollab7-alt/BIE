@@ -10,9 +10,9 @@ require_once("../common/dbhandler.php");
 $conn = new dbconnect();
 $dbconn = new dbhandler();
 
-$emp_login_name=$_POST['emp_login_name'];
+$emp_login_name=fnSqlText($_POST['emp_login_name']);
 
-$txtHid=$_POST['txtHid'];
+$txtHid=$_POST['txtHid'] != '' ? (int)$_POST['txtHid'] : '';
 
 if($_POST['mode']=="check"){
 if($txtHid != ''){

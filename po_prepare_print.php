@@ -465,7 +465,7 @@ if (isset($_POST['GEN_PO'])) {
 
                                             if ($send_to_admin == 1) { ?>
 
-                                                <input type="hidden" name="po_prepare_id" id="po_prepare_id" value="<?php echo $obj->po_prepare_id; ?>" />
+                                                <input type="hidden" name="po_prepare_id" id="po_prepare_id" value="<?php echo fnV($obj->po_prepare_id); ?>" />
                                                 <INPUT class="btn btn-info" type="submit" name="GEN_PO" value="GENERATE PO" onclick="return fnValidate();">
                                             <?php }
                                         } else { ?>

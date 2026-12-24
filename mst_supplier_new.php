@@ -429,8 +429,8 @@ if (isset($_REQUEST['supp_id'])) {
 							</div>
 							<form name='thisForm' class="form-horizontal" method='POST' action="" onSubmit="return fnValidate();">
 								<?php csrf_fields('mst_supplier_new'); ?>
-								<input type="hidden" name="ledger_id" value="<?php echo $obj->ledger_id; ?>">
-								<input type="hidden" name="supp_type" value="<?php echo $obj->supp_type; ?>">
+								<input type="hidden" name="ledger_id" value="<?php echo fnV($obj->ledger_id); ?>">
+								<input type="hidden" name="supp_type" value="<?php echo fnV($obj->supp_type); ?>">
 								<fieldset>
 									<div class="card-body">
 										<div class="form-group">
@@ -438,7 +438,7 @@ if (isset($_REQUEST['supp_id'])) {
 												<label class="col-lg-2  col-form-label">Business Name <span class="text-mandatory"> *</span></label>
 												<!-- text-capitalize -->
 												<div class="col-lg-4 ">
-													<input type="text" name="supp_name" id="supp_name" class="form-control" maxlength="75" placeholder="Business Name" value="<?php echo $supp_name; ?>" />
+													<input type="text" name="supp_name" id="supp_name" class="form-control" maxlength="75" placeholder="Business Name" value="<?php echo fnV($supp_name); ?>" />
 												</div>
 											</div>
 										</div>
@@ -493,18 +493,18 @@ if (isset($_REQUEST['supp_id'])) {
 													<span class="input-group-prepend">
 														<span class="input-group-text">www.</span>
 													</span>
-													<input type="text" name="supp_website" id="supp_website" class="form-control" maxlength="50" value="<?php echo $obj->supp_website; ?>" />
+													<input type="text" name="supp_website" id="supp_website" class="form-control" maxlength="50" value="<?php echo fnV($obj->supp_website); ?>" />
 												</div>
 											</div>
 										</div>
 										<div class="form-group row">
 											<label class="col-lg-2 col-form-label">GST No.<span class="text-mandatory"> (*)</span></label>
 											<div class="col-lg-4">
-												<input type="text" class="form-control" name="supp_gst" id="supp_gst" maxlength="15" data-mask="99aaaaa9999a9a*" value="<?php echo $obj->supp_gst; ?>" />
+												<input type="text" class="form-control" name="supp_gst" id="supp_gst" maxlength="15" data-mask="99aaaaa9999a9a*" value="<?php echo fnV($obj->supp_gst); ?>" />
 											</div>
 											<label class="col-lg-2 col-form-label">PAN No. <span class="text-mandatory"> (*)</span></label>
 											<div class="col-lg-4">
-												<input type="text" name="supp_pan" id="supp_pan" class="form-control" maxlength="10" data-mask="aaaaa9999a" value="<?php echo $obj->supp_pan; ?>" />
+												<input type="text" name="supp_pan" id="supp_pan" class="form-control" maxlength="10" data-mask="aaaaa9999a" value="<?php echo fnV($obj->supp_pan); ?>" />
 											</div>
 										</div>
 
@@ -519,11 +519,11 @@ if (isset($_REQUEST['supp_id'])) {
 										<div class="form-group row pt-2">
 											<label class="col-lg-2 col-form-label">Address Line1<span class="text-mandatory"> *</span></label>
 											<div class="col-lg-4">
-												<input type="text" name="supp_add1" id="supp_add1" class="form-control" maxlength="50" value="<?php echo $supp_add1; ?>" />
+												<input type="text" name="supp_add1" id="supp_add1" class="form-control" maxlength="50" value="<?php echo fnV($supp_add1); ?>" />
 											</div>
 											<label class="col-lg-2 col-form-label">Address Line2</label>
 											<div class="col-lg-4">
-												<input type="text" name="supp_add2" id="supp_add2" class="form-control" maxlength="50" value="<?php echo $supp_add2; ?>" />
+												<input type="text" name="supp_add2" id="supp_add2" class="form-control" maxlength="50" value="<?php echo fnV($supp_add2); ?>" />
 											</div>
 										</div>
 
@@ -538,7 +538,7 @@ if (isset($_REQUEST['supp_id'])) {
 													?>
 												</select>
 												<script>
-													document.thisForm.state_id.value = "<?php echo $obj->state_id; ?>";
+													document.thisForm.state_id.value = "<?php echo fnV($obj->state_id); ?>";
 												</script>
 											</div>
 											<label class="col-lg-2 col-form-label">District<span class="text-mandatory"> *</span></label>
@@ -552,7 +552,7 @@ if (isset($_REQUEST['supp_id'])) {
 													} ?>
 												</select>
 												<script>
-													document.thisForm.district_id.value = "<?php echo $obj->district_id; ?>";
+													document.thisForm.district_id.value = "<?php echo fnV($obj->district_id); ?>";
 												</script>
 											</div>
 										</div>
@@ -569,7 +569,7 @@ if (isset($_REQUEST['supp_id'])) {
 													} ?>
 												</select>
 												<script>
-													document.thisForm.city_id.value = "<?php echo $obj->city_id; ?>";
+													document.thisForm.city_id.value = "<?php echo fnV($obj->city_id); ?>";
 												</script>
 											</div>
 											<label class="col-lg-2 col-form-label">Pincode<span class="text-mandatory"> *</span></label>
@@ -588,11 +588,11 @@ if (isset($_REQUEST['supp_id'])) {
 										<div class="form-group row pt-2">
 											<label class="col-lg-2 col-form-label">Bank Name</label>
 											<div class="col-lg-4">
-												<input type="text" class="form-control name_only text-capitalize" name="supp_bank_name" id="supp_bank_name" maxlength="250" placeholder="Bank Name" value="<?php echo $obj->supp_bank_name; ?>" />
+												<input type="text" class="form-control name_only text-capitalize" name="supp_bank_name" id="supp_bank_name" maxlength="250" placeholder="Bank Name" value="<?php echo fnV($obj->supp_bank_name); ?>" />
 											</div>
 											<label class="col-lg-2 col-form-label">Acc. Holder Name</label>
 											<div class="col-lg-4">
-												<input type="text" class="form-control name_only text-capitalize" name="supp_account_holder_name" id="supp_account_holder_name" maxlength="100" placeholder="Account Holder Name" value="<?php echo $supp_account_holder_name; ?>">
+												<input type="text" class="form-control name_only text-capitalize" name="supp_account_holder_name" id="supp_account_holder_name" maxlength="100" placeholder="Account Holder Name" value="<?php echo fnV($supp_account_holder_name); ?>">
 											</div>
 										</div>
 										<div class="form-group row pt-2">
@@ -609,14 +609,14 @@ if (isset($_REQUEST['supp_id'])) {
 											</div>
 											<label class="col-lg-2 col-form-label">Account No.</label>
 											<div class="col-lg-4">
-												<input type="text" name="supp_account_no" id="supp_account_no" class="form-control" maxlength="100" onkeypress="return isNumberKey(event)" placeholder="Account No." value="<?php echo $supp_account_no; ?>" />
+												<input type="text" name="supp_account_no" id="supp_account_no" class="form-control" maxlength="100" onkeypress="return isNumberKey(event)" placeholder="Account No." value="<?php echo fnV($supp_account_no); ?>" />
 											</div>
 										</div>
 
 										<div class="form-group row">
 											<label class="col-lg-2 col-form-label">IFSC Code</label>
 											<div class="col-lg-4">
-												<input type="text" name="supp_ifsc_code" id="supp_ifsc_code" class="form-control" maxlength="100" placeholder="IFSC Code" value="<?php echo $supp_ifsc_code; ?>" />
+												<input type="text" name="supp_ifsc_code" id="supp_ifsc_code" class="form-control" maxlength="100" placeholder="IFSC Code" value="<?php echo fnV($supp_ifsc_code); ?>" />
 											</div>
 											<label class="col-lg-2 col-form-label">Branch Name</label>
 											<div class="col-lg-4">
@@ -634,7 +634,7 @@ if (isset($_REQUEST['supp_id'])) {
 										<div class="form-group row pt-2">
 											<label class="col-lg-2 col-form-label">Ledger Name <span class="text-mandatory"> *</span></label>
 											<div class="col-lg-4">
-												<input type="text" name="ledger_name" id="ledger_name" class="form-control alpha_numeric text-capitalize" maxlength="100" placeholder="Ledger Name" value="<?php echo $ledger_name; ?>" />
+												<input type="text" name="ledger_name" id="ledger_name" class="form-control alpha_numeric text-capitalize" maxlength="100" placeholder="Ledger Name" value="<?php echo fnV($ledger_name); ?>" />
 											</div>
 											<label class="col-lg-2 col-form-label">Under Group <span class="text-mandatory"> *</span></label>
 											<div class="col-lg-4">
@@ -695,7 +695,7 @@ if (isset($_REQUEST['supp_id'])) {
 												<?php if ($_REQUEST["supp_id"] != '') { ?>
 													<INPUT class="btn btn-info" type="submit" name="UPDATE" value="UPDATE">
 													<INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:window.location.href='lst_supplier.php'">
-													<input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['supp_id']; ?>">
+													<input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['supp_id']); ?>">
 												<?php } else { ?>
 													<INPUT class="btn btn-info" type="submit" name="SAVE" value="SAVE">
 													<INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:window.location.href='lst_supplier.php'">

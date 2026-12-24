@@ -17,9 +17,9 @@ $dbconn = new dbhandler();
 // 2026-10-01 csrf + form token guard, transaction rollback, errors logged
 // 2026-10-06 punch check read on $conn - it saw rows already deleted above, so a re-import dropped them for good
 
-    ini_set('display_errors', '1');
-    ini_set('display_startup_errors', '1');
-    error_reporting(E_ALL);
+    // ini_set('display_errors', '1');
+    // ini_set('display_startup_errors', '1');
+    // error_reporting(E_ALL);
 
 if (isset($_POST['IMPORT'])) {
 	if (!csrf_check('import_attendance')) {

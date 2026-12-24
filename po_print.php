@@ -453,7 +453,7 @@ if (isset($_REQUEST['po_id'])) {
                             
                             <?php if (($obj->po_approve_status == 0 || $obj->po_approve_status == 2) && $obj->po_status == 3 && fnTaskCan('PURCHASE_ORDER', 'A', $obj->branch_id)) { ?> 
                             <div class="card-footer text-center">
-                                <input type="hidden" name="po_id" id="po_id" value="<?php echo $_REQUEST['po_id']; ?>" />
+                                <input type="hidden" name="po_id" id="po_id" value="<?php echo fnV($_REQUEST['po_id']); ?>" />
                                 <INPUT class="btn btn-custom" type="button" id="APPROVE" name="APPROVE" value="Approve">
                                 <INPUT class="btn btn-danger" type="button" id="REJECT" name="REJECT" value="Reject">
                             </div>

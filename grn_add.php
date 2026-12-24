@@ -885,7 +885,7 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 							</div>
 							<form name='thisForm' class="form-horizontal" method='POST' action="">
 								<?php csrf_fields('grn_add'); fnEditStampField($conn, 'GRN', $this_grn_id); ?>
-								<input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['po_id']; ?>">
+								<input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['po_id']); ?>">
 								<input type="hidden" name="grn_items1" id="grn_items1" value="-1">
 								<input type="hidden" name="gst" id="gst" value="">
 								<input type="hidden" name="po_id" id="po_id" value="<?php echo $po_id; ?>">
@@ -913,11 +913,11 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 												<div class="col-lg-12">
 													<div class="row">
 														<div class="col-md-4 text-left" style="line-height:2rem;">
-															<input type="hidden" name="po_no" id="po_no" class="form-control" value="<?php echo $po_no; ?>" />
+															<input type="hidden" name="po_no" id="po_no" class="form-control" value="<?php echo fnV($po_no); ?>" />
 															<b> PO Code : </b><span class="txt-highlight"><?php echo $get->po_refno; ?></span><br>
 														</div>
 														<div class="col-md-4 text-left" style="line-height:2rem;">
-															<input type="hidden" name="po_no" id="po_no" class="form-control" value="<?php echo $po_no; ?>" />
+															<input type="hidden" name="po_no" id="po_no" class="form-control" value="<?php echo fnV($po_no); ?>" />
 															<b> Supplier : </b><span class="txt-highlight"><?php echo $sup->supp_name ?></span><br>
 														</div>
 														<div class="col-md-4 text-left" style="line-height:2rem;">
@@ -1234,7 +1234,7 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 														<INPUT class="btn btn-primary mr-2" type="submit" name="UPDATE" value="UPDATE" onclick="return fnValidate2();">
 														<INPUT class="btn btn-success mr-2" type="submit" name="FINALIZE" <?php echo $disabled; ?> value="Save GRN - Stock Will be Updated" onclick="return fnValidate2();">
 														<INPUT class="btn btn-light" type="button" name="Cancel" value="Cancel" onClick="javascript:window.location.href='grn_list.php'">
-														<input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['grn_id']; ?>">
+														<input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['grn_id']); ?>">
 														
 													
 													<?php }  elseif(isset($_REQUEST['po_id']) ){ ?> 

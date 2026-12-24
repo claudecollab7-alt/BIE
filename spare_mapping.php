@@ -11,9 +11,9 @@ $dbconn = new dbhandler();
 // 2026-10-01 csrf + form token guard, transaction rollback, errors logged
 // 2026-10-07 posted row counts via fnRowCount() - count() on a single value is fatal on php 8
 
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
 
 $dtm = date('Y-m-d H:i:s');
 $by  = $_SESSION['_user_id'];

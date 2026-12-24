@@ -23,7 +23,7 @@ $user_del = $dbconn->GetSingleReconrd("tbl_user_actions","del","sm_id = ".$sm_id
 
 ini_set('display_errors', 1);
 ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
+// error_reporting(E_ALL);
 
 if(isset($_POST['UPDATE'])){
 	if (!csrf_check('user_actions')) {
@@ -159,7 +159,7 @@ if(isset($_POST['UPDATE'])){
 
 											<div class="form-group row">
 												
-												<input type="hidden" name="inst_id" value="<?php echo $_REQUEST['inst_id']; ?>">
+												<input type="hidden" name="inst_id" value="<?php echo fnV($_REQUEST['inst_id']); ?>">
                     
 					<table cellpadding="0" cellspacing="0" border="0" width="100%">
                             
@@ -265,7 +265,7 @@ if(isset($_POST['UPDATE'])){
 								<div class="text-center"><?php if($_REQUEST["inst_id"]!='') { ?>
                               <INPUT class="btn btn-custom" type="submit" name="UPDATE" value="UPDATE">
                               <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
-							  <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['inst_id'];?>">
+							  <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['inst_id']); ?>">
 							  <?php }?>
 								</div>
 							</form>

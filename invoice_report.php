@@ -170,12 +170,12 @@ else
                                                 ?>
                                             </select>
                                             <script>
-                                                document.getElementById('supp_id').value = "<?php echo $_REQUEST['supp_id']; ?>";
+                                                document.getElementById('supp_id').value = "<?php echo fnV($_REQUEST['supp_id']); ?>";
                                             </script>
                                         </div>
                                         <div class="form-group col-md-1">
                                             <label>Invoice No</label>
-                                            <input type="text" class="form-control" name='keyword' id='keyword' placeholder="Invoice No" value="<?php echo $_REQUEST['keyword']; ?>" autocomplete="off">
+                                            <input type="text" class="form-control" name='keyword' id='keyword' placeholder="Invoice No" value="<?php echo fnV($_REQUEST['keyword']); ?>" autocomplete="off">
                                         </div>
                                         <div class="form-group col-md-2">
                                             <label>All Branches</label>
@@ -205,7 +205,7 @@ else
 
 
                                         if ($_REQUEST['supp_id'] != '')
-                                            $customer = "<span style='color:green;'> | " . $dbconn->GetSingleReconrd("mst_supplier_new", "supp_name", "supp_id", fnSqlText($_REQUEST['supp_id'])) . '</span>';
+                                            $customer = "<span style='color:green;'> | " . $dbconn->GetSingleReconrd("mst_supplier_new", "supp_name", "supp_id", $_REQUEST['supp_id']) . '</span>';
 
                                         else
                                             $customer = '';

@@ -24,6 +24,7 @@ function fnAjaxGuard()
 }
 
 // 2026-12-23 may the user open this menu page: admin, or the page is ticked in User Rights
+// 2026-12-25 a row where sub menu no. = main menu no. was the tick of the main menu itself, it gives no right to that sub menu
 function fnMenuCan($url)
 {
 	if (empty($_SESSION['_user_id'])) {
@@ -33,7 +34,7 @@ function fnMenuCan($url)
 		return true;
 	}
 	$db = new dbconnect();
-	$st = $db->prepare("SELECT COUNT(*) FROM tbl_user_rights r JOIN mst_sub_menu s ON s.sm_id = r.sm_id WHERE r.usr_id = ? AND TRIM(REPLACE(REPLACE(s.sm_url, CHAR(13), ''), CHAR(10), '')) = ?");
+	$st = $db->prepare("SELECT COUNT(*) FROM tbl_user_rights r JOIN mst_sub_menu s ON s.sm_id = r.sm_id AND (s.mm_id = r.mm_id OR r.sm_id <> r.mm_id) WHERE r.usr_id = ? AND TRIM(REPLACE(REPLACE(s.sm_url, CHAR(13), ''), CHAR(10), '')) = ?");
 	$st->execute(array((int)$_SESSION['_user_id'], $url));
 	return $st->fetchColumn() > 0;
 }

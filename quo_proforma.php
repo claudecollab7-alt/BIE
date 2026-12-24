@@ -217,7 +217,7 @@ if (isset($_REQUEST['pro_id'])) {
                     <div class="col-md-12">
                         <form name='thisForm' id="validate" class="form-horizontal" method='post' action="quo_proforma.php" onSubmit="return fnValidate();" enctype="multipart/form-data">
                         	<?php csrf_fields('quo_proforma'); ?>
-                            <input type="hidden" name="quo_id" id="quo_id" value="<?php echo $_REQUEST['quo_id']; ?>">
+                            <input type="hidden" name="quo_id" id="quo_id" value="<?php echo fnV($_REQUEST['quo_id']); ?>">
                             <fieldset>
                                 <div class="card">
                                     <div class="card-header bg-pgheader text-white header-elements-inline">
@@ -272,11 +272,11 @@ if (isset($_REQUEST['pro_id'])) {
                                             <div class="row pt-2">
                                                 <label class="col-lg-1 col-form-label">Mode of Transport <span class="text-mandatory"></span></label>
                                                 <div class="col-lg-3">
-                                                    <input type="text" name="pro_mode_of_trans" id="pro_mode_of_trans" class="form-control" maxlength="100" placeholder="Mode of Transport" value="<?php echo $obj->pro_mode_of_trans; ?>" />
+                                                    <input type="text" name="pro_mode_of_trans" id="pro_mode_of_trans" class="form-control" maxlength="100" placeholder="Mode of Transport" value="<?php echo fnV($obj->pro_mode_of_trans); ?>" />
                                                 </div>
                                                 <label class="col-lg-1 col-form-label">Vehicle No. <span class="text-mandatory"></span></label>
                                                 <div class="col-lg-3">
-                                                    <input type="text" name="pro_vechicle_no" id="pro_vechicle_no" class="form-control" maxlength="75" placeholder="Vehicle No." value="<?php echo $obj->pro_vechicle_no; ?>" />
+                                                    <input type="text" name="pro_vechicle_no" id="pro_vechicle_no" class="form-control" maxlength="75" placeholder="Vehicle No." value="<?php echo fnV($obj->pro_vechicle_no); ?>" />
                                                 </div>
                                                 <label class="col-lg-1 col-form-label">Transport Charges Type <span class="text-mandatory"> *</span></label>
                                                 <div class="col-lg-3">
@@ -286,7 +286,7 @@ if (isset($_REQUEST['pro_id'])) {
                                                         <option value="2">Paid</option>
                                                     </select>
                                                     <script>
-                                                        document.thisForm.pro_trans_charge.value = "<?php echo $obj->pro_trans_charge; ?>";
+                                                        document.thisForm.pro_trans_charge.value = "<?php echo fnV($obj->pro_trans_charge); ?>";
                                                     </script>
                                                 </div>
                                             </div>
@@ -609,7 +609,7 @@ if (isset($_REQUEST['pro_id'])) {
                                             <INPUT class="btn btn-custom mr-2" type="submit" name="SAVE" value="Generate Proforma">
                                             <INPUT class="btn btn-light mr-2" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
                                         <?php } else { ?>
-                                            <input type="hidden" name="txtHid" value="<?php echo $_REQUEST['pro_id']; ?>">
+                                            <input type="hidden" name="txtHid" value="<?php echo fnV($_REQUEST['pro_id']); ?>">
                                             <INPUT class="btn btn-light mr-2" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
                                         <?php } ?>
 

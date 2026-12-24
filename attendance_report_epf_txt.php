@@ -12,9 +12,9 @@ $conn = new dbconnect();
 $dbconn= new dbhandler();
 // 2026-10-15 only issued salaries - a revoked one stays in the table with status 0
 
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
 
 ?>
 <table class="table table-bordered">

@@ -159,7 +159,7 @@ $tot_days = "SELECT * FROM tbl_month_master WHERE month_master_status = 1 AND mo
 
                                                         </div>
                                                         <script>
-                                                            document.thisform.month_id.value = "<?php echo $_REQUEST['month_id']; ?>";
+                                                            document.thisform.month_id.value = "<?php echo fnV($_REQUEST['month_id']); ?>";
                                                         </script>
 
                                                         <div class="col-lg-4">
@@ -170,7 +170,7 @@ $tot_days = "SELECT * FROM tbl_month_master WHERE month_master_status = 1 AND mo
                                                                 echo $dbconn->fnFillComboFromTable_Where("emp_id", "emp_name", "mst_employee", "bio_id", " WHERE bio_id > 0 ") ?>
                                                             </select>
                                                             <script>
-                                                                document.thisform.emp_id.value = "<?php echo $_REQUEST['emp_id']; ?>";
+                                                                document.thisform.emp_id.value = "<?php echo fnV($_REQUEST['emp_id']); ?>";
                                                             </script>
                                                         </div>
 

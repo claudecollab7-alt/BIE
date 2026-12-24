@@ -208,7 +208,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                                             ?>
                                                                         </select>
                                                                         <script>
-                                                                            document.thisForm.sal_id.value = "<?php echo $obj->sal_id; ?>";
+                                                                            document.thisForm.sal_id.value = "<?php echo fnV($obj->sal_id); ?>";
                                                                         </script>
                                                                     </div>
                                                                 </div>
@@ -216,14 +216,14 @@ if ($_REQUEST['emp_id'] != '') {
                                                                     <label class="col-lg-5 col-form-label"><b>Current CTC </b></label>
                                                                     <div class="col-lg-7" style="padding-top:10px;">
                                                                         <lable>Rs.<span name="curr" id="curr"></span></lable>
-                                                                        <input type="hidden" name="emp_ctc_old" id="emp_ctc_old" value="<?php echo $obj->emp_ctc; ?>">
+                                                                        <input type="hidden" name="emp_ctc_old" id="emp_ctc_old" value="<?php echo fnV($obj->emp_ctc); ?>">
                                                                     </div>
                                                                 </div>
                                                                 <div class="form-group row pt-2" id="">
                                                                     <label class="col-lg-5 col-form-label"><b>New CTC <span class=""></span></b></label>
                                                                     <div class="col-lg-7">
                                                                         <div class="input-group">
-                                                                            <input class="col-lg-7 form-control" type="text" name="emp_ctc" id="emp_ctc" onkeypress="return event.charCode >= 48 && event.charCode <= 57" maxlength="6" value="<?php echo $obj->emp_ctc; ?>" />
+                                                                            <input class="col-lg-7 form-control" type="text" name="emp_ctc" id="emp_ctc" onkeypress="return event.charCode >= 48 && event.charCode <= 57" maxlength="6" value="<?php echo fnV($obj->emp_ctc); ?>" />
                                                                             <span class="col-lg-5 input-group-prepend form-control" name="period" id="period">
                                                                                 <!-- <input class=" " type="text" name="" id="" value=""/> -->
                                                                             </span>
@@ -233,13 +233,13 @@ if ($_REQUEST['emp_id'] != '') {
                                                                 <div class="form-group row  pt-2">
                                                                     <label class="col-lg-5 col-form-label"><b>OT Salary / Hour <span class="text-mandatory">*</span></b></label>
                                                                     <div class="col-lg-7">
-                                                                        <input class=" form-control" type="text" name="emp_ot_sal" id="emp_ot_sal" onkeypress="return event.charCode >= 48 && event.charCode <= 57" maxlength="5" value="<?php echo $obj->emp_ot_sal; ?>" />
+                                                                        <input class=" form-control" type="text" name="emp_ot_sal" id="emp_ot_sal" onkeypress="return event.charCode >= 48 && event.charCode <= 57" maxlength="5" value="<?php echo fnV($obj->emp_ot_sal); ?>" />
                                                                     </div>
                                                                 </div>
                                                                 <div class="form-group row  pt-2">
                                                                     <label class="col-lg-5 col-form-label"><b>Leave with Pay <span class="text-mandatory">*</span></b></label>
                                                                     <div class="col-lg-7">
-                                                                        <input class=" form-control" type="text" name="emp_cl" id="emp_cl" onkeypress="return event.charCode >= 48 && event.charCode <= 57" maxlength="4" value="<?php echo $obj->emp_cl; ?>" />
+                                                                        <input class=" form-control" type="text" name="emp_cl" id="emp_cl" onkeypress="return event.charCode >= 48 && event.charCode <= 57" maxlength="4" value="<?php echo fnV($obj->emp_cl); ?>" />
                                                                     </div>
                                                                 </div>
                                                                 <div class="form-group row  pt-2">
@@ -270,7 +270,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                             <?php if ($_REQUEST["emp_id"] != '' && $obj->rec_del_status == 1) { ?>
                                                                 <INPUT class="btn btn-info" type="submit" name="UPDATE" id="submit" value="Update">
                                                                 <INPUT class="btn btn-light" type="button" name="Cancel" value="Cancel" onClick="javascript:history.go(-1);">
-                                                                <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['emp_id']; ?>">
+                                                                <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['emp_id']); ?>">
                                                             <?php } ?>
                                                         </div>
                                                     </div>

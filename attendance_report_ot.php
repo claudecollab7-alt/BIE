@@ -130,7 +130,7 @@ if ($_REQUEST['month_id'] == '') {
 
                                                         </div>
                                                         <script>
-                                                            document.thisform.month_id.value = "<?php echo $_REQUEST['month_id']; ?>";
+                                                            document.thisform.month_id.value = "<?php echo fnV($_REQUEST['month_id']); ?>";
                                                         </script>
 
                                                         <div class="col-lg-2">

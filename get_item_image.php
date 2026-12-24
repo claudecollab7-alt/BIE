@@ -1,6 +1,9 @@
 <?PHP
-
+session_start();
 require_once("inc/common/userclass.php");
+isAdmin();
+// 2026-12-25 switched off: a one-time copy of the item pictures from Benzear, it opened without a login
+die('This one-time copy is already done and is switched off.');
 
 
 $conn = new dbconnect();

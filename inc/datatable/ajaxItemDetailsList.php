@@ -13,9 +13,9 @@ $dbconn = new dbhandler();
 // 2026-10-27 search / sort input through fnSqlText / fnSqlColumn / fnSqlDir - a ' in a search box broke the query
 // 2026-10-13 edit / price / branch / delete links for creators in Task Settings (ITEM C) - was admin at head office
 // 2026-10-16 principal filter; brand / principal as numbers and the search text quoted - they went into the sql as typed
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
 
 
 ## Read values

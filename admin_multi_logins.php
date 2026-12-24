@@ -208,7 +208,7 @@ if(isset($_POST['SAVE']))
 						<!-- Basic datatable -->
 						<form name='thisForm' class="form-horizontal" method='POST' action="" onSubmit="return fnValidate();" enctype="multipart/form-data">
 							<?php csrf_fields('admin_multi_logins'); ?>
-							<input type="hidden" name="item_id" id="item_id" value="<?php echo $_REQUEST['item_id']; ?>">
+							<input type="hidden" name="item_id" id="item_id" value="<?php echo fnV($_REQUEST['item_id']); ?>">
 							
 							<input type="hidden" class="form-control" placeholder="" name="txt_username" id = "txt_username">
 							<input type="hidden" class="form-control" placeholder="" name="txt_userpwd" id="txt_userpwd">
@@ -242,7 +242,7 @@ if(isset($_POST['SAVE']))
                                                 ?>
                                             </select>
                                             <script>
-                                                document.thisForm.supp_id.value = "<?php echo $obj->supp_id; ?>";
+                                                document.thisForm.supp_id.value = "<?php echo fnV($obj->supp_id); ?>";
                                             </script>
 										</div>
 									</div>

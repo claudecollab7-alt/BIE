@@ -658,7 +658,7 @@ if (isset($_REQUEST['item_id']) && $_REQUEST['item_id'] != "") {
 
 											</select>
 											<script>
-												document.thisForm.item_type.value = "<?php echo $obj->item_type; ?>";
+												document.thisForm.item_type.value = "<?php echo fnV($obj->item_type); ?>";
 											</script>
 										</div>
 
@@ -670,7 +670,7 @@ if (isset($_REQUEST['item_id']) && $_REQUEST['item_id'] != "") {
 												echo $dbconn->fnFillComboFromTable_Where("item_group_id", "item_group_name", "tbl_item_group", "item_group_id", " WHERE status = 1"); ?>
 											</select>
 											<script>
-												document.thisForm.item_group_id.value = "<?php echo $obj->item_group_id; ?>";
+												document.thisForm.item_group_id.value = "<?php echo fnV($obj->item_group_id); ?>";
 											</script>
 										</div>
 									</div>
@@ -684,7 +684,7 @@ if (isset($_REQUEST['item_id']) && $_REQUEST['item_id'] != "") {
 												echo $dbconn->fnFillComboFromTable_Where("principal_id", "IF(principal_code = '', principal_name, CONCAT(principal_name, ' - ', principal_code))", "mst_principal", "principal_id", " WHERE principal_status = 1"); ?>
 											</select>
 											<script>
-												document.thisForm.item_principal.value = "<?php echo $obj->item_principal; ?>";
+												document.thisForm.item_principal.value = "<?php echo fnV($obj->item_principal); ?>";
 											</script>
 
 										</div>
@@ -697,7 +697,7 @@ if (isset($_REQUEST['item_id']) && $_REQUEST['item_id'] != "") {
 												echo $dbconn->fnFillComboFromTable_Where("division_id", "division_name", "mst_division", "division_id", " WHERE division_status = 1"); ?>
 											</select>
 											<script>
-												document.thisForm.item_division.value = "<?php echo $obj->item_division; ?>";
+												document.thisForm.item_division.value = "<?php echo fnV($obj->item_division); ?>";
 											</script>
 
 										</div>
@@ -712,18 +712,18 @@ if (isset($_REQUEST['item_id']) && $_REQUEST['item_id'] != "") {
 
 											<label class="col-lg-2 col-form-label">Purchase Code<span class="text-mandatory"> *</span></label>
 											<div class="col-lg-4">
-												<input type="text" name="item_purchase_code" id="item_purchase_code" class="form-control" maxlength="40" placeholder="Enter Purchase Code" value="<?php echo $obj->item_purchase_code; ?>">
+												<input type="text" name="item_purchase_code" id="item_purchase_code" class="form-control" maxlength="40" placeholder="Enter Purchase Code" value="<?php echo fnV($obj->item_purchase_code); ?>">
 											</div>
 										</div>
 									</div>
 									<div class="form-group row pt-2">
 										<label class="col-lg-2 col-form-label">Sales Item Code<span class="text-mandatory"> *</span></label>
 										<div class="col-lg-4">
-											<input type="text" class="form-control" name="item_code" id="item_code" maxlength="40" value="<?php echo $obj->item_code; ?>" placeholder="Enter Code">
+											<input type="text" class="form-control" name="item_code" id="item_code" maxlength="40" value="<?php echo fnV($obj->item_code); ?>" placeholder="Enter Code">
 										</div>
 										<label class="col-lg-2 col-form-label">Supplier Item Code</label>
 										<div class="col-lg-4">
-											<input type="text" class="form-control" name="supp_item_code" id="supp_item_code" maxlength="40" value="<?php echo $obj->supp_item_code; ?>" placeholder="Enter Code">
+											<input type="text" class="form-control" name="supp_item_code" id="supp_item_code" maxlength="40" value="<?php echo fnV($obj->supp_item_code); ?>" placeholder="Enter Code">
 										</div>
 									</div>
 									<div class="form-group row pt-2">
@@ -767,7 +767,7 @@ if (isset($_REQUEST['item_id']) && $_REQUEST['item_id'] != "") {
 
 											</select>
 											<script>
-												document.thisForm.current_supp_id.value = "<?php echo $obj->current_supp_id; ?>";
+												document.thisForm.current_supp_id.value = "<?php echo fnV($obj->current_supp_id); ?>";
 											</script>
 										</div>
 									</div>
@@ -784,7 +784,7 @@ if (isset($_REQUEST['item_id']) && $_REQUEST['item_id'] != "") {
 													echo $dbconn->fnFillComboFromTable_Where("uom_id", "uom_name", "mst_uom", "uom_id", " WHERE uom_status = 1"); ?>
 												</select>
 												<script>
-													document.thisForm.item_uom.value = "<?php echo $obj->item_uom; ?>";
+													document.thisForm.item_uom.value = "<?php echo fnV($obj->item_uom); ?>";
 												</script>
 											</div>
 										<?php } ?>
@@ -834,7 +834,7 @@ if (isset($_REQUEST['item_id']) && $_REQUEST['item_id'] != "") {
 												echo $dbconn->fnFillComboFromTable_Where("brand_id", "brand_name", "mst_brand", "brand_id", " WHERE brand_status = 1"); ?>
 											</select>
 											<script>
-												document.thisForm.item_brand_make.value = "<?php echo $obj->item_brand_make; ?>";
+												document.thisForm.item_brand_make.value = "<?php echo fnV($obj->item_brand_make); ?>";
 											</script>
 										</div>
 										<label class="col-lg-2 col-form-label">Category<span class="text-mandatory"> *</span></label>
@@ -846,7 +846,7 @@ if (isset($_REQUEST['item_id']) && $_REQUEST['item_id'] != "") {
 												echo $dbconn->fnFillComboFromTable_Where("category_id", "category_name", "mst_category", "category_id", " WHERE category_status = 1"); ?>
 											</select>
 											<script>
-												document.thisForm.item_category.value = "<?php echo $obj->item_category; ?>";
+												document.thisForm.item_category.value = "<?php echo fnV($obj->item_category); ?>";
 											</script>
 										</div>
 
@@ -862,12 +862,12 @@ if (isset($_REQUEST['item_id']) && $_REQUEST['item_id'] != "") {
 												echo $dbconn->fnFillComboFromTable_Where("color_id", "color_name", "mst_color", "color_id", " WHERE color_status = 1"); ?>
 											</select>
 											<script>
-												document.thisForm.item_color.value = "<?php echo $obj->item_color; ?>";
+												document.thisForm.item_color.value = "<?php echo fnV($obj->item_color); ?>";
 											</script>
 										</div>
 										<label class="col-lg-2 col-form-label">Model No</label>
 										<div class="col-lg-4">
-											<input type="text" name="item_model_manufac" id="item_model_manufac" class="form-control" maxlength="50" placeholder="Enter Manufacturing Model" value="<?php echo $obj->item_model_manufac; ?>">
+											<input type="text" name="item_model_manufac" id="item_model_manufac" class="form-control" maxlength="50" placeholder="Enter Manufacturing Model" value="<?php echo fnV($obj->item_model_manufac); ?>">
 										</div>
 
 
@@ -889,13 +889,13 @@ if (isset($_REQUEST['item_id']) && $_REQUEST['item_id'] != "") {
 										<div class="form-group row pt-2 hide_price">
 											<label class="col-lg-2 col-form-label">Item Price <span class="text-mandatory"> *</span></label>
 											<div class="col-lg-4">
-												<input type="text" class="form-control" name="item_price" id="item_price" maxlength="9" value="<?php echo $obj->item_price; ?>" onkeypress="return isNumberKey_With_Dot(event)" placeholder="Enter Price">
+												<input type="text" class="form-control" name="item_price" id="item_price" maxlength="9" value="<?php echo fnV($obj->item_price); ?>" onkeypress="return isNumberKey_With_Dot(event)" placeholder="Enter Price">
 											</div>
 											<label class="col-lg-2 col-form-label">Item Discount</label>
 											<div class="col-lg-4">
 												<div class="input-group">
 													<span class="input-group-append">
-														<input type="text" class="form-control number_only" name="item_discount" id="item_discount" maxlength="9" value="<?php echo $obj->item_discount; ?>" placeholder="Enter Discount" onkeypress="return isNumberKey_With_Dot(event)">
+														<input type="text" class="form-control number_only" name="item_discount" id="item_discount" maxlength="9" value="<?php echo fnV($obj->item_discount); ?>" placeholder="Enter Discount" onkeypress="return isNumberKey_With_Dot(event)">
 														<span class="input-group-text">%</span>
 													</span>
 												</div>
@@ -924,13 +924,13 @@ if (isset($_REQUEST['item_id']) && $_REQUEST['item_id'] != "") {
 										<div class="form-group row pt-2 hide_price">
 											<label class="col-lg-2 col-form-label">Cost Price<span class="text-mandatory"> *</span></label>
 											<div class="col-lg-4">
-												<input type="text" class="form-control number_only" name="item_cost_price" id="item_cost_price" value="<?php echo $obj->item_cost_price; ?>" readonly tabindex="-1" placeholder="Enter Cost Price" onkeypress="return isNumberKey_With_Dot(event)">
+												<input type="text" class="form-control number_only" name="item_cost_price" id="item_cost_price" value="<?php echo fnV($obj->item_cost_price); ?>" readonly tabindex="-1" placeholder="Enter Cost Price" onkeypress="return isNumberKey_With_Dot(event)">
 											</div>
 											<label class="col-lg-2 col-form-label">Margin (%)<span class="text-mandatory"> *</span></label>
 											<div class="col-lg-4">
 												<div class="input-group">
 													<span class="input-group-append">
-														<input type="text" class="form-control" name="margin_percent" id="margin_percent" maxlength="9" value="<?php echo $obj->margin_percent; ?>" placeholder="Enter Margin" onKeyPress="return isNumberKey_With_Dot(event)" />
+														<input type="text" class="form-control" name="margin_percent" id="margin_percent" maxlength="9" value="<?php echo fnV($obj->margin_percent); ?>" placeholder="Enter Margin" onKeyPress="return isNumberKey_With_Dot(event)" />
 													</span>
 													<span class="input-group-text">%</span>
 												</div>
@@ -943,22 +943,22 @@ if (isset($_REQUEST['item_id']) && $_REQUEST['item_id'] != "") {
 												<label class="col-form-label">MSQ</label>
 											</div>
 											<div class="col-lg-4">
-												<input type="text" class="form-control number_only" name="item_min_qty" id="item_min_qty" value="<?php echo $obj->item_min_qty; ?>" placeholder="Enter Minimum Sales Order Quantity" onkeypress="return isNumberKey_With_Dot(event)">
+												<input type="text" class="form-control number_only" name="item_min_qty" id="item_min_qty" value="<?php echo fnV($obj->item_min_qty); ?>" placeholder="Enter Minimum Sales Order Quantity" onkeypress="return isNumberKey_With_Dot(event)">
 											</div>
 											<label class="col-lg-2 col-form-label">Selling Price <span class="text-mandatory"> *</span></label>
 											<div class="col-lg-4">
-												<input type="text" class="form-control " name="item_selling_price" id="item_selling_price" maxlength="" value="<?php echo $obj->item_selling_price; ?>" onkeypress="return isNumberKey_With_Dot(event)" placeholder="Enter Selling Price">
+												<input type="text" class="form-control " name="item_selling_price" id="item_selling_price" maxlength="" value="<?php echo fnV($obj->item_selling_price); ?>" onkeypress="return isNumberKey_With_Dot(event)" placeholder="Enter Selling Price">
 											</div>
 
 										</div>
 										<div class="form-group row pt-2">
 											<label class="col-lg-2 col-form-label">MOQ</label>
 											<div class="col-lg-4">
-												<input type="text" class="form-control number_only" name="item_order_min_qty" id="item_order_min_qty" value="<?php echo $obj->item_order_min_qty; ?>" placeholder="Enter Minimum Order Quantity" onkeypress="return isNumberKey_With_Dot(event)">
+												<input type="text" class="form-control number_only" name="item_order_min_qty" id="item_order_min_qty" value="<?php echo fnV($obj->item_order_min_qty); ?>" placeholder="Enter Minimum Order Quantity" onkeypress="return isNumberKey_With_Dot(event)">
 											</div>
 											<label class="col-lg-2 col-form-label">MAQ</label>
 											<div class="col-lg-4">
-												<input type="text" class="form-control number_only" name="item_max_qty" id="item_max_qty" value="<?php echo $obj->item_max_qty; ?>" placeholder="Enter Maximum Order Quantity" onkeypress="return isNumberKey_With_Dot(event)">
+												<input type="text" class="form-control number_only" name="item_max_qty" id="item_max_qty" value="<?php echo fnV($obj->item_max_qty); ?>" placeholder="Enter Maximum Order Quantity" onkeypress="return isNumberKey_With_Dot(event)">
 											</div>
 
 										</div>
@@ -967,7 +967,7 @@ if (isset($_REQUEST['item_id']) && $_REQUEST['item_id'] != "") {
 									<div class="form-group row pt-2">
 										<!--<label class="col-lg-2 col-form-label">Current Stock</label>
 										<div class="col-lg-4">
-											<input type="text" class="form-control number_only" name="item_curr_stock" id="item_curr_stock number_only" value="<?php echo $obj->item_curr_stock; ?>" placeholder="Enter Current Stock">
+											<input type="text" class="form-control number_only" name="item_curr_stock" id="item_curr_stock number_only" value="<?php echo fnV($obj->item_curr_stock); ?>" placeholder="Enter Current Stock">
 										</div>-->
 
 										<?php if ($_REQUEST['item_id'] == '') { ?>
@@ -980,7 +980,7 @@ if (isset($_REQUEST['item_id']) && $_REQUEST['item_id'] != "") {
 													echo $dbconn->fnFillComboFromTable_Where("hsn_id", "CONCAT(hsn_code,' - ',igst,'%')", "mst_hsn", "hsn_id", " WHERE hsn_status = 1"); ?>
 												</select>
 												<script>
-													document.thisForm.item_hsn.value = "<?php echo $obj->item_hsn; ?>";
+													document.thisForm.item_hsn.value = "<?php echo fnV($obj->item_hsn); ?>";
 												</script>
 											</div>
 
@@ -989,14 +989,14 @@ if (isset($_REQUEST['item_id']) && $_REQUEST['item_id'] != "") {
 										<div class="form-group">
 											<div class="col-lg-12">
 												<input type="file" id="item_image" name="item_image">
-												<input type="hidden" name="hide_item_image" value="<?php echo $obj->item_image; ?>">
+												<input type="hidden" name="hide_item_image" value="<?php echo fnV($obj->item_image); ?>">
 											</div>
 										</div>
 									</div>
 									<div class="form-group row pt-2">
 										<label class="col-lg-2 col-form-label">Remarks</label>
 										<div class="col-lg-8">
-											<input type="text" class="form-control" name="item_remarks" id="item_remarks" value="<?php echo $obj->item_remarks; ?>" maxlength="100" placeholder="Enter Remarks">
+											<input type="text" class="form-control" name="item_remarks" id="item_remarks" value="<?php echo fnV($obj->item_remarks); ?>" maxlength="100" placeholder="Enter Remarks">
 										</div>
 									</div>
 								</div>
@@ -1005,7 +1005,7 @@ if (isset($_REQUEST['item_id']) && $_REQUEST['item_id'] != "") {
 									<?php if ($_REQUEST["item_id"] != '') { ?>
 										<INPUT class="btn btn-info" type="submit" name="UPDATE" value="UPDATE">
 										<INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
-										<input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['item_id']; ?>">
+										<input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['item_id']); ?>">
 									<?php } else { ?>
 										<INPUT class="btn btn-info" type="submit" name="SAVE" value="SAVE">
 										<INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">

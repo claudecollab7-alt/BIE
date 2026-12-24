@@ -965,7 +965,7 @@ if ($obj->branch_id > 0) {
                             <?php if (($obj->so_verify_status == 1) && $obj->so_status == 1 && fnTaskCan('SALES_ORDER', 'A', $obj->bie_branch_id)) { ?>
                             <div class="card-footer text-center">
 
-                                <input type="hidden" name="so_id" id="so_id" value="<?php echo $_REQUEST['so_id']; ?>" />
+                                <input type="hidden" name="so_id" id="so_id" value="<?php echo fnV($_REQUEST['so_id']); ?>" />
                                 <INPUT class="btn btn-custom" type="button" id="APPROVE" name="APPROVE" value="Approve">
                                 <INPUT class="btn btn-danger" type="button" id="REJECT" name="REJECT" value="Reject">
                                 
