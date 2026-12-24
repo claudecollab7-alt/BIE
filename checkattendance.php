@@ -97,7 +97,7 @@ if (isset($_POST['UPDATE']) || isset($_POST['ADD'])) {
                 <div class="row">
                     <div class="col-md-12">
 
-                        <form name="thisForm" class="form-horizontal" method='POST' action="checkattendance.php" onSubmit="return fnValidate();" enctype="multipart/form-data">
+                        <form name="thisForm" class="form-horizontal" method='POST' action="checkattendance.php" enctype="multipart/form-data">
                         	<?php csrf_fields('checkattendance'); ?>
                             <fieldset>
                                 <div class="card">

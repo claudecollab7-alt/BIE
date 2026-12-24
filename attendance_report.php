@@ -114,7 +114,7 @@ $tot_days = "SELECT * FROM tbl_month_master WHERE month_master_status = 1 AND mo
                 <div class="row">
                     <div class="col-md-12">
 
-                        <form name="thisform" class="form-horizontal" method='POST' action="attendance_report.php" onSubmit="return fnValidate();" enctype="multipart/form-data">
+                        <form name="thisform" class="form-horizontal" method='POST' action="attendance_report.php" enctype="multipart/form-data">
 
                         <?php
                         	$dateObj   = DateTime::createFromFormat('m', $month_id);

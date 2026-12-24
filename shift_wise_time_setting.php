@@ -112,7 +112,7 @@ if (isset($_REQUEST['shift_id'])) {
                 <div class="row">
                     <div class="col-md-12">
 
-                        <form name="thisform" class="form-horizontal" method='POST' action="shift_wise_time_setting.php" onSubmit="return fnValidate();" enctype="multipart/form-data">
+                        <form name="thisform" class="form-horizontal" method='POST' action="shift_wise_time_setting.php" enctype="multipart/form-data">
                             <?php csrf_fields('shift_wise'); ?>
                             <fieldset>
                                 <div class="card">

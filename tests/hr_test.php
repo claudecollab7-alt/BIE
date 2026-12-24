@@ -110,6 +110,15 @@ check('day saved once, minutes right', $na() == 1 && told($html, 'already exists
 $att(array('UPDATE' => 1, 'attn_id' => $t->attn_id, 'check_in_time' => '08:50', 'check_out_time' => '18:00', 'is_ot' => 1));
 $t = row("SELECT * FROM tbl_attendance WHERE emp_id = $id");
 check('day corrected', $t->early_in == 10 && $t->late_in == 0 && $t->late_out == 30 && $t->work_time == 550 && $t->is_ot == 1);
+$bad = array();
+foreach (array('add', 'update') as $k) {
+	$html = $admin->post("inc/cis_ajax/jquery_modal_employee_atte_$k.php", array('id' => $id, 'attn_id' => $t->attn_id, 'date' => $day, 'month' => $month, 'year' => $year));
+	if (!preg_match('/name="csrf_token" value="([^"]+)".*?name="form_token" value="([^"]+)"/s', $html, $m)) {
+		$bad[] = $k;
+	}
+}
+$admin->post('checkattendance.php', array('csrf_token' => $m[1], 'form_token' => $m[2], 'UPDATE' => 1, 'attn_id' => $t->attn_id, 'emp_id' => $id, 'month_id' => $month, 'atten_year' => $year, 'check_in_time' => '09:00', 'check_out_time' => '17:30', 'is_ot' => 1));
+check('the add and the correct box can be saved', !$bad && val("SELECT work_time FROM tbl_attendance WHERE attn_id = $t->attn_id") == 510 && strpos($html, 'checked') !== false, implode(' ', $bad));
 $other = row("SELECT attn_id, check_in FROM tbl_attendance WHERE emp_id <> $id ORDER BY attn_id DESC LIMIT 1");
 $att(array('UPDATE' => 1, 'attn_id' => $other->attn_id, 'check_in_time' => '01:11', 'check_out_time' => '18:00'));
 check('the day of another employee is not changed', val("SELECT check_in FROM tbl_attendance WHERE attn_id = $other->attn_id") == $other->check_in);

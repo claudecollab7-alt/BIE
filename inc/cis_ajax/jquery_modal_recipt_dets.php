@@ -31,7 +31,7 @@ $recno = '
 		<label class="" style="text-align:left;">Receipt Details of - <b>'.(leadingZeros($so_slno, 3)) .'</b></label>
     </div>
 	<div class="col-lg-5">
-		<label class="" style="text-align:right;">SO Amt : <b>'.(number_format($inv_netamt, 2)) .'</b></label>
+		<label class="" style="text-align:right;">SO Amt : <b>'.(number_format((float)$inv_netamt, 2)) .'</b></label>
 	</div>
 
 <div>';

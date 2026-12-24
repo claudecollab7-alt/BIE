@@ -142,7 +142,7 @@ else
                                 </div>
                             </div>
 
-                            <form name="rptForm" action="" method="POST" onSubmit="return fnValidate();">
+                            <form name="rptForm" action="" method="POST">
                                 <div class="card-body pt-2 pb-5">
                                     <div class="form-group row">
 

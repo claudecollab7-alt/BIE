@@ -6,6 +6,7 @@ session_start();
 require_once("../common/dbconnect.php");
 require_once("../common/functions.php");
 require_once("../common/dbhandler.php");
+require_once("../common/csrf.php");
 
 // ini_set('display_errors', '1');
 // ini_set('display_startup_errors', '1');
@@ -34,6 +35,8 @@ $check_in =  $dbconn->GetSingleReconrd("tbl_attendance","check_in","status = '1'
 
 $check_out = $dbconn->GetSingleReconrd("tbl_attendance","check_out","status = '1' AND attn_id = '".$attn_id."' AND emp_id",$emp_id);
 
+$is_ot = $dbconn->GetSingleReconrd("tbl_attendance","is_ot","attn_id",(int)$attn_id);	// 2026-12-25 the tick was lost at every correction
+
 $body ='';
 
 $header='<div class="row">
@@ -42,7 +45,10 @@ $header='<div class="row">
 			</div>
         </div>';
 
-$body .= '<form name="thisForm" class="form-horizontal" method="POST" action="checkattendance.php" onSubmit="returnfnValidate();" enctype="multipart/form-data">
+ob_start();
+csrf_fields('checkattendance');	// 2026-12-25 the form had no token, so every save was refused as "already submitted"
+$token = ob_get_clean();
+$body .= '<form name="thisForm" class="form-horizontal" method="POST" action="checkattendance.php" enctype="multipart/form-data">' . $token . '
 	<fieldset class=" pt-1">
 		<div class="card">
 			<div class = "row  ml-0 mr-0 pt-1 pb-1 pl-2 pr-2" style="background-color:#E0E0E0">
@@ -95,7 +101,7 @@ $body .='				</div>
 									<label class="">Is Over Time  </label>
 								</div>
 								<div class="col-lg-7 " >
-									<input type="checkbox" class="" name="is_ot" id="is_ot" />
+									<input type="checkbox" class="" name="is_ot" id="is_ot" ' . ($is_ot == 1 ? 'checked ' : '') . '/>
 								</div>
 							</div>
 						</div>

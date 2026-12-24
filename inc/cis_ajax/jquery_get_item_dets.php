@@ -12,9 +12,9 @@ $dbconn= new dbhandler();
 // error_reporting(E_ALL);
 
 //$q = strtolower($_GET["q"]);
-$item_id = $_POST['item_id'];
+$item_id = (int)$_POST['item_id'];	// 2026-12-25 no item or qty chosen stopped it
 $supp_id = $_POST['supp_id'];
-$qty = $_POST['si_qty'];
+$qty = (float)$_POST['si_qty'];
 $SQL = "SELECT * FROM tbl_item_details  WHERE item_id=".$item_id." ";
 
 $result = $conn->query($SQL);

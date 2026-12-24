@@ -77,7 +77,7 @@ if ($_REQUEST['month_id'] == '') {
                 <div class="row">
                     <div class="col-md-12">
 
-                        <form name="thisform" class="form-horizontal" method='POST' action="attendance_new.php" onSubmit="return fnValidate();" enctype="multipart/form-data">
+                        <form name="thisform" class="form-horizontal" method='POST' action="attendance_new.php" enctype="multipart/form-data">
                             <fieldset>
                                 <div class="card">
                                     <div class="card-header bg-pgheader text-white header-elements-inline">

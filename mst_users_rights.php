@@ -73,7 +73,7 @@ if(isset($_POST['UPDATE']))
 		$_SESSION['_msg_err'] = "Not saved because of an error. It is recorded in the error log..!";
 	}
 	header("location:mst_user.php");
-	//die();
+	die();	// 2026-12-25 without it the "updated" message was never seen
 
 }
 
@@ -144,7 +144,7 @@ if ($_REQUEST['id'] != ""){
 				<div class="row">
 				<div class="col-md-12">	
 					
-					<form name='thisForm' class="form-horizontal" method='POST' action=""   onSubmit="return fnValidate();">
+					<form name='thisForm' class="form-horizontal" method='POST' action="">
 						<?php csrf_fields('mst_users_rights'); ?> 
 					<input type="hidden" name="usr_id" value="<?php echo fnV($_REQUEST['usr_id']); ?>">
 						<div class="card">						

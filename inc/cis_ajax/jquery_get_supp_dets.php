@@ -15,7 +15,7 @@ $dbconn= new dbhandler();
 */
 
 
-	$supp_id = $_POST['supp_id'];
+	$supp_id = (int)$_POST['supp_id'];	// 2026-12-25
 
 	$SQL = "SELECT supp_id, supp_name, supp_add2,supp_email,supp_mobile1 FROM mst_supplier_new
 	WHERE  supp_id=".$supp_id;
