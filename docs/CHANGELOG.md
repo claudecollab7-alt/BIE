@@ -8,6 +8,31 @@ dated one-liner near the top, just above the commented-out `ini_set` lines. Deta
 
 ---
 
+## 2026-12-24 - Store Indent checked
+
+Third round of the everyday-forms bug check. No database script.
+
+**Store Indent form** (`store_indent_add.php`, rules in the new `inc/common/indent.php`)
+- Opening an indent showed today's date, and saving it changed the indent's date. It now shows and keeps its own date.
+- An indent already sent to purchase cannot be changed or deleted (it could, after PO Prepare was made from it). Another branch's indent
+  can be changed only by staff who see every branch (Task Settings, Store Indent viewer).
+- Checked at save: item, qty above zero, MOQ, unit of the item, date not in the future, at least one item, an item only once.
+  In Stock and MOQ are read on the server.
+- Adding an item that is already in the list replaces its line, as was meant; it made a second line (13 old indents have one).
+- The form was sent twice on one click. "Saved" was shown when the save failed. Two users at once could take the same number.
+- Same-time edit warning. Item Code shows the purchase code, as on the print (747 items showed another code or none).
+
+**List** (`inc/datatable/ajax_SiList.php`): deleted indents are not listed, filters are safe, row numbers go on over the pages.
+**Print** (`store_indent_print.php`): own branch, or staff who see every branch; opened without an indent it goes to the list.
+
+**Delete links** (`inc/cis_ajax/jquery_delete_records.php`): the user needs the menu right of the screen the link is on. Any staff user could
+delete a user, supplier, branch or any other master with a hand-made call. Nobody can delete the own user or, unless admin, an admin.
+`fnMenuCan` also finds menu rows saved with a line break in the page name.
+
+Tests: `tests/indent_test.php` new.
+
+---
+
 ## 2026-12-24 - PO Prepare and Purchase Order checked, save guards, Error Log and Daily Check pages
 
 Second round of the everyday-forms bug check. Run **`db/post_upload_241226_error_log_daily_check.sql`** (two menu rows).

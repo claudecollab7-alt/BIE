@@ -2,6 +2,7 @@
 ob_start();
 session_start();
 require_once("inc/common/userclass.php");
+require_once("inc/common/indent.php");
 // require_once ("inc/common/dbrowiterator.php");	
 
 isAdmin();
@@ -18,246 +19,42 @@ $dbconn = new dbhandler();
 
 //ini_set('display_errors', '1');ini_set('display_startup_errors', '1');error_reporting(E_ALL);
 
-$si_date = date("Y-m-d");
+// 2026-12-24 saves go through fnIndentSave (inc/common/indent.php): checks on the server, a sent indent is locked, same-time edit warning;
+//            the form shows the indent's own date (every edit changed it to today)
 
-if (isset($_POST['SAVE'])) {
+$si_id = isset($_REQUEST['si_id']) ? (int)$_REQUEST['si_id'] : 0;
+
+if (isset($_POST['SAVE']) || isset($_POST['UPDATE']) || isset($_POST['FINALIZE'])) {
+	$si_id = isset($_POST['SAVE']) ? 0 : (int)$_REQUEST['txtHid'];
+	$back = $si_id > 0 ? 'store_indent_add.php?si_id=' . $si_id : (isset($_POST['SAVE']) ? 'store_indent_add.php' : 'store_indent_list.php');
 	if (!csrf_check('store_indent')) {
 		csrf_fail('store_indent_list.php');
 	}
 	try {
-		db_begin($conn);
-		$_REQUEST['si_date'] = date("Y-m-d", strtotime($_REQUEST['si_date']));
-
-		$_REQUEST['si_finyr'] = $dbconn->GetSingleReconrd("mst_finyear", "finyr", "finyr_active", 1);
-		$_REQUEST['si_slno'] = $dbconn->GetMaxValue('tbl_store_indent', 'si_slno', ' branch_id="'.$_SESSION['_user_branch'].'" AND si_finyr',$_REQUEST['si_finyr']) + 1;
-        // $_REQUEST['inv_slno'] = $dbconn->GetMaxValue('tbl_invoice', 'inv_slno', 'branch_id="'.$_SESSION['_user_branch'].'" AND inv_finyr="'.$_REQUEST['inv_finyr'].'" AND 1', 1) + 1;
-
-		$si_approve_id = fnTaskDefaultUser('STORE_INDENT', 'A', $_SESSION['_user_branch']);
-		$_REQUEST['branch'] = $dbconn->GetSingleReconrd("mst_branch", "branch_code", "branch_id='".$_SESSION['_user_branch']."' AND branch_status", 1);
-
-		$_REQUEST['si_refno'] = 'SI/' . leadingZeros($_REQUEST['si_slno'], 4) . '/BIE/'.$_REQUEST['branch'].'/' . $_REQUEST['si_finyr'];
-
-		// $_REQUEST['payment_code'] = 'P'.leadingZeros($_REQUEST['payment_slno'],4);
-
-		$_REQUEST['modify_date_time'] = date('Y-m-d H:i:s');
-		$_REQUEST['modify_by'] = $_SESSION['_user_id'];
-
-		$stmt = null;
-		$stmt = $conn->prepare("INSERT INTO tbl_store_indent (si_finyr, si_slno, si_refno, si_date, supp_id, si_remarks, branch_id, si_approve_id, modify_date_time, modify_by, si_status)
-				 VALUES (:si_finyr, :si_slno, :si_refno, :si_date, :supp_id, :si_remarks, :branch_id, :si_approve_id, :modify_date_time, :modify_by, :si_status)");
-		$data = array(
-			':si_finyr' => $_REQUEST['si_finyr'],
-			':si_slno' => $_REQUEST['si_slno'],
-			':si_refno' => $_REQUEST['si_refno'],
-			':si_date' => $_REQUEST['si_date'],
-			':supp_id' => $_REQUEST['supp_id'],
-			':si_remarks' => $_REQUEST['si_remarks'],
-			':branch_id' => $_SESSION['_user_branch'],
-			':si_approve_id' => $si_approve_id,
-			':modify_date_time' => $_REQUEST['modify_date_time'],
-			':modify_by' => $_REQUEST['modify_by'],
-			':si_status' => 1
-		);
-		$stmt->execute($data);
-       
-		$last_id = $conn->lastInsertId();
-		/* ------------ SAVE tbl_po_details  -----------*/
-		// $delete_details =  "DELETE FROM tbl_purchase_order_details WHERE si_id = '" . $last_id . "'";
-		// $result = $conn->prepare($delete_details);
-		// $result->execute();
-
-        // print_r($_REQUEST);
-
-		// exit;
-		$stmt = null;
-		$stmt = $conn->prepare("INSERT INTO tbl_store_indent_details (si_id,  item_id, si_qty, item_moq, item_uom, si_unit, curr_stock) 
-	    						VALUES (:si_id, :item_id, :si_qty, :item_moq, :item_uom, :si_unit, :curr_stock)");
-
-		$row_count = fnRowCount('temp_item_id');
-		for ($n = 0; $n < $row_count; $n++) {
-
-			$data = array(
-				':si_id' => $last_id,
-				':item_id' => $_REQUEST['temp_item_id'][$n],
-				':si_qty' => $_REQUEST['temp_si_qty'][$n],
-				':item_moq' => $_REQUEST['item_moq'][$n],
-				':item_uom' => $_REQUEST['temp_item_uom'][$n],
-				':si_unit' => fnIndentUnit($dbconn, $_REQUEST['temp_si_unit'][$n], $_REQUEST['temp_item_id'][$n]),	// 2026-11-13 blank -> main unit
-				':curr_stock' => $_REQUEST['curr_stock'][$n]
-				
-			);
-			$stmt->execute($data);
-            // print_r($data);
-            // die();
+		if ($si_id == 0 && !isset($_POST['SAVE'])) {
+			throw new SaveRefused("Store Indent not found..!");
 		}
-
-		
-		db_commit($conn);
+		$refno = fnIndentSave($conn, $si_id, isset($_POST['FINALIZE']));
+		$_SESSION['_msg'] = "Store Indent " . $refno . (isset($_POST['FINALIZE']) ? " sent to purchase..!" : " saved as draft..!");
+		header("location:store_indent_list.php");
+		die();
 	} catch (Exception $e) {
-		fnLogError($e);
-		db_rollback($conn);
-		$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-		$_SESSION['_msg_err'] = $str;
+		fnSaveFail($conn, $e, $back);
 	}
-
-
-
-	$_SESSION['_msg'] = "Store Indent succesfully Saved..!";
-	header("location:store_indent_list.php");
-	die();
 }
 
-if (isset($_POST['UPDATE'])) {
-	if (!csrf_check('store_indent')) {
-		csrf_fail('store_indent_list.php');
+$si = false;
+if ($si_id > 0) {
+	$si = $conn->query("SELECT * FROM tbl_store_indent WHERE si_id = " . $si_id)->fetch(PDO::FETCH_OBJ);
+	$locked = fnIndentLocked($si);
+	if ($locked != '') {
+		$_SESSION['_msg_err'] = fnMsgText($locked);
+		header("location:store_indent_list.php");
+		die();
 	}
-	$update_id = $_REQUEST['txtHid'];
-	try {
-		db_begin($conn);
-		$_REQUEST['si_date'] = date("Y-m-d", strtotime($_REQUEST['si_date']));
-		$si_approve_id = fnTaskDefaultUser('STORE_INDENT', 'A', $_SESSION['_user_branch']);
-		$_REQUEST['modify_date_time'] = date('Y-m-d H:i:s');
-		$_REQUEST['modify_by'] = $_SESSION['_user_id'];
-		$stmt = null;
-		$stmt = $conn->prepare("UPDATE  tbl_store_indent SET si_date = :si_date, supp_id = :supp_id, si_remarks = :si_remarks, si_approve_id = :si_approve_id, 
-		 modify_date_time = :modify_date_time, modify_by = :modify_by, si_status = :si_status	WHERE si_id = :si_id");
-		$data = array(
-			':si_id' => $update_id,
-			':si_date' => $_REQUEST['si_date'],
-			':supp_id' => $_REQUEST['supp_id'],
-			':si_remarks' =>  $_REQUEST['si_remarks'],
-			':si_approve_id' => $si_approve_id,
-			':modify_date_time' => $_REQUEST['modify_date_time'],
-			':modify_by' => $_REQUEST['modify_by'],
-			':si_status' => 1
-		);
-		//':branch_id' => $_SESSION['_user_branch'],
-
-		$stmt->execute($data);
-
-		$sql =  "DELETE FROM tbl_store_indent_details WHERE si_id = '" . $update_id . "'";
-		$result = $conn->prepare($sql);
-		$result->execute();
-
-		/* details */
-		$po_value = 0;
-		for ($x = 0; $x < fnRowCount('temp_item_id'); $x++) {
-
-			echo fnRowCount('temp_item_id');
-			$item_value = $item_taxval = $item_total = 0;
-			$stmt1 = null;
-			$stmt1 = $conn->prepare("INSERT INTO tbl_store_indent_details (si_id, item_id, si_qty, item_moq, item_uom, si_unit, curr_stock) 
-				VALUES (:si_id, :item_id, :si_qty, :item_moq, :item_uom, :si_unit, :curr_stock)");
-
-
-			$data = array(
-				':si_id' => $update_id,
-				':item_id' => $_REQUEST['temp_item_id'][$x],
-				':si_qty' => $_REQUEST['temp_si_qty'][$x],
-				':item_moq' => $_REQUEST['item_moq'][$x],
-				':item_uom' => $_REQUEST['temp_item_uom'][$x],
-				':si_unit' => fnIndentUnit($dbconn, $_REQUEST['temp_si_unit'][$x], $_REQUEST['temp_item_id'][$x]),	// 2026-11-13 blank -> main unit
-				':curr_stock' => $_REQUEST['curr_stock'][$x],
-				
-			);
-
-			//print_r($data);
-			$stmt1->execute($data);
-			
-
-		}
-
-		db_commit($conn);
-	} catch (Exception $e) {
-		fnLogError($e);
-		db_rollback($conn);
-		$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-		$_SESSION['_msg_err'] = $str;
-	}
-	$_SESSION['_msg'] = "Store Indent succesfully Updated..!";
-	header("location:store_indent_list.php");
-	die();
 }
-
-if (isset($_POST['FINALIZE'])) {
-	if (!csrf_check('store_indent')) {
-		csrf_fail('store_indent_list.php');
-	}
-	$update_id = $_REQUEST['txtHid'];
-	if ($_REQUEST['txtHid'] != '' && $_REQUEST['txtHid'] > 0) {
-		try {
-			db_begin($conn);
-			$_REQUEST['si_date'] = date("Y-m-d", strtotime($_REQUEST['si_date']));
-			$si_approve_id = fnTaskDefaultUser('STORE_INDENT', 'A', $_SESSION['_user_branch']);
-			$_REQUEST['modify_date_time'] = date('Y-m-d H:i:s');
-			$_REQUEST['send_purchase_dt'] = date('Y-m-d H:i:s');
-			$_REQUEST['modify_by'] = $_SESSION['_user_id'];
-			$_REQUEST['send_purchase_by'] = $_SESSION['_user_id'];
-			$stmt = null;
-			$stmt = $conn->prepare("UPDATE  tbl_store_indent SET si_date = :si_date, si_remarks = :si_remarks, si_approve_id = :si_approve_id, 
-			modify_date_time = :modify_date_time, modify_by = :modify_by, send_purchase_by = :send_purchase_by, send_purchase_dt = :send_purchase_dt, send_purchase_status = :send_purchase_status
-			WHERE si_id = :si_id");
-			$data = array(
-				':si_id' => $update_id,
-				':si_date' => $_REQUEST['si_date'],
-				':si_remarks' =>  $_REQUEST['si_remarks'],
-				':si_approve_id' => $si_approve_id,
-				':modify_date_time' => $_REQUEST['modify_date_time'],
-				':modify_by' => $_REQUEST['modify_by'],
-				':send_purchase_by' => $_REQUEST['send_purchase_by'],
-				':send_purchase_dt' =>  $_REQUEST['modify_date_time'],
-				':send_purchase_status' => 1,
-
-			);
-           
-
-			$stmt->execute($data);
-
-			$sql =  "DELETE FROM tbl_store_indent_details WHERE si_id = '" . $update_id . "'";
-			$result = $conn->prepare($sql);
-			$result->execute();
-
-			/* details */
-			
-			for ($x = 0; $x < fnRowCount('temp_item_id'); $x++) {
-
-				//echo fnRowCount('temp_item_id');
-				$item_value = $item_taxval = $item_total = 0;
-				$stmt1 = null;
-				$stmt1 = $conn->prepare("INSERT INTO tbl_store_indent_details (si_id, item_id, si_qty, item_moq, item_uom, si_unit, curr_stock) 
-				VALUES (:si_id, :item_id, :si_qty, :item_moq, :item_uom, :si_unit, :curr_stock)");
-
-
-				$data = array(
-					':si_id' => $update_id,
-					':item_id' => $_REQUEST['temp_item_id'][$x],
-					':si_qty' => $_REQUEST['temp_si_qty'][$x],
-					':item_moq' => $_REQUEST['item_moq'][$x],
-					':item_uom' => $_REQUEST['temp_item_uom'][$x],
-                    ':si_unit' => fnIndentUnit($dbconn, $_REQUEST['temp_si_unit'][$x], $_REQUEST['temp_item_id'][$x]),	// 2026-11-13 blank -> main unit
-					':curr_stock' => $_REQUEST['curr_stock'][$x]
-					
-				);
-				
-				$stmt1->execute($data);
-                // print_r($data);
-                // die();
-				
-			}
-			db_commit($conn);
-            $_SESSION['_msg'] = "Store Indent succesfully Sent..!";
-			header("location:store_indent_list.php");
-			die();
-
-		} catch (Exception $e) {
-			fnLogError($e);
-			db_rollback($conn);
-			$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-			$_SESSION['_msg_err'] = $str;
-		}
-	}
-
-}
+$si_date = $si ? $si->si_date : date("Y-m-d");
+$si_remarks = $si ? $si->si_remarks : '';
 
 ?>
 <!DOCTYPE html>
@@ -314,6 +111,10 @@ $('#add_items').click(function() {
         if (isNull(document.thisForm.si_qty, "Quantity...!")) {
             return false;
         }
+        if (!(parseInt(item_id) > 0) || !(si_qty > 0)) {	// 2026-12-24 a typed name that is not picked from the list, or qty 0
+            alert(!(parseInt(item_id) > 0) ? "Please select the Item from the list..!" : "Please check the Quantity..!");
+            return false;
+        }
         // 2026-11-13 MOQ is in the main unit - checked only when the main unit (first in the list) is chosen
         if(si_qty < item_moq && $('#si_unit').prop('selectedIndex') <= 0)
         {
@@ -329,7 +130,7 @@ $('#add_items').click(function() {
 			arr.push(this.id);
 		});
 
-		if (jQuery.inArray(item_id, arr) != -1) {
+		if (jQuery.inArray('item' + item_id, arr) != -1) {	// 2026-12-24 row ids are item123 - adding an item again made a second line
 
 			var is_ch = 1;
 		}
@@ -344,6 +145,7 @@ $('#add_items').click(function() {
 				"item_moq": item_moq,
 				"si_qty": si_qty,
 				"si_unit": si_unit,
+				"si_id": <?php echo $si_id; ?>,
 				'mode': 'save'
 			}
 		}).done(function(msg) {
@@ -351,7 +153,7 @@ $('#add_items').click(function() {
 			if (is_ch == 0) {
 				$("#show_table tbody").append(msg);
 			} else {
-				$("#" + item_id).replaceWith(msg);
+				$("#item" + item_id).replaceWith(msg);
                 //alert(msg);
 			}
 			$("#item_id").val('');
@@ -385,9 +187,11 @@ $('#add_items').click(function() {
                     url: "inc/auto/select_store_indent_items.php",
                     dataType: "json",
                     data: {
-                        q: request.term
+                        q: request.term,
+                        si_id: <?php echo $si_id; ?>
                     },
                     beforeSend:function(){
+                        $('#item_id').val('');
                         $('#curr_stock').val('');
                         $('#item_moq').val('');
                         $('#si_qty').val('');
@@ -461,14 +265,13 @@ $('#add_items').click(function() {
            
 });
 
-function fnValidate() 
+function fnValidate()
 {
-    var rowCount = $('.table-bordered tr').length;
-        if (rowCount == "1"){
+    if ($('#show_table .temp_item_id').length == 0) {
         alert("Please add Products to this Store Indent..");
         return false;
     }
-    document.thisForm.submit();
+    return true;	// 2026-12-24 the form was sent twice on one click (submit() here and the button itself)
 }
 
 function remove_item_si_details(item_id){
@@ -533,19 +336,16 @@ $('#item' + item_id).remove();
                                 </div>
                             </div>
                                 <form name='thisForm' id="validate" class="form-horizontal" method='post' action="store_indent_add.php" onSubmit="return fnValidate();" enctype="multipart/form-data">
-                                	<?php csrf_fields('store_indent'); ?>
-                                    <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['si_id']; ?>">
-                                    <input type="hidden" name="pi_items" id="pi_items" value="-1">
-                                    <input type="hidden" name="curr_stock" id="current_stock" value="">
-                                    <input type="hidden" name="item_moq" id="items_moq" value="">
+                                	<?php csrf_fields('store_indent'); fnEditStampField($conn, 'STORE_INDENT', $si_id); ?>
+                                    <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $si_id; ?>">
                                     <!-- <input type="hidden" name="si_qty" id="si_qty" value=""> -->
                                     <!--<input type="hidden" name="manu_item_id" id="manu_item_id" value="">-->
 
                                     <fieldset>
                                         <?php
 										// echo $_SESSION['_user_branch'];
-                                            if ($_REQUEST['si_id'] != "") {
-                                                $si_no = leadingZeros($dbconn->GetSingleReconrd('tbl_store_indent', 'si_slno', 'si_id', $_REQUEST['si_id']), 4);
+                                            if ($si) {
+                                                $si_no = leadingZeros($si->si_slno, 4);
                                             } else {
                                                 // $si_no = leadingZeros($dbconn->GetMaxValue('tbl_store_indent', 'si_slno', '  1 ', 1) + 1, 4);
 												$si_finyr=$dbconn->GetSingleReconrd("mst_finyear", "finyr", "finyr_active", 1);
@@ -567,7 +367,7 @@ $('#item' + item_id).remove();
 
                                                     <label class="col-lg-1 col-form-label">Indent Date <span class="text-mandatory"> *</span></label>
                                                     <div class="col-lg-3">
-													    <input type="date" name="si_date" id="si_date" class="form-control" maxlength="75" max="<?php echo date('Y-m-d'); ?>"  value="<?php echo $si_date; ?>" placeholder="Date" />
+													    <input type="date" name="si_date" id="si_date" class="form-control" required maxlength="75" max="<?php echo date('Y-m-d'); ?>"  value="<?php echo $si_date; ?>" placeholder="Date" />
                                                     </div>
                                                 </div>
                                             </div>
@@ -632,65 +432,17 @@ $('#item' + item_id).remove();
                                                             </tr>
                                                         </thead>
                                                         <tbody>
-                                                            <?php if ($_REQUEST['si_id'] != '') {
-
-                                                                $dets_sql = "SELECT * FROM tbl_store_indent_details WHERE si_id = " . $_REQUEST['si_id'];
-                                                                $result_dets = $conn->query($dets_sql);
-                                                                $rowCnt = $result_dets->rowCount();
-                                                                if ($result_dets->rowCount() > 0) {
-                                                                    
-                                                                    while ($itm = $result_dets->fetch()) {
-                                                                        $item_desciption = $dbconn->GetSingleReconrd("tbl_item_details", "item_desciption", "item_id", $itm->item_id);
-                                                                        $item_purchase_code = $dbconn->GetSingleReconrd("tbl_item_details", "item_purchase_code", "item_id", $itm->item_id);
-                                                                        $item_code = $dbconn->GetSingleReconrd("tbl_item_details", "supp_item_code", "item_id", $itm->item_id);
-                                                                        $uom_no = $dbconn->GetSingleReconrd("tbl_item_details", "item_uom", "item_id", $itm->item_id);
-                                                                    	
-
-                                                                        if($itm->si_unit == 0 || $itm->si_unit == '' || $itm->si_unit == 'NULL'){
-                                                                            $si_uom = $dbconn->GetSingleReconrd("mst_uom","uom_name","uom_id",$uom_no);
-                                                                        }else{
-                                                                            $si_uom = $dbconn->GetSingleReconrd("mst_uom","uom_name","uom_id",$itm->si_unit);
-
-                                                                        }
-                                                                    	$si_remarks = $dbconn->GetSingleReconrd("tbl_store_indent","si_remarks","si_id",$itm->si_id);
-
-                                                                        echo '
-                                                                        <tr id="item' . $itm->item_id . '" >
-                                                                            <td>' . $item_purchase_code . '
-                                                                                <input type="hidden" class="temp_item_id" name="temp_item_id[]" value="' . $itm->item_id . '" />
-                                                                            </td>
-                                                                           <!-- <td>' . $item_code . '
-                                                                                <input type="hidden" class="item_code" name="item_code[]" value="' . $item_code . '" />
-                                                                            </td>-->
-                                                                            <td>' . $item_desciption . '
-                                                                                <input type="hidden" class="item_desciption" name="item_desciption[]" value="' . $item_desciption . '" />
-                                                                            </td>
-                                                                            <td>' . $itm->curr_stock . '
-                                                                                <input type="hidden" class="curr_stock" name="curr_stock[]" value="' . $itm->curr_stock . '" />
-                                                                            </td>
-                                                                            <td class="text-center">' .  $si_uom . '
-                                                                            <input type="hidden" class="temp_item_uom" name="temp_item_uom[]" value="' . $uom_no  . '" />
-                                                                            <input type="hidden" class="temp_si_unit" name="temp_si_unit[]" value="' . $itm->si_unit  . '" />
-                                                                            </td>
-                                                                            <td>' . $itm->item_moq . '
-                                                                                <input type="hidden" class="item_moq" name="item_moq[]" value="' . $itm->item_moq . '" />
-                                                                            </td>
-                                                                            
-                                                                            <td class="text-center">' . $itm->si_qty . '</td>
-                                                                            <input type="hidden" class="temp_si_qty" name="temp_si_qty[]" value="' . $itm->si_qty . '" />
-                                                                            </td>
-                                                                           
-                                                                            <td class="text-center">
-                                                                                <a href="javascript:remove_item_si_details(' . $itm->item_id . ');" class="" rel="' . $itm->item_id . '"  title="Remove"><i class="icon-bin bg-delete mr-2"></i></a>
-                                                                            </td>
-                                                                        </tr>';
-                                                                        
-                                                                       
-                                                                    }
-                                                                }
-                                                            }
-                                                            ?>
-													   </tbody>
+                                                            <?php
+															// 2026-12-24 saved lines and added lines through one function (fnIndentRow)
+															if ($si) {
+																foreach ($conn->query("SELECT * FROM tbl_store_indent_details WHERE si_id = " . $si_id . " ORDER BY si_details_id")->fetchAll(PDO::FETCH_OBJ) as $itm) {
+																	$item = fnIndentItem($conn, $itm->item_id, $si->branch_id);
+																	$unit = $itm->si_unit > 0 ? $itm->si_unit : $item->item_uom;
+																	echo fnIndentRow($item, $itm->si_qty, $unit, $dbconn->GetSingleReconrd("mst_uom", "uom_name", "uom_id", (int)$unit), $itm->item_moq, $itm->curr_stock);
+																}
+															}
+															?>
+                                                        </tbody>
                                                     </table>
                                                 </div>
                                             </div>
@@ -700,21 +452,19 @@ $('#item' + item_id).remove();
 
                                             <div class="form-group pl-0 col-md-12 pt-4">
                                                 <label>Remarks (if any) : <span class="text-mandatory"></span></label>
-                                                <textarea name="si_remarks" maxlength="500" id="si_remarks" class="form-control"><?php echo $si_remarks; ?></textarea>
+                                                <textarea name="si_remarks" maxlength="500" id="si_remarks" class="form-control"><?php echo htmlspecialchars((string)$si_remarks); ?></textarea>
 										    </div>
 
                                         </div>
                                         <div class="card-footer text-center">
 
-                                            <?php if ($_REQUEST["si_id"] != '') { ?>
+                                            <?php if ($si) { ?>
                                                 <INPUT class="btn btn-info" type="submit" name="UPDATE" value="UPDATE">
                                                 <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
-												<INPUT class="btn btn-success mr-2" type="submit" name="FINALIZE" value="Send to Purchase" onclick="return fnValidate();">
-                                                <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['si_id']; ?>">
+												<INPUT class="btn btn-success mr-2" type="submit" name="FINALIZE" value="Send to Purchase">
                                             <?php } else { ?>
                                                 <INPUT class="btn btn-info" type="submit" name="SAVE" value="SAVE">
                                                 <INPUT class="btn btn-light " type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
-                                                <input type="hidden" name="txtHid" value="0">
                                             <?php } ?>
 
                                         </div>

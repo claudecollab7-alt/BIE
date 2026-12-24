@@ -16,6 +16,7 @@ does not contain `test`. Do not upload this folder to the live server.
 | `php login_test.php` | Pages and data calls refuse a visitor without login or without the right |
 | `php grn_test.php` | GRN draft, save, wrong values, saving twice, branches, stock and PO status, two users on one GRN |
 | `php po_test.php` | PO Prepare, Generate PO and the PO form: wrong values, saving twice, two users at once, edit lock, prices and totals |
+| `php indent_test.php` | Store Indent: wrong values, two users at once, edit lock after sending, other branches, print, list, delete links |
 | `php admin_pages_test.php` | Error Log and Daily Check pages, changed ids in the address |
 
 Every line says `ok` or `FAIL`; the last line gives the count.

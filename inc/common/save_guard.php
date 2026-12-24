@@ -19,6 +19,7 @@ function fnEditDoc($doc)
 	$docs = array(
 		'PO' => array('id' => 'po_id', 'name' => 'PO', 'tables' => array('tbl_purchase_order', 'tbl_purchase_order_details', 'tbl_po_print_details')),
 		'PO_PREPARE' => array('id' => 'po_prepare_id', 'name' => 'PO Prepare', 'tables' => array('tbl_po_prepare', 'tbl_po_prepare_dets')),
+		'STORE_INDENT' => array('id' => 'si_id', 'name' => 'Store Indent', 'tables' => array('tbl_store_indent', 'tbl_store_indent_details')),
 		'GRN' => array('id' => 'grn_id', 'name' => 'GRN', 'tables' => array('tbl_grn', 'tbl_grn_details')),
 	);
 	return $docs[$doc];

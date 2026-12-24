@@ -121,7 +121,9 @@ class Browser
 				$v = $o ? $o->getAttribute('value') : '';
 			}
 			if (substr($n, -2) == '[]') {
-				$out[substr($n, 0, -2)][] = $v;
+				$k = substr($n, 0, -2);
+				$out[$k] = isset($out[$k]) && is_array($out[$k]) ? $out[$k] : array();
+				$out[$k][] = $v;
 			} else {
 				$out[$n] = $v;
 			}

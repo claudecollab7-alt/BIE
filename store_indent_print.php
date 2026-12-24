@@ -3,6 +3,7 @@
 ob_start();
 session_start();
 require_once("inc/common/userclass.php");
+require_once("inc/common/indent.php");
 isAdmin();
 
 //ini_set('display_errors', '1');ini_set('display_startup_errors', '1');error_reporting(E_ALL);
@@ -14,7 +15,16 @@ $po_date = date("Y-m-d");
 
 
 
-if (isset($_REQUEST['si_id'])) {
+// 2026-12-24 the own branch, or staff who see every branch; no indent = back to the list
+$_REQUEST['si_id'] = isset($_REQUEST['si_id']) ? (int)$_REQUEST['si_id'] : 0;
+$b = (int)db_value($conn, "SELECT branch_id FROM tbl_store_indent WHERE si_id = :s", array(':s' => $_REQUEST['si_id']));
+if ($b == 0 || (!fnIndentBranchOk($b) && !fnTaskCan('PO_PREPARE', 'W', $b))) {
+	$_SESSION['_msg_err'] = "Store Indent not found..!";
+	header("location:store_indent_list.php");
+	die();
+}
+
+if ($_REQUEST['si_id'] > 0) {
 
     $result = $conn->query("SELECT * FROM tbl_store_indent WHERE si_id = '" . $_REQUEST['si_id'] . "'");
     if ($result->rowCount() > 0) {
@@ -261,7 +271,7 @@ if (isset($_REQUEST['si_id'])) {
                                                         echo '<tr>
                                                                         <td colspan="1" align="center">' . $iSno . '</td>
                                                                         <td colspan="2" align="left">' . $item_pur_code . '</td>
-                                                                        <td colspan="5" align="left">' . $item_name . '</td>
+                                                                        <td colspan="5" align="left">' . htmlspecialchars((string)$item_name) . '</td>
                                                                         <td colspan="2" align="center">' . $si_uom . '</td>
                                                                         <td colspan="2" align="right">' . $pod->si_qty . '</td>
 
@@ -320,7 +330,7 @@ if (isset($_REQUEST['si_id'])) {
                                     <div class="col-md-12">
                                         <div class="form-group">
                                         <label><b>Remarks: </b></label>
-                                        <?php echo $obj->si_remarks; ?> 
+                                        <?php echo nl2br(htmlspecialchars((string)$obj->si_remarks)); ?> 
                                         </div>
                                     </div>
                                 </div>  

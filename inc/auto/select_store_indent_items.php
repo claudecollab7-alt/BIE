@@ -4,6 +4,9 @@ session_start();
 require_once("../common/dbconnect.php");
 require_once("../common/functions.php");
 require_once("../common/dbhandler.php");
+require_once("../common/access.php");
+require_once("../common/db_txn.php");
+require_once("../common/indent.php");
 require_once("item_search_lib.php");
 
 $conn = new dbconnect();
@@ -13,6 +16,9 @@ $dbconn= new dbhandler();
 
 // read what we need, then let go of the session so the next keystroke is not queued behind this one
 $branch_id = isset($_SESSION['_user_branch']) ? $_SESSION['_user_branch'] : 0;
+if (!empty($_GET['si_id'])) {
+	$branch_id = fnIndentBranch($conn, $_GET['si_id']);	// 2026-12-24 stock and MOQ of the indent's own branch
+}
 session_write_close();
 
 	if(isset($_GET["q"]))

@@ -5,12 +5,16 @@
 	require_once("../common/dbconnect.php");
 	require_once("../common/csrf.php");
 	require_once("../common/access.php");
+	require_once("../common/indent.php");
 
 	// 2026-10-13 login + csrf; only the table / column pairs the screens use, status set to 0, id bound
 	//            - it took table, column and value from the post with no login, so any row of any table could be changed
 	// 2026-10-23 a principal or brand still used by items cannot be deleted
 	// 2026-11-24 an item with stock or on this year's quotation / sales order cannot be deleted (it went blank on the DC);
 	//            item delete needs Task Settings ITEM creator, as the delete link on the list
+
+	// 2026-12-24 the user needs the menu right of the screen the delete link is on (any staff could delete a user, supplier, branch, ...);
+	//            a store indent: draft of the own branch only
 
 	fnAjaxGuard();
 
@@ -51,6 +55,24 @@
 		fnAccessDenied(true);
 	}
 
+	// table => the screens with its delete link; the masters have the page of their own name
+	$screens = array(
+		'mst_employee' => array('lst_staff.php', 'lst_labour.php'),
+		'mst_salary_setting' => array('lst_salary_package.php'),
+		'mst_supplier' => array('lst_supplier.php'),
+		'mst_supplier_new' => array('lst_supplier.php', 'lst_customers.php'),
+		'tbl_dc_package_box' => array('mst_boxtype.php'),
+		'tbl_item_details' => array('lst_item_details.php'),
+		'tbl_item_group' => array('lst_item_grouping.php'),
+		'tbl_month_master' => array('mst_month_master.php'),
+		'tbl_store_indent' => array('store_indent_list.php'),
+		'tbl_user' => array('mst_user.php'),
+	);
+	$pages = isset($screens[$table]) ? $screens[$table] : array($table . '.php');
+	if (count(array_filter($pages, 'fnMenuCan')) == 0) {
+		fnAccessDenied(true);
+	}
+
 	// masters that items point to: table => array(item column, what it is)
 	$in_use = array(
 		'mst_principal' => array('item_principal', 'principal'),
@@ -62,6 +84,21 @@
 		try
 		{
 			$conn = new dbconnect();
+			if ($table == 'tbl_user') {
+				$u = $conn->prepare("SELECT usr_type FROM tbl_user WHERE usr_id = :id");
+				$u->execute(array(':id' => $delete_id));
+				if ($delete_id == $_SESSION['_user_id'] || ($u->fetchColumn() == 'A' && !fnTaskIsAdmin())) {
+					fnAccessDenied(true);
+				}
+			}
+			if ($table == 'tbl_store_indent') {
+				$si = $conn->prepare("SELECT * FROM tbl_store_indent WHERE si_id = :id");
+				$si->execute(array(':id' => $delete_id));
+				$locked = fnIndentLocked($si->fetch(PDO::FETCH_OBJ));
+				if ($locked != '') {
+					die($locked);
+				}
+			}
 			if (isset($in_use[$table])) {
 				$used = $conn->prepare("SELECT COUNT(*) FROM tbl_item_details WHERE item_status = 1 AND `" . $in_use[$table][0] . "` = :id");
 				$used->execute(array(':id' => $delete_id));
