@@ -8,6 +8,35 @@ dated one-liner near the top, just above the commented-out `ini_set` lines. Deta
 
 ---
 
+## 2026-12-24 - Delivery Challan checked
+
+Seventh round of the everyday-forms bug check. No database script.
+
+**Delivery Challan form** (`dc_add.php`, rules in the new `inc/common/dc.php`; three copies of the save are now one)
+- Checked on the server at each save: not more than what is left on the sales order, not more than the free stock, at least one item, no minus. It took any quantity.
+- "In Stock" is now "Free Stock": goods on another DC that is not invoiced yet are taken off. The same stock could be promised on two DCs.
+- A DC waiting for approval, approved or invoiced cannot be changed by its address. Another branch's DC is refused.
+- A DC is made only from an approved sales order of the own branch, and one at a time: finish the open DC of the sales order first.
+- The DC number, customer and items come from the server, not from the page. Two saves at the same moment could take the same number.
+- An edit keeps the DC date; it went to today. The date is from the sales order date up to today.
+- Packing must be the same as This DC and the Box Count. A box shared by two items is counted once.
+- "Saved" is shown only when it is saved. Same-time edit warning. Page title was "Sales Order".
+
+**DC print** (`dc_print.php`)
+- YOUR ORDER NO and ORDER DATE are the customer's order number and the sales order date. They were the DC's own number and date. (The order number is still blank on every sales order, that is part of the Sales Order round.)
+- When the goods go to a branch of the customer: billed-to name, GSTIN and PAN are printed again, with the address of the branch. They were blank.
+- "Approved by" is the user who approved it, "Rejected by" when rejected. It took the DC number as the user.
+- Not for users of another branch who do not see every branch.
+
+**Package list** (`package_list.php`): one sheet for each box again (box 1 and 2 came as one sheet "1,2"); Wooden Crate was missing.
+**List** (`inc/datatable/ajaxDclist.php`): row numbers go on over the pages, search by DC no. and by the date as shown, the customer branch of the DC itself, reason of a rejection, no edit or invoice link for another branch.
+**DC approval**: the date of a rejection is saved.
+**Daily Check**: new check, delivery challan not invoiced for more than 3 days.
+
+Tests: `tests/dc_test.php` new.
+
+---
+
 ## 2026-12-24 - GRN Payment checked
 
 Sixth round of the everyday-forms bug check. No database script.

@@ -6,6 +6,8 @@ require_once("inc/common/userclass.php");
 isAdmin();
 $conn = new dbconnect();
 $dbconn = new dbhandler();
+// 2026-12-24 your order no. / date = the customer's order and the sales order date (the DC's own were printed); billed-to kept when the goods go to a customer branch, with its address;
+//            approver's own name; refused for another branch
 // 2026-11-03 part qty (0.5, 1.25 - up to 3 decimals) shown without trailing zeros (fnQty); qty columns are decimal (db/post_upload_031126.sql)
 
 // 2026-10-13 approve / reject for approvers in Task Settings (DC A) - was admin or the DC's branch
@@ -16,33 +18,27 @@ $dbconn = new dbhandler();
 // ini_set('display_startup_errors', '1');
 // error_reporting(E_ALL);
 
-if ($_REQUEST['dc_id'] != "") {
-    $result = $conn->query("SELECT * FROM tbl_dc  WHERE dc_id = " . $_REQUEST['dc_id']);
-    if ($result->rowCount() > 0) {
+$obj = $conn->query("SELECT c.*, s.so_refno, s.so_ref, s.so_date FROM tbl_dc c LEFT JOIN tbl_sales_order s ON s.so_id = c.so_id WHERE c.dc_id = " . (isset($_REQUEST['dc_id']) ? (int)$_REQUEST['dc_id'] : 0))->fetch(PDO::FETCH_OBJ);
+if (!$obj || (!fnTaskCan('DC', 'W') && !fnTaskCan('DC', 'A', $obj->branch_id) && $obj->branch_id != $_SESSION['_user_branch'])) {
+    $_SESSION['_msg_err'] = $obj ? "This DC is of another branch..!" : "DC not found..!";
+    header("location:dc_list.php");
+    die();
+}
+$dc  = $obj->dc_refno;
+$supp_name = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_name", "supp_id", $obj->supp_id);
+$so_no = $obj->so_refno;
+$company_add = $conn->query("SELECT * FROM  mst_branch WHERE branch_id = " . $obj->branch_id);
+if ($company_add->rowCount() > 0) {
+    $res = $company_add->fetch(PDO::FETCH_OBJ);
+    $address = $res->company_address;
+    $address .= '<br><b>PH : </b> +91 ' .$res->company_ph_no1 .' / '.$res->company_ph_no2;
+    $address .= '<br><b>Toll Free : </b> '.$res->company_toll_free;
+    $address .= '<br><b>E-Mail : </b>'.$res->company_mail;
+    $address .= '<br><b>Web : </b>'.$res->company_web;
 
-        $obj = $result->fetch(PDO::FETCH_OBJ);
-
-        $slno = $obj->dc_slno;
-
-        $dc  = $obj->dc_refno;
-        $supp_name = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_name", "supp_status = 1 AND supp_id ", $obj->supp_id);
-        $so_no = $dbconn->GetSingleReconrd("tbl_sales_order", "so_refno", "so_status = 5 AND so_id ", $obj->so_id);
-    }
-    $company_add = $conn->query("SELECT * FROM  mst_branch WHERE branch_id = " . $obj->branch_id);
-    if ($company_add->rowCount() > 0) {
-        $res = $company_add->fetch(PDO::FETCH_OBJ);
-        // print_r($obj1);
-        $address = $res->company_address;
-        $address .= '<br><b>PH : </b> +91 ' .$res->company_ph_no1 .' / '.$res->company_ph_no2;
-        $address .= '<br><b>Toll Free : </b> '.$res->company_toll_free;
-        $address .= '<br><b>E-Mail : </b>'.$res->company_mail;
-        $address .= '<br><b>Web : </b>'.$res->company_web;
-
-        $gst_no = $res->company_gst;
-        $pan_no = $res->company_pan;
-        $company_state_code = $res->branch_state_code;
-
-    }
+    $gst_no = $res->company_gst;
+    $pan_no = $res->company_pan;
+    $company_state_code = $res->branch_state_code;
 }
 
 $get_add = $conn->query("SELECT * FROM mst_supplier_new WHERE supp_id = " . $obj->supp_id);
@@ -67,35 +63,16 @@ if ($get_add->rowCount() > 0) {
 
 }
 
-if($obj->cus_branch_id > 0){
-    $get_add2 = $conn->query("SELECT * FROM  mst_customer_branch WHERE branch_id = " . $obj->cus_branch_id);
-    if ($get_add2->rowCount() > 0) {
-        $obj1 = $get_add2->fetch(PDO::FETCH_OBJ);
-        // print_r($obj1);
-        $supp_name2 = $supp_name.' - '.$obj1->branch_name;
-        $add2 = "";
-        $add2 .= $obj1->branch_add1;
-        if ($obj1->branch_add2 != "") {
-            $add2 .= ', ' . $obj1->branch_add2;
-        }
-        $add2 .= ', <br/>' . $dbconn->GetSingleReconrd("mst_city", "city_name", "city_status = 1 AND city_id ", $obj1->city_id);
-
-        $add2 .= ', ' . $dbconn->GetSingleReconrd("mst_district", "district_name", "district_status = 1 AND district_id ", $obj1->district_id);
-
-        $add2 .= ', <br/>' . $dbconn->GetSingleReconrd("mst_state", "state_name", "state_status = 1 AND state_id ", $obj1->state_id);
-
-        $add2 .= ' - ' . $obj1->branch_pincode . '.';
-
-        $state_code = $dbconn->GetSingleReconrd("mst_state", "state_code", "state_status = 1 AND state_id ", $obj1->state_id);
-        $phone_no = $obj1->branch_contact_no;
-
+// the customer's branch the goods go to
+$ship_to = '';
+if ($obj->cus_branch_id > 0) {
+    $b = $conn->query("SELECT * FROM mst_customer_branch WHERE branch_id = " . (int)$obj->cus_branch_id)->fetch(PDO::FETCH_OBJ);
+    if ($b) {
+        $ship_to = '<br/><b>Shipped to : ' . $b->branch_name . '</b><br/>' . $b->branch_add1 . ($b->branch_add2 != '' ? ', ' . $b->branch_add2 : '')
+            . ', <br/>' . $dbconn->GetSingleReconrd("mst_city", "city_name", "city_id", $b->city_id) . ', ' . $dbconn->GetSingleReconrd("mst_district", "district_name", "district_id", $b->district_id)
+            . ', <br/>' . $dbconn->GetSingleReconrd("mst_state", "state_name", "state_id", $b->state_id) . ' - ' . $b->branch_pincode . '.' . ($b->branch_contact_no != '' ? '<br/><b>PH :</b> ' . $b->branch_contact_no : '');
     }
-}else{
-    $add2 = $add;
-    $supp_name2 = $supp_name;
 }
-
-
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -216,11 +193,11 @@ if($obj->cus_branch_id > 0){
                                                 </tr>
                                                 <tr>
                                                     <td colspan="4" style="background-color: #bebebe;"><b>YOUR ORDER NO :</b></td>
-                                                    <td colspan="4"><?php echo leadingZeros($obj->dc_slno, 3); ?></td>
+                                                    <td colspan="4"><?php echo htmlspecialchars(trim((string)$obj->so_ref)); ?></td>
                                                 </tr>
                                                 <tr>
                                                     <td colspan="4" style="background-color: #bebebe;"><b>ORDER DATE :</b></td>
-                                                    <td colspan="4"><?php echo date('d-m-Y', strtotime($obj->dc_date)); ?></td>
+                                                    <td colspan="4"><?php echo $obj->so_date > '2000-01-01' ? date('d-m-Y', strtotime($obj->so_date)) : ''; ?></td>
                                                 </tr>
                                                 <tr>
                                                     <td colspan="4" style="background-color: #bebebe;"><b>SO NO. :</b></td>
@@ -231,7 +208,7 @@ if($obj->cus_branch_id > 0){
                                                     <td colspan="4" align="left" style="vertical-align: top;">
                                                     <?php echo $address; ?>
                                                     </td>
-                                                    <td colspan="6" align="left" style="vertical-align: top;"><b>Details of Receiver (Billed to)</b><br /><?php echo '<b>' . $obj1->supp_name . '</b><br/>' . $add; ?></td>
+                                                    <td colspan="6" align="left" style="vertical-align: top;"><b>Details of Receiver (Billed to)</b><br /><?php echo '<b>' . $obj1->supp_name . '</b><br/>' . $add . $ship_to; ?></td>
                                                 </tr>
                                                 <tr>
                                                     <td colspan="4" rowspan="2" align="left"><b>GSTIN NO :</b> <?php echo $gst_no; ?> </td>
@@ -275,7 +252,7 @@ if($obj->cus_branch_id > 0){
                                             <tbody>
                                                 <?php
 
-                                                $dcsql = "SELECT * FROM tbl_dc as a LEFT JOIN tbl_dc_details as b ON a.dc_id = b.dc_id WHERE b.dc_dispatch_qty !='0' AND a.dc_id = '" . $_REQUEST['dc_id'] . "'";
+                                                $dcsql = "SELECT * FROM tbl_dc as a LEFT JOIN tbl_dc_details as b ON a.dc_id = b.dc_id WHERE b.dc_dispatch_qty !='0' AND a.dc_id = " . (int)$obj->dc_id . " ORDER BY b.dc_details_id";
 
                                                 $result = $conn->query($dcsql);
 
@@ -284,21 +261,7 @@ if($obj->cus_branch_id > 0){
                                                     $netTotal = 0;
                                                     while ($dc = $result->fetch()) {
 
-                                                        if ($dc->box_id == 1) {
-                                                            $box_type = 'Corrugated Box';
-                                                        } elseif ($dc->box_id == 2) {
-                                                            $box_type = 'Wooden Box';
-                                                        } elseif ($dc->box_id == 3) {
-                                                            $box_type = 'Gunny Bags';
-                                                        } elseif ($dc->box_id == 4) {
-                                                            $box_type = 'Poly Bags';
-                                                        } else {
-                                                            $box_type = '';
-                                                        }
-
-
-
-
+                                                        $box_type = $dc->box_id > 0 ? $dbconn->GetSingleReconrd("tbl_dc_package_box", "box_name", "box_id", $dc->box_id) : '';
                                                         $item_code = $dbconn->GetSingleReconrd("tbl_item_details", "item_code", "item_id", $dc->dc_item_id);
 
                                                         $item_name = $dbconn->GetSingleReconrd("tbl_item_details", "item_desciption", "item_id", $dc->dc_item_id);
@@ -320,7 +283,7 @@ if($obj->cus_branch_id > 0){
                                                                 <td align="center" style=" border: 1px solid black !important;">' . $hsn_code . '</td>
                                                                 <td align="center"style=" border: 1px solid black !important;">' . fnQty($dc->dc_dispatch_qty) . '</td>
                                                                 <td align="center"style=" border: 1px solid black !important;">' . $item_uom . '</td>
-                                                                <td align="center"style=" border: 1px solid black !important;">' . $box_type . ' - <b>' . $dc->no_of_box . '</b></td>
+                                                                <td align="center"style=" border: 1px solid black !important;">' . ($box_type != '' ? $box_type . ' - <b>' . $dc->no_of_box . '</b>' : '') . '</td>
                                                                 <td align="left"style=" border: 1px solid black !important;">' . $dc->dc_remarks . '</td>
                                                             </tr>';
 
@@ -446,7 +409,7 @@ if($obj->cus_branch_id > 0){
                                     </div>
                                     
                                     <div class="card-footer text-center">
-                                        <input type="hidden" name="dcs_id" id="dcs_id" value="<?php echo $_REQUEST['dc_id']; ?>" />
+                                        <input type="hidden" name="dcs_id" id="dcs_id" value="<?php echo (int)$obj->dc_id; ?>" />
                                         <INPUT class="btn btn-custom" type="button" id="APPROVE" name="APPROVE" value="Approve">
                                         <INPUT class="btn btn-danger" type="button" id="REJECT" name="REJECT" value="Reject">
                                     </div>
@@ -473,7 +436,7 @@ if($obj->cus_branch_id > 0){
                                 <?php
                                 if ($obj->dc_approve_status > 0) {
                                 ?>
-                                    <div class="rec_create_dets"><b>Approved by : </b><?php echo $dbconn->GetSingleReconrd("tbl_user", "usr_name", "usr_id ", $obj->dc_id) . ' on ' . date('d-M-y @ H:i', strtotime($obj->dc_approve_date_time)); ?></b>
+                                    <div class="rec_create_dets"><b><?php echo $obj->dc_approve_status == 2 ? 'Rejected' : 'Approved'; ?> by : </b><?php echo $dbconn->GetSingleReconrd("tbl_user", "usr_name", "usr_id", $obj->dc_approve_by) . ' on ' . date('d-M-y @ H:i', strtotime($obj->dc_approve_date_time)); ?></b>
                                     </div>
                                 <?php
                                 }

@@ -1,35 +1,11 @@
 <?php
+// 2026-12-24 name of every type of box from its master (Wooden Crate was blank); the queries run once a sheet
 // 2026-11-24 item name / code / HSN read by id for a deleted item too - a document holding an item deleted later showed it blank
-function tbl_header($dc_id, $boxtype, $boxno)
+function tbl_header($conn, $obj, $boxtype, $boxno)
 {
-	include_once("inc/common/css-js.php");
-	require_once("inc/common/userclass.php");
-
-	isAdmin();
-	$conn = new dbconnect();
-	$dbconn = new dbhandler();
-
-	$result = $conn->query("SELECT * FROM tbl_dc WHERE dc_id = " . $_REQUEST['dc_id']);
-	if ($result->rowCount() > 0) {
-		$obj = $result->fetch(PDO::FETCH_OBJ);
-
-		$supp_code = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_code", "supp_status = 1 AND supp_id ", $obj->supp_id);
-		$supp_name = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_name", "supp_status = 1 AND supp_id ", $obj->supp_id);
-
-		if ($obj->dc_date != "0000-00-00" && $obj->dc_date != "") {
-			$dc_date = date("d-m-Y", strtotime($obj->dc_date));
-		}
-	}
-
-	if ($boxtype == 1) {
-		$box_type = 'Corrugated Box';
-	} elseif ($boxtype == 2) {
-		$box_type = 'Wooden Box';
-	} elseif ($boxtype == 3) {
-		$box_type = 'Gunny Bags';
-	} elseif ($boxtype == 4) {
-		$box_type = 'Poly Bags';
-	}
+	$supp_name = db_value($conn, "SELECT supp_name FROM mst_supplier_new WHERE supp_id = :s", array(':s' => (int)$obj->supp_id));
+	$box_type = db_value($conn, "SELECT box_name FROM tbl_dc_package_box WHERE box_id = :b", array(':b' => (int)$boxtype));
+	$dc_date = date("d-m-Y", strtotime($obj->dc_date));
 
 	//--------------------- Table Started ---------------------//
 
@@ -88,19 +64,12 @@ function tbl_header($dc_id, $boxtype, $boxno)
 
 //------------------- tbl_body ---------------------//
 
-function tbl_body($item_id, $qty, $sno)
+function tbl_body($conn, $item_id, $qty, $sno)
 {
-	require_once("inc/common/userclass.php");
-	isAdmin();
-	$conn = new dbconnect();
-	$dbconn = new dbhandler();
-
-
-	$item_code = $dbconn->GetSingleReconrd("tbl_item_details", "item_code", "item_id", $item_id);
-	$item_name = $dbconn->GetSingleReconrd("tbl_item_details", "item_desciption", "item_id", $item_id);
-	$uom_id = $dbconn->GetSingleReconrd("tbl_item_details", "item_uom", "item_id", $item_id);
-	$unit = $dbconn->GetSingleReconrd("mst_uom", "uom_code", "uom_status = '1' AND uom_id", $uom_id);
-
+	$it = $conn->query("SELECT i.item_code, i.item_desciption, u.uom_code FROM tbl_item_details i LEFT JOIN mst_uom u ON u.uom_id = i.item_uom WHERE i.item_id = " . (int)$item_id)->fetch(PDO::FETCH_OBJ);
+	$item_code = $it ? $it->item_code : '';
+	$item_name = $it ? $it->item_desciption : '';
+	$unit = $it ? $it->uom_code : '';
 
 	echo '<tr valign="top">
 			<td align="center" style = "border: 1px solid black !important;">' . $sno . '</td>
@@ -116,11 +85,6 @@ function tbl_body($item_id, $qty, $sno)
 
 function tbl_foot()
 {
-	require_once("inc/common/userclass.php");
-	isAdmin();
-	$conn = new dbconnect();
-	$dbconn = new dbhandler();
-
 	echo '</tbody>
 			</table>
       </td></tr>

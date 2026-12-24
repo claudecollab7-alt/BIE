@@ -56,6 +56,13 @@ function fnDailyChecks()
 					  JOIN tbl_invoice v ON v.inv_id = x.trans_id JOIN tbl_item_details i ON i.item_id = x.item_id WHERE v.inv_date BETWEEN :from AND :to HAVING `Stock reduced` <> `Invoice qty`",
 		),
 		array(
+			'title' => 'Delivery challan not invoiced',
+			'note' => 'Not invoiced for more than 3 days. The goods are still in stock here, they go out when the invoice is saved.',
+			'sql' => "SELECT c.dc_refno AS `DC`, DATE_FORMAT(c.dc_date, '%d-%m-%Y') AS `Date`, s.supp_name AS `Customer`,
+						CASE WHEN c.dc_approve_status = 1 THEN 'Approved' WHEN c.dc_approve_status = 2 THEN 'Rejected' WHEN c.dc_verify_status = 1 THEN 'In approval' ELSE 'Draft' END AS `Status`, CONCAT('dc_print.php?dc_id=', c.dc_id) AS url
+					  FROM tbl_dc c LEFT JOIN mst_supplier_new s ON s.supp_id = c.supp_id WHERE c.dc_status = 1 AND c.dc_inv_status = 0 AND c.dc_date < DATE_SUB(CURDATE(), INTERVAL 3 DAY) ORDER BY c.dc_date DESC",
+		),
+		array(
 			'title' => 'Invoice left as draft',
 			'note' => 'Draft for more than 3 days: its goods are still in stock. Open it and click Save Invoice.',
 			'sql' => "SELECT v.inv_refno AS `Invoice`, DATE_FORMAT(v.inv_date, '%d-%m-%Y') AS `Date`, c.supp_name AS `Customer`, v.inv_tot_value AS `Value`,

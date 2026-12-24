@@ -82,6 +82,13 @@ class Browser
 		return curl_getinfo($c, CURLINFO_HTTP_CODE);
 	}
 
+	// the same fields with a new form token (a token works once), so that the rule is tested and not the token
+	public function again($page, $f)
+	{
+		$new = $this->form($page);
+		return array('csrf_token' => $new['csrf_token'], 'form_token' => $new['form_token']) + $f;
+	}
+
 	// two posts sent at the same moment
 	public static function together($posts)
 	{
