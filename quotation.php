@@ -5,6 +5,8 @@ session_start();
 require_once("inc/common/userclass.php");
 require_once("inc/common/css-js.php");
 require_once("inc/common/quotation_discount.php");
+require_once("inc/common/invoice.php");
+require_once("inc/common/quotation.php");
 
 isAdmin();
 
@@ -29,680 +31,20 @@ $dbconn = new dbhandler();
 // error_reporting(E_ALL);
 
 
-$update_id = $_REQUEST['txtHid'];
-
-$_REQUEST['quo_finyr'] = $dbconn->GetSingleReconrd("mst_finyear", "finyr", "finyr_active", 1);
-$_REQUEST['branch'] = $dbconn->GetSingleReconrd("mst_branch", "branch_code", "branch_id='" . $_SESSION['_user_branch'] . "' AND branch_status", 1);
-
-$supp_code = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_code", "supp_id", $_REQUEST['supp_id']);
-
-$quo_sts = $dbconn->GetSingleReconrd("tbl_quotation", "quo_version", "quo_id", "$update_id");
-
-if ($quo_sts == 0) {
-	$_REQUEST['quo_refno'] = leadingZeros($_REQUEST['quo_no'], 3) . '/BIE/' . $_REQUEST['branch'] . '/' . $supp_code . '/Q/' . $_REQUEST['quo_finyr'];
-} elseif ($quo_sts > 0) {
-	$_REQUEST['quo_refno'] = leadingZeros($_REQUEST['quo_no'], 3) . '-' . $_REQUEST['requote'] . '/BIE/' . $_REQUEST['branch'] . '/' . $supp_code . '/Q/' . $_REQUEST['quo_finyr'];
-} else {
-	$_REQUEST['quo_refno'] = leadingZeros($_REQUEST['quo_no'], 3) . '/BIE/' . $_REQUEST['branch'] . '/' . $supp_code . '/Q/' . $_REQUEST['quo_finyr'];
-}
-
-
-//----------------------------- Requote & Quotation Save-------------------------------------//
-
-$_REQUEST['created_dtm'] = date('Y-m-d H:i:s');
-
-// discount rules checked again here, the screen check alone could be bypassed (inc/common/quotation_discount.php)
-if (isset($_POST['SAVE']) || isset($_POST['UPDATE']) || isset($_POST['FINALIZE'])) {
-	$qd_errors = fnQdErrors($conn, isset($_REQUEST['supp_id']) ? $_REQUEST['supp_id'] : 0, $_SESSION['_user_branch'],
-		isset($_REQUEST['temp_item_id']) ? $_REQUEST['temp_item_id'] : array(), isset($_REQUEST['temp_discount_per']) ? $_REQUEST['temp_discount_per'] : array());
-	if ($qd_errors) {
-		$_SESSION['_msg_err'] = str_replace(array("'", '"', "\n"), '', "Quotation not saved - discount not allowed. " . implode('; ', $qd_errors));
-		header("location:lst_quotation.php");
-		die();
-	}
-}
-
-if (isset($_POST['SAVE']) && $_POST['status'] == 'requote') {
-	if (!csrf_check('quotation')) {
-		csrf_fail('lst_quotation.php');
-	}
-	$_REQUEST['select_branch_id'] = (isset($_REQUEST['select_branch_id'])) ? ($_REQUEST['select_branch_id']) : '';
-	try {
-		db_begin($conn);
-		$quo_slno = $dbconn->GetSingleReconrd('tbl_quotation', 'quo_slno', 'quo_id', $_REQUEST['txtHid']);
-		$quo_version = $dbconn->GetMaxValue('tbl_quotation', 'quo_version', 'quo_finyr="' . $_REQUEST['quo_finyr'] . '" AND quo_slno', $quo_slno) + 1;
-		$requote = $dbconn->requote($quo_version);
-
-		$_REQUEST['quo_refno'] = leadingZeros($_REQUEST['quo_no'], 3) . '-' . $requote . '/BIE/' . $_REQUEST['branch'] . '/' . $supp_code . '/Q/' . $_REQUEST['quo_finyr'];
-
-		$stmt = null;
-
-		$stmt = $conn->prepare("INSERT INTO tbl_quotation (quo_finyr, quo_slno, quo_version, quo_refno, quo_date, prev_quo_id,  supp_id, ref_phone_no, ref_email, show_all_image, branch_id, quo_value, terms_con, terms_con_id1, terms_con_id2, terms_con_id3, terms_con_id4, terms_con_id5, terms_con_id6, terms_con_id7, terms_con_id8, modify_date_time, modify_by,bie_branch_id) VALUES (:quo_finyr, :quo_slno, :quo_version, :quo_refno, :quo_date, :prev_quo_id, :supp_id, :ref_phone_no, :ref_email, :show_all_image, :branch_id, :quo_value,:terms_con, :terms_con_id1, :terms_con_id2, :terms_con_id3, :terms_con_id4, :terms_con_id5, :terms_con_id6, :terms_con_id7, :terms_con_id8, :modify_date_time, :modify_by, :bie_branch_id )");
-
-		$data = array(
-			':quo_finyr' => $_REQUEST['quo_finyr'],
-			':quo_slno' => $_REQUEST['quo_sln'],
-			':quo_version' => $_REQUEST['quo_version'],
-			':quo_refno' => $_REQUEST['quo_refno'],
-			':quo_date' => $_REQUEST['quo_date'],
-			':prev_quo_id' => $_REQUEST['txtHid'],
-			':supp_id' => $_REQUEST['supp_id'],
-			':ref_phone_no' => $_REQUEST['ref_phone_no'],
-			':ref_email' => $_REQUEST['ref_email'],
-			':show_all_image' => $_REQUEST['show_all_image'],
-			':branch_id' => $_REQUEST['select_branch_id'],
-			':quo_value' => $_REQUEST['txt_final_total'],
-			':terms_con' => $_REQUEST['tc_group'],
-			':terms_con_id1' => $_REQUEST['terms_con_id1'],
-			':terms_con_id2' => $_REQUEST['terms_con_id2'],
-			':terms_con_id3' => $_REQUEST['terms_con_id3'],
-			':terms_con_id4' => $_REQUEST['terms_con_id4'],
-			':terms_con_id5' => $_REQUEST['terms_con_id5'],
-			':terms_con_id6' => $_REQUEST['terms_con_id6'],
-			':terms_con_id7' => $_REQUEST['terms_con_id7'],
-			':terms_con_id8' => $_REQUEST['terms_con_id8'],
-			':modify_date_time' => $_REQUEST['created_dtm'],
-			':modify_by' => $_SESSION['_user_id'],
-			':bie_branch_id' => $_SESSION['_user_branch']
-		);
-		$stmt->execute($data);
-		$last_id = $conn->lastInsertId();
-		//$conn->query("UPDATE tbl_quotation SET quo_des_edit= 1 WHERE quo_id=" . $_REQUEST['txtHid']);
-
-		//------Individual - Group SAVE---------//
-
-		$stmt = null;
-		$stmt = $conn->prepare("INSERT INTO tbl_quotation_details (quo_id,  item_id, quo_qty, show_image, quo_unit, selling_price, quo_discount, quo_discount_amt, vat, quo_value, tax_value, net_value) 
-	    						VALUES (:quo_id, :item_id, :quo_qty, :show_image,  :quo_unit, :selling_price, :quo_discount, :quo_discount_amt, :vat, :quo_value, :tax_value, :net_value)");
-
-		$row_count = fnRowCount('temp_item_id');
-		for ($n = 0; $n < $row_count; $n++) {
-
-			$data = array(
-				':quo_id' => $last_id,
-				':item_id' => $_REQUEST['temp_item_id'][$n],
-				':quo_qty' => $_REQUEST['temp_qty'][$n],
-				':show_image' => $_REQUEST['show_image'][$n],
-				':quo_unit' => $_REQUEST['temp_unit'][$n],
-				':selling_price' => $_REQUEST['temp_selling_price'][$n],
-				':quo_discount' => $_REQUEST['temp_discount_per'][$n],
-				':quo_discount_amt' => $_REQUEST['temp_discount_val'][$n],
-				':vat' => $_REQUEST['temp_vat'][$n],
-				':quo_value' => $_REQUEST['temp_quo_price'][$n],
-				':tax_value' => $_REQUEST['quo_pack_taxable_value'][$n],
-				':net_value' => $_REQUEST['temp_net_amt'][$n]
-			);
-			$stmt->execute($data);
-		}
-
-		//----------------------package Save-----------------//
-
-		$stmt = null;
-
-		$stmt = $conn->prepare("INSERT INTO tbl_quo_pack_details (quo_id, quo_pack_decp, quo_pack_percent, quo_pack_text, quo_pack_taxable_val, gst_id, quo_pack_vat, quo_pack_value, quo_pack_total)
-								VALUES (:quo_id, :quo_pack_decp, :quo_pack_percent, :quo_pack_text, :quo_pack_taxable_val, :gst_id, :quo_pack_vat, :quo_pack_value, :quo_pack_total)");
-
-		$row_count = fnRowCount('pack_id');
-		if ($row_count > 0) {
-			for ($n = 0; $n < $row_count; $n++) {
-
-				$data = array(
-					':quo_id' => $last_id,
-					':quo_pack_decp' => $_REQUEST['pack_id'][$n],
-					':quo_pack_percent' => $_REQUEST['quo_pack_per_fa'][$n],
-					':quo_pack_text' => $_REQUEST['quo_pack_per_fa_value'][$n],
-					':quo_pack_taxable_val' => $_REQUEST['quo_pack_taxable_val'][$n],
-					':gst_id' => $_REQUEST['quo_pack_gst_id'][$n],
-					':quo_pack_vat' => $_REQUEST['quo_pack_gst_per'][$n],
-					':quo_pack_value' => $_REQUEST['quo_pack_gst_amt'][$n],
-					':quo_pack_total' => $_REQUEST['quo_pack_total'][$n]
-				);
-				$stmt->execute($data);
-			}
-		}
-		db_commit($conn);
-	} catch (Exception $e) {
-		fnLogError($e);
-		db_rollback($conn);
-		$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-		$_SESSION['_msg_err'] = $str;
-	}
-	$_SESSION['_msg'] = "Quotation succesfully Saved..!";
-	header("location:lst_quotation.php");
-	die();
-} else if (isset($_POST['SAVE'])) {
-
-	$_REQUEST['select_branch_id'] = (isset($_REQUEST['select_branch_id'])) ? ($_REQUEST['select_branch_id']) : '';
-	$_REQUEST['branch'] = $dbconn->GetSingleReconrd("mst_branch", "branch_code", "branch_id='" . $_SESSION['_user_branch'] . "' AND branch_status", 1);
-	$_REQUEST['quo_slno']  = leadingZeros($dbconn->GetMaxValue('tbl_quotation', 'quo_slno', 'quo_finyr', $_REQUEST['quo_finyr']) + 1, 3);
-	$_REQUEST['quo_refno'] = leadingZeros($_REQUEST['quo_slno'], 3) . '/BIE/' . $_REQUEST['branch'] . '/' . $supp_code . '/Q/' . $_REQUEST['quo_finyr'];
-
-
-
-	$stmt = null;
-
-	$stmt = $conn->prepare("INSERT INTO tbl_quotation (quo_finyr, quo_refno, quo_slno, quo_date, supp_id, ref_phone_no, ref_email, show_all_image, branch_id, quo_value, created_by, created_dtm,terms_con, terms_con_id1, terms_con_id2, terms_con_id3, terms_con_id4, terms_con_id5, terms_con_id6, terms_con_id7, terms_con_id8, bie_branch_id) 
-							VALUES (:quo_finyr, :quo_refno, :quo_slno, :quo_date, :supp_id, :ref_phone_no, :ref_email, :show_all_image, :branch_id, :quo_value, :created_by, :created_dtm,:terms_con, :terms_con_id1, :terms_con_id2, :terms_con_id3, :terms_con_id4, :terms_con_id5, :terms_con_id6, :terms_con_id7, :terms_con_id8, :bie_branch_id)");
-	$data = array(
-		':quo_finyr' => $_REQUEST['quo_finyr'],
-		':quo_refno' => $_REQUEST['quo_refno'],
-		':quo_slno' => $_REQUEST['quo_slno'],
-		':quo_date' => $_REQUEST['quo_date'],
-		':supp_id' => $_REQUEST['supp_id'],
-		':ref_phone_no' => $_REQUEST['ref_phone_no'],
-		':ref_email' => $_REQUEST['ref_email'],
-		':show_all_image' => $_REQUEST['show_all_image'],
-		':branch_id' => $_REQUEST['select_branch_id'],
-		':quo_value' => $_REQUEST['txt_final_total'],
-		':terms_con' => $_REQUEST['tc_group'],
-		':terms_con_id1' => $_REQUEST['terms_con_id1'],
-		':terms_con_id2' => $_REQUEST['terms_con_id2'],
-		':terms_con_id3' => $_REQUEST['terms_con_id3'],
-		':terms_con_id4' => $_REQUEST['terms_con_id4'],
-		':terms_con_id5' => $_REQUEST['terms_con_id5'],
-		':terms_con_id6' => $_REQUEST['terms_con_id6'],
-		':terms_con_id7' => $_REQUEST['terms_con_id7'],
-		':terms_con_id8' => $_REQUEST['terms_con_id8'],
-		':created_by' =>  $_SESSION['_user_id'],
-		':created_dtm' => $_REQUEST['created_dtm'],
-		':bie_branch_id' => $_SESSION['_user_branch']
-	);
-	$stmt->execute($data);
-	$last_id = $conn->lastInsertId();
-
-	//----------------------------------------------product order details--------------------------------------------------------//
-
-	$stmt = null;
-	$stmt = $conn->prepare("INSERT INTO tbl_quotation_details (quo_id,  item_id, quo_qty, show_image, quo_unit, selling_price, quo_discount, quo_discount_amt, vat, quo_value, tax_value, net_value) 
-		                    VALUES (:quo_id, :item_id, :quo_qty, :show_image, :quo_unit, :selling_price, :quo_discount, :quo_discount_amt, :vat, :quo_value, :tax_value, :net_value)");
-
-	$row_count = fnRowCount('temp_item_id');
-	for ($n = 0; $n < $row_count; $n++) {
-		$data = array(
-			':quo_id' => $last_id,
-			':item_id' => $_REQUEST['temp_item_id'][$n],
-			':quo_qty' => $_REQUEST['temp_qty'][$n],
-			':show_image' => $_REQUEST['show_image'][$n],
-			':quo_unit' => $_REQUEST['temp_unit'][$n],
-			':selling_price' => $_REQUEST['temp_selling_price'][$n],
-			':quo_discount' => $_REQUEST['temp_discount_per'][$n],  //
-			':quo_discount_amt' => $_REQUEST['temp_discount_val'][$n], //
-			':vat' => $_REQUEST['temp_vat'][$n],
-			':quo_value' => $_REQUEST['temp_quo_price'][$n],
-			':tax_value' => $_REQUEST['quo_pack_taxable_value'][$n], ///
-			':net_value' => $_REQUEST['temp_net_amt'][$n]
-
-		);
-		$stmt->execute($data);
-	}
-
-	//------------------------package----------------------//
-
-	$quo_pack_total = 0;
-
-	$stmt = null;
-
-	$stmt = $conn->prepare("INSERT INTO tbl_quo_pack_details (quo_id, quo_pack_decp, quo_pack_percent, quo_pack_text, quo_pack_taxable_val, gst_id, quo_pack_vat, quo_pack_value, quo_pack_total)
-		                    VALUES (:quo_id, :quo_pack_decp, :quo_pack_percent, :quo_pack_text, :quo_pack_taxable_val, :gst_id, :quo_pack_vat, :quo_pack_value, :quo_pack_total)");
-	$row_count = fnRowCount('pack_id');
-	if ($row_count > 0) {
-		for ($n = 0; $n < $row_count; $n++) {
-			$quo_pack_total = isset($_REQUEST['quo_pack_total'][$n]) ? $_REQUEST['quo_pack_total'][$n] : '';
-			$data = array(
-				':quo_id' => $last_id,
-				':quo_pack_decp' => $_REQUEST['pack_id'][$n],
-				':quo_pack_percent' => $_REQUEST['quo_pack_per_fa'][$n],
-				':quo_pack_text' => $_REQUEST['quo_pack_per_fa_value'][$n],
-				':quo_pack_taxable_val' => $_REQUEST['quo_pack_taxable_val'][$n],
-				':gst_id' => $_REQUEST['quo_pack_gst_id'][$n],
-				':quo_pack_vat' => $_REQUEST['quo_pack_gst_per'][$n],
-				':quo_pack_value' => $_REQUEST['quo_pack_gst_amt'][$n],
-				':quo_pack_total' => $quo_pack_total
-			);
-			$stmt->execute($data);
-		}
-	}
-	$_SESSION['_msg'] = "Quotation succesfully Saved..!";
-	header("location:lst_quotation.php");
-	die();
-}
-
-//--------------------------------------------------UPDATE---------------------------------------------------------//
-
-
-if (isset($_POST['UPDATE'])) {
-	if (!csrf_check('quotation')) {
-		csrf_fail('lst_quotation.php');
-	}
-	$_REQUEST['select_branch_id'] = (isset($_REQUEST['select_branch_id'])) ? ($_REQUEST['select_branch_id']) : '';
-	$update_id = $_REQUEST['txtHid'];
-
-	$stmt = null;
-
-	$stmt = $conn->prepare("UPDATE tbl_quotation SET quo_finyr = :quo_finyr, quo_refno = :quo_refno, quo_slno = :quo_slno,quo_version = :quo_version, quo_date = :quo_date, supp_id = :supp_id,ref_phone_no = :ref_phone_no,  ref_email = :ref_email, show_all_image = :show_all_image, branch_id = :branch_id, quo_value = :quo_value, terms_con = :terms_con,
-	terms_con_id1 = :terms_con_id1, terms_con_id2 = :terms_con_id2, terms_con_id3 = :terms_con_id3, terms_con_id4 = :terms_con_id4, terms_con_id5 = :terms_con_id5,terms_con_id6 = :terms_con_id6, terms_con_id7 = :terms_con_id7, terms_con_id8 = :terms_con_id8, modify_date_time = :modify_date_time,  modify_by = :modify_by, quo_approve_status = :quo_approve_status, quo_verify_status=:quo_verify_status WHERE quo_id = :quo_id");
-
-	$data = array(
-		':quo_id' => $update_id,
-		':quo_finyr' => $_REQUEST['quo_finyr'],
-		':quo_refno' => $_REQUEST['quo_refno'],
-		':quo_slno' => $_REQUEST['quo_slno'],
-		':quo_version' => $_REQUEST['quo_version'],
-		':quo_date' => $_REQUEST['quo_date'],
-		':supp_id' => $_REQUEST['supp_id'],
-		':ref_phone_no' => $_REQUEST['ref_phone_no'],
-		':ref_email' => $_REQUEST['ref_email'],
-		':show_all_image' => $_REQUEST['show_all_image'],
-		':branch_id' => $_REQUEST['select_branch_id'],
-		':quo_value' => $_REQUEST['txt_final_total'],
-		':terms_con' => $_REQUEST['tc_group'],
-		':terms_con_id1' => $_REQUEST['terms_con_id1'],
-		':terms_con_id2' => $_REQUEST['terms_con_id2'],
-		':terms_con_id3' => $_REQUEST['terms_con_id3'],
-		':terms_con_id4' => $_REQUEST['terms_con_id4'],
-		':terms_con_id5' => $_REQUEST['terms_con_id5'],
-		':terms_con_id6' => $_REQUEST['terms_con_id6'],
-		':terms_con_id7' => $_REQUEST['terms_con_id7'],
-		':terms_con_id8' => $_REQUEST['terms_con_id8'],
-		':modify_date_time' => $_REQUEST['created_dtm'],
-		':modify_by' => $_SESSION['_user_id'],
-		':quo_approve_status' => 0,
-		':quo_verify_status' => 0
-
-	);
-	$stmt->execute($data);
-
-
-	//------------quotation Details update---------//
-
-
-	$sql =  "DELETE FROM tbl_quotation_details WHERE quo_id = '" . $update_id . "'";
-	$result = $conn->prepare($sql);
-	$result->execute();
-
-	$stmt = null;
-	$stmt = $conn->prepare("INSERT INTO tbl_quotation_details (quo_id,  item_id, quo_qty, show_image,  quo_unit, selling_price, quo_discount, quo_discount_amt, vat, quo_value, tax_value, net_value) 
-							VALUES (:quo_id, :item_id, :quo_qty, :show_image, :quo_unit, :selling_price, :quo_discount, :quo_discount_amt, :vat, :quo_value, :tax_value, :net_value)");
-	$row_count = fnRowCount('temp_item_id');
-
-	for ($n = 0; $n < $row_count; $n++) {
-		$data = array(
-			':quo_id' => $update_id,
-			':item_id' => $_REQUEST['temp_item_id'][$n],
-			':quo_qty' => $_REQUEST['temp_qty'][$n],
-			':show_image' => $_REQUEST['show_image'][$n],
-			':quo_unit' => $_REQUEST['temp_unit'][$n],
-			':selling_price' => $_REQUEST['temp_selling_price'][$n],
-			':quo_discount' => $_REQUEST['temp_discount_per'][$n],
-			':quo_discount_amt' => $_REQUEST['temp_discount_val'][$n],
-			':vat' => $_REQUEST['temp_vat'][$n],
-			':quo_value' => $_REQUEST['temp_quo_price'][$n],
-			':tax_value' => $_REQUEST['quo_pack_taxable_value'][$n],
-			':net_value' => $_REQUEST['temp_net_amt'][$n]
-
-		);
-		$stmt->execute($data);
-	}
-
-	///----------------------package Update-----------------//
-
-
-	$sql =  "DELETE FROM tbl_quo_pack_details WHERE quo_id = '" . $update_id . "'";
-	$result = $conn->prepare($sql);
-	$result->execute();
-
-	$quo_pack_total = 0;
-
-	$stmt = null;
-
-	$stmt = $conn->prepare("INSERT INTO tbl_quo_pack_details (quo_id, quo_pack_decp, quo_pack_percent, quo_pack_text, quo_pack_taxable_val, gst_id, quo_pack_vat, quo_pack_value, quo_pack_total)
-							VALUES (:quo_id, :quo_pack_decp, :quo_pack_percent, :quo_pack_text, :quo_pack_taxable_val, :gst_id, :quo_pack_vat, :quo_pack_value, :quo_pack_total)");
-
-	$row_count = fnRowCount('pack_id');
-	if ($row_count > 0) {
-		for ($n = 0; $n < $row_count; $n++) {
-			$_REQUEST['quo_pack_total'][$n] = isset($_REQUEST['quo_pack_total'][$n]) ? $_REQUEST['quo_pack_total'][$n] : '';
-			$data = array(
-				':quo_id' => $update_id,
-				':quo_pack_decp' => $_REQUEST['pack_id'][$n],
-				':quo_pack_percent' => $_REQUEST['quo_pack_per_fa'][$n],
-				':quo_pack_text' => $_REQUEST['quo_pack_per_fa_value'][$n],
-				':quo_pack_taxable_val' => $_REQUEST['quo_pack_taxable_val'][$n],
-				':gst_id' => $_REQUEST['quo_pack_gst_id'][$n],
-				':quo_pack_vat' => $_REQUEST['quo_pack_gst_per'][$n],
-				':quo_pack_value' => $_REQUEST['quo_pack_gst_amt'][$n],
-				':quo_pack_total' => $_REQUEST['quo_pack_total'][$n]
-			);
-			$stmt->execute($data);
-		}
-	}
-	$_SESSION['_msg'] = "Quotation succesfully Updated..!";
-	header("location:lst_quotation.php");
-	die();
-}
-
-//-------------------Send Approval Details Data-----------------//
-
-if (isset($_POST['FINALIZE'])) {
-	if (!csrf_check('quotation')) {
-		csrf_fail('lst_quotation.php');
-	}
-	$_REQUEST['select_branch_id'] = (isset($_REQUEST['select_branch_id'])) ? ($_REQUEST['select_branch_id']) : '';
-	$update_id = $_REQUEST['txtHid'];
-	$_REQUEST['branch'] = $dbconn->GetSingleReconrd("mst_branch", "branch_code", "branch_id='" . $_SESSION['_user_branch'] . "' AND branch_status", 1);
-	if (isset($_REQUEST["txtHid"]) && $_REQUEST['status'] == 'requote') {
-		$quo_slno = $dbconn->GetSingleReconrd('tbl_quotation', 'quo_slno', 'quo_id', $_REQUEST['txtHid']);
-		$quo_version = $dbconn->GetMaxValue('tbl_quotation', 'quo_version', 'quo_finyr="' . $_REQUEST['quo_finyr'] . '" AND quo_slno', $quo_slno) + 1;
-		$requote = $dbconn->requote($quo_version);
-		$_REQUEST['quo_refno'] = leadingZeros($_REQUEST['quo_no'], 3) . '-' . $requote . '/BIE/' . $_REQUEST['branch'] . '/' . $supp_code . '/Q/' . $_REQUEST['quo_finyr'];
-		try {
-			db_begin($conn);
-			$quo_approve_id = fnTaskDefaultUser('QUOTATION', 'A', $_SESSION['_user_branch']);
-			$stmt = null;
-			$stmt = $conn->prepare("INSERT INTO tbl_quotation (quo_finyr, quo_refno, quo_slno, quo_date, supp_id,quo_version, ref_phone_no, ref_email, show_all_image, branch_id, quo_value, created_by, created_dtm,terms_con, terms_con_id1, terms_con_id2, terms_con_id3, terms_con_id4, terms_con_id5, terms_con_id6, terms_con_id7, terms_con_id8, quo_verify_status, quo_verify_by, quo_verify_date_time,bie_branch_id) 
-							VALUES (:quo_finyr, :quo_refno, :quo_slno, :quo_date, :supp_id,:quo_version, :ref_phone_no, :ref_email, :show_all_image, :branch_id, :quo_value, :created_by, :created_dtm,:terms_con, :terms_con_id1, :terms_con_id2, :terms_con_id3, :terms_con_id4, :terms_con_id5, :terms_con_id6, :terms_con_id7, :terms_con_id8, :quo_verify_status, :quo_verify_by, :quo_verify_date_time,:bie_branch_id)");
-			$data = array(
-				':quo_finyr' => $_REQUEST['quo_finyr'],
-				':quo_refno' => $_REQUEST['quo_refno'],
-				':quo_slno' => $_REQUEST['quo_slno'],
-				':quo_date' => $_REQUEST['quo_date'],
-				':supp_id' => $_REQUEST['supp_id'],
-				':quo_version' => $_REQUEST['quo_version'],
-				':ref_phone_no' => $_REQUEST['ref_phone_no'],
-				':ref_email' => $_REQUEST['ref_email'],
-				':show_all_image' => $_REQUEST['show_all_image'],
-				':branch_id' => $_REQUEST['select_branch_id'],
-				':quo_value' => $_REQUEST['txt_final_total'],
-				':terms_con' => $_REQUEST['tc_group'],
-				':terms_con_id1' => $_REQUEST['terms_con_id1'],
-				':terms_con_id2' => $_REQUEST['terms_con_id2'],
-				':terms_con_id3' => $_REQUEST['terms_con_id3'],
-				':terms_con_id4' => $_REQUEST['terms_con_id4'],
-				':terms_con_id5' => $_REQUEST['terms_con_id5'],
-				':terms_con_id6' => $_REQUEST['terms_con_id6'],
-				':terms_con_id7' => $_REQUEST['terms_con_id7'],
-				':terms_con_id8' => $_REQUEST['terms_con_id8'],
-				':created_by' =>  $_SESSION['_user_id'],
-				':created_dtm' => $_REQUEST['created_dtm'],
-				':quo_verify_status' => 1,
-				':quo_verify_by' => $_SESSION['_user_id'],
-				':quo_verify_date_time' => date('Y-m-d H:i:s'),
-				':bie_branch_id' => $_SESSION['_user_branch']
-			);
-			$stmt->execute($data);
-			$last_id = $conn->lastInsertId();
-			//$conn->query("UPDATE tbl_quotation SET quo_des_edit= 1 WHERE quo_id=" . $_REQUEST['txtHid']);
-
-			//-------------------------Direct Approval Details------------------------//
-
-			$stmt = null;
-			$stmt = $conn->prepare("INSERT INTO tbl_quotation_details (quo_id,  item_id, quo_qty, show_image, quo_unit, selling_price, quo_discount, quo_discount_amt, vat, quo_value, tax_value, net_value) 
-		                    VALUES (:quo_id, :item_id, :quo_qty, :show_image, :quo_unit, :selling_price, :quo_discount, :quo_discount_amt, :vat, :quo_value, :tax_value, :net_value)");
-
-			$row_count = fnRowCount('temp_item_id');
-			for ($n = 0; $n < $row_count; $n++) {
-				$data = array(
-					':quo_id' => $last_id,
-					':item_id' => $_REQUEST['temp_item_id'][$n],
-					':quo_qty' => $_REQUEST['temp_qty'][$n],
-					':show_image' => $_REQUEST['show_image'][$n],
-					':quo_unit' => $_REQUEST['temp_unit'][$n],
-					':selling_price' => $_REQUEST['temp_selling_price'][$n],
-					':quo_discount' => $_REQUEST['temp_discount_per'][$n],
-					':quo_discount_amt' => $_REQUEST['temp_discount_val'][$n],
-					':vat' => $_REQUEST['temp_vat'][$n],
-					':quo_value' => $_REQUEST['temp_quo_price'][$n],
-					':tax_value' => $_REQUEST['quo_pack_taxable_value'][$n],
-					':net_value' => $_REQUEST['temp_net_amt'][$n]
-
-				);
-				$stmt->execute($data);
-			}
-
-			//-----------------------Direct Approval Package Data----------------------//
-
-			$quo_pack_total = 0;
-			$stmt = null;
-			$stmt = $conn->prepare("INSERT INTO tbl_quo_pack_details (quo_id, quo_pack_decp, quo_pack_percent, quo_pack_text, quo_pack_taxable_val, gst_id, quo_pack_vat, quo_pack_value, quo_pack_total)
-		                    VALUES (:quo_id, :quo_pack_decp, :quo_pack_percent, :quo_pack_text, :quo_pack_taxable_val, :gst_id, :quo_pack_vat, :quo_pack_value, :quo_pack_total)");
-
-			$row_count = fnRowCount('pack_id');
-			if ($row_count > 0) {
-				for ($n = 0; $n < $row_count; $n++) {
-					$quo_pack_total = isset($_REQUEST['quo_pack_total'][$n]) ? $_REQUEST['quo_pack_total'][$n] : '';
-					$data = array(
-						':quo_id' => $last_id,
-						':quo_pack_decp' => $_REQUEST['pack_id'][$n],
-						':quo_pack_percent' => $_REQUEST['quo_pack_per_fa'][$n],
-						':quo_pack_text' => $_REQUEST['quo_pack_per_fa_value'][$n],
-						':quo_pack_taxable_val' => $_REQUEST['quo_pack_taxable_val'][$n],
-						':gst_id' => $_REQUEST['quo_pack_gst_id'][$n],
-						':quo_pack_vat' => $_REQUEST['quo_pack_gst_per'][$n],
-						':quo_pack_value' => $_REQUEST['quo_pack_gst_amt'][$n],
-						':quo_pack_total' => $quo_pack_total
-					);
-					$stmt->execute($data);
-				}
-			}
-			db_commit($conn);
-		} catch (Exception $e) {
-			fnLogError($e);
-			db_rollback($conn);
-			$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-			$_SESSION['_msg_err'] = $str;
-		}
-		$_SESSION['_msg'] = "Quotation succesfully Saved..!";
-		header("location:lst_quotation.php");
-		die();
-	} else if ($_REQUEST['txtHid'] != '' && $_REQUEST['txtHid'] > 0) {
-		try {
-			db_begin($conn);
-			//$quo_approve_id = $dbconn->GetSingleReconrd("tbl_task_user", "user_id", "task_id", 1);
-			$stmt1 = null;
-			$stmt1 = $conn->prepare("UPDATE tbl_quotation SET quo_date = :quo_date, supp_id = :supp_id ,quo_version = :quo_version, ref_phone_no = :ref_phone_no,ref_email = :ref_email, show_all_image = :show_all_image , branch_id = :branch_id,terms_con = :terms_con, quo_value = :quo_value,terms_con_id1 = :terms_con_id1,terms_con_id2 = :terms_con_id2,terms_con_id3 = :terms_con_id3,terms_con_id4 = :terms_con_id4,terms_con_id5 = :terms_con_id5, terms_con_id6 = :terms_con_id6,terms_con_id7 = :terms_con_id7, terms_con_id8 = :terms_con_id8,created_by = :created_by, quo_verify_status = :quo_verify_status, quo_verify_by = :quo_verify_by, quo_verify_date_time = :quo_verify_date_time, quo_approve_status = :quo_approve_status WHERE quo_id = :quo_id");
-
-			$data1 = array(
-				':quo_id' => $update_id,
-				':quo_date' => $_REQUEST['quo_date'],
-				':supp_id' => $_REQUEST['supp_id'],
-				':quo_version' => $_REQUEST['quo_version'],
-				':ref_phone_no' => $_REQUEST['ref_phone_no'],
-				':ref_email' => $_REQUEST['ref_email'],
-				':show_all_image' => $_REQUEST['show_all_image'],
-				':branch_id' => $_REQUEST['select_branch_id'],
-				':quo_value' => $_REQUEST['txt_final_total'],
-				':terms_con' => $_REQUEST['tc_group'],
-				':terms_con_id1' => $_REQUEST['terms_con_id1'],
-				':terms_con_id2' => $_REQUEST['terms_con_id2'],
-				':terms_con_id3' => $_REQUEST['terms_con_id3'],
-				':terms_con_id4' => $_REQUEST['terms_con_id4'],
-				':terms_con_id5' => $_REQUEST['terms_con_id5'],
-				':terms_con_id6' => $_REQUEST['terms_con_id6'],
-				':terms_con_id7' => $_REQUEST['terms_con_id7'],
-				':terms_con_id8' => $_REQUEST['terms_con_id8'],
-				':created_by' =>  $_SESSION['_user_id'],
-				':quo_verify_status' => 1,
-				':quo_approve_status' => 0,
-				':quo_verify_by' => $_SESSION['_user_id'],
-				':quo_verify_date_time' => date('Y-m-d H:i:s')
-			);
-			$stmt1->execute($data1);
-
-			//------------Send Approval Quotation Data-----------//
-
-			$sql =  "DELETE FROM tbl_quotation_details WHERE quo_id = '" . $update_id . "'";
-			$result = $conn->prepare($sql);
-			$result->execute();
-
-			$stmt = null;
-
-			$stmt = $conn->prepare("INSERT INTO tbl_quotation_details (quo_id,  item_id, quo_qty, show_image,  quo_unit, selling_price, quo_discount, quo_discount_amt, vat, quo_value, tax_value, net_value) 
-				VALUES (:quo_id, :item_id, :quo_qty, :show_image, :quo_unit, :selling_price, :quo_discount, :quo_discount_amt, :vat, :quo_value, :tax_value, :net_value)");
-
-			$row_count = fnRowCount('temp_item_id');
-
-			for ($n = 0; $n < $row_count; $n++) {
-				$data = array(
-					':quo_id' => $update_id,
-					':item_id' => $_REQUEST['temp_item_id'][$n],
-					':quo_qty' => $_REQUEST['temp_qty'][$n],
-					':show_image' => $_REQUEST['show_image'][$n],
-					':quo_unit' => $_REQUEST['temp_unit'][$n],
-					':selling_price' => $_REQUEST['temp_selling_price'][$n],
-					':quo_discount' => $_REQUEST['temp_discount_per'][$n],
-					':quo_discount_amt' => $_REQUEST['temp_discount_val'][$n],
-					':vat' => $_REQUEST['temp_vat'][$n],
-					':quo_value' => $_REQUEST['temp_quo_price'][$n],
-					':tax_value' => $_REQUEST['quo_pack_taxable_value'][$n],
-					':net_value' => $_REQUEST['temp_net_amt'][$n]
-
-				);
-				$stmt->execute($data);
-			}
-
-			//----------Send Approval Package Data----------------//
-
-			$sql =  "DELETE FROM tbl_quo_pack_details WHERE quo_id = '" . $update_id . "'";
-			$result = $conn->prepare($sql);
-			$result->execute();
-
-			$stmt = null;
-			$stmt = $conn->prepare("INSERT INTO tbl_quo_pack_details (quo_id, quo_pack_decp, quo_pack_percent, quo_pack_text, quo_pack_taxable_val, gst_id, quo_pack_vat, quo_pack_value, quo_pack_total)
-									VALUES (:quo_id, :quo_pack_decp, :quo_pack_percent, :quo_pack_text, :quo_pack_taxable_val, :gst_id, :quo_pack_vat, :quo_pack_value, :quo_pack_total)");
-			$row_count = fnRowCount('pack_id');
-			// 			$row_count = fnRowCount('pack_id');
-			if ($row_count > 0) {
-				for ($n = 0; $n < $row_count; $n++) {
-
-					$data = array(
-						':quo_id' => $update_id,
-						':quo_pack_decp' => $_REQUEST['pack_id'][$n],
-						':quo_pack_percent' => $_REQUEST['quo_pack_per_fa'][$n],
-						':quo_pack_text' => $_REQUEST['quo_pack_per_fa_value'][$n],
-						':quo_pack_taxable_val' => $_REQUEST['quo_pack_taxable_val'][$n],
-						':gst_id' => $_REQUEST['quo_pack_gst_id'][$n],
-						':quo_pack_vat' => $_REQUEST['quo_pack_gst_per'][$n],
-						':quo_pack_value' => $_REQUEST['quo_pack_gst_amt'][$n],
-						':quo_pack_total' => $_REQUEST['quo_pack_total'][$n]
-					);
-					$stmt->execute($data);
-				}
-			}
-			db_commit($conn);
-		} catch (Exception $e) {
-			fnLogError($e);
-			db_rollback($conn);
-			$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-			$_SESSION['_msg_err'] = $str;
-		}
-		$_SESSION['_msg'] = "Quotation succesfully Updated..!";
-		header("location:lst_quotation.php");
-		die();
+// 2026-12-24 Save, Update and Send for Approval go through fnQuoSave() (inc/common/quotation.php): own branch, locked once sent for approval,
+// prices, discount, GST and totals checked and worked out on the server, one save at a time, same-time edit warning
+fnQuoPost($conn);
+foreach (array('quo_id', 'sal_repair_id') as $k) {	// numbers only; the page looks at isset()
+	if (empty($_REQUEST[$k])) {
+		unset($_REQUEST[$k]);
 	} else {
-		try {
-			db_begin($conn);
-			$_REQUEST['branch'] = $dbconn->GetSingleReconrd("mst_branch", "branch_code", "branch_id='" . $_SESSION['_user_branch'] . "' AND branch_status", 1);
-			$_REQUEST['quo_slno']  = leadingZeros($dbconn->GetMaxValue('tbl_quotation', 'quo_slno', 'quo_finyr', $_REQUEST['quo_finyr']) + 1, 3);
-			$_REQUEST['quo_refno'] = leadingZeros($_REQUEST['quo_slno'], 3) . '/BIE/' . $_REQUEST['branch'] . '/' . $supp_code . '/Q/' . $_REQUEST['quo_finyr'];
-
-			//$quo_approve_id = $dbconn->GetSingleReconrd("tbl_task_user", "user_id", "task_id", 1);
-			$stmt = null;
-			$stmt = $conn->prepare("INSERT INTO tbl_quotation (quo_finyr, quo_refno, quo_slno, quo_date, supp_id, ref_phone_no, ref_email, show_all_image, branch_id, quo_value, created_by, created_dtm,terms_con, terms_con_id1, terms_con_id2, terms_con_id3, terms_con_id4, terms_con_id5, terms_con_id6, terms_con_id7, terms_con_id8, quo_verify_status, quo_verify_by, quo_verify_date_time,bie_branch_id) 
-							VALUES (:quo_finyr, :quo_refno, :quo_slno, :quo_date, :supp_id, :ref_phone_no, :ref_email, :show_all_image, :branch_id, :quo_value, :created_by, :created_dtm,:terms_con, :terms_con_id1, :terms_con_id2, :terms_con_id3, :terms_con_id4, :terms_con_id5, :terms_con_id6, :terms_con_id7, :terms_con_id8, :quo_verify_status, :quo_verify_by, :quo_verify_date_time,:bie_branch_id)");
-			$data = array(
-				':quo_finyr' => $_REQUEST['quo_finyr'],
-				':quo_refno' => $_REQUEST['quo_refno'],
-				':quo_slno' => $_REQUEST['quo_slno'],
-				':quo_date' => $_REQUEST['quo_date'],
-				':supp_id' => $_REQUEST['supp_id'],
-				':ref_phone_no' => $_REQUEST['ref_phone_no'],
-				':ref_email' => $_REQUEST['ref_email'],
-				':show_all_image' => $_REQUEST['show_all_image'],
-				':branch_id' => $_REQUEST['select_branch_id'],
-				':quo_value' => $_REQUEST['txt_final_total'],
-				':terms_con' => $_REQUEST['tc_group'],
-				':terms_con_id1' => $_REQUEST['terms_con_id1'],
-				':terms_con_id2' => $_REQUEST['terms_con_id2'],
-				':terms_con_id3' => $_REQUEST['terms_con_id3'],
-				':terms_con_id4' => $_REQUEST['terms_con_id4'],
-				':terms_con_id5' => $_REQUEST['terms_con_id5'],
-				':terms_con_id6' => $_REQUEST['terms_con_id6'],
-				':terms_con_id7' => $_REQUEST['terms_con_id7'],
-				':terms_con_id8' => $_REQUEST['terms_con_id8'],
-				':created_by' =>  $_SESSION['_user_id'],
-				':created_dtm' => $_REQUEST['created_dtm'],
-				':quo_verify_status' => 1,
-				':quo_verify_by' => $_SESSION['_user_id'],
-				':quo_verify_date_time' => date('Y-m-d H:i:s'),
-				':bie_branch_id' => $_SESSION['_user_branch']
-			);
-			$stmt->execute($data);
-			$last_id = $conn->lastInsertId();
-
-
-			//-------------------------Direct Approval Details------------------------//
-
-			$stmt = null;
-			$stmt = $conn->prepare("INSERT INTO tbl_quotation_details (quo_id,  item_id, quo_qty, show_image, quo_unit, selling_price, quo_discount, quo_discount_amt, vat, quo_value, tax_value, net_value) 
-		                    VALUES (:quo_id, :item_id, :quo_qty, :show_image, :quo_unit, :selling_price, :quo_discount, :quo_discount_amt, :vat, :quo_value, :tax_value, :net_value)");
-
-			$row_count = fnRowCount('temp_item_id');
-			for ($n = 0; $n < $row_count; $n++) {
-				$data = array(
-					':quo_id' => $last_id,
-					':item_id' => $_REQUEST['temp_item_id'][$n],
-					':quo_qty' => $_REQUEST['temp_qty'][$n],
-					':show_image' => $_REQUEST['show_image'][$n],
-					':quo_unit' => $_REQUEST['temp_unit'][$n],
-					':selling_price' => $_REQUEST['temp_selling_price'][$n],
-					':quo_discount' => $_REQUEST['temp_discount_per'][$n],
-					':quo_discount_amt' => $_REQUEST['temp_discount_val'][$n],
-					':vat' => $_REQUEST['temp_vat'][$n],
-					':quo_value' => $_REQUEST['temp_quo_price'][$n],
-					':tax_value' => $_REQUEST['quo_pack_taxable_value'][$n],
-					':net_value' => $_REQUEST['temp_net_amt'][$n]
-
-				);
-				$stmt->execute($data);
-			}
-
-			//-----------------------Direct Approval Package Data----------------------//
-
-			$quo_pack_total = 0;
-			$stmt = null;
-			$stmt = $conn->prepare("INSERT INTO tbl_quo_pack_details (quo_id, quo_pack_decp, quo_pack_percent, quo_pack_text, quo_pack_taxable_val, gst_id, quo_pack_vat, quo_pack_value, quo_pack_total)
-		                    VALUES (:quo_id, :quo_pack_decp, :quo_pack_percent, :quo_pack_text, :quo_pack_taxable_val, :gst_id, :quo_pack_vat, :quo_pack_value, :quo_pack_total)");
-
-			$row_count = fnRowCount('pack_id');
-			if ($row_count > 0) {
-				for ($n = 0; $n < $row_count; $n++) {
-					$quo_pack_total = isset($_REQUEST['quo_pack_total'][$n]) ? $_REQUEST['quo_pack_total'][$n] : '';
-					$data = array(
-						':quo_id' => $last_id,
-						':quo_pack_decp' => $_REQUEST['pack_id'][$n],
-						':quo_pack_percent' => $_REQUEST['quo_pack_per_fa'][$n],
-						':quo_pack_text' => $_REQUEST['quo_pack_per_fa_value'][$n],
-						':quo_pack_taxable_val' => $_REQUEST['quo_pack_taxable_val'][$n],
-						':gst_id' => $_REQUEST['quo_pack_gst_id'][$n],
-						':quo_pack_vat' => $_REQUEST['quo_pack_gst_per'][$n],
-						':quo_pack_value' => $_REQUEST['quo_pack_gst_amt'][$n],
-						':quo_pack_total' => $quo_pack_total
-					);
-					$stmt->execute($data);
-				}
-			}
-			db_commit($conn);
-		} catch (Exception $e) {
-			fnLogError($e);
-			db_rollback($conn);
-			$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-			$_SESSION['_msg_err'] = $str;
-		}
-		$_SESSION['_msg'] = "Quotation succesfully Saved..!";
-		header("location:lst_quotation.php");
-		die();
+		$_REQUEST[$k] = (int)$_REQUEST[$k];
 	}
 }
+fnQuoOpen($conn);
+$requote_mode = isset($_REQUEST['quo_id']) && isset($_REQUEST['status']) && $_REQUEST['status'] == 'requote';
+$quo_date = date('Y-m-d');
+$terms_con = $terms_con_id5 = '';
 
 //---------------Edit Fetch data------------------//
 
@@ -729,7 +71,10 @@ if (isset($_REQUEST['quo_id'])) {
 		$terms_con_id6 = $obj->terms_con_id6;
 		$terms_con_id7 = $obj->terms_con_id7;
 		$terms_con_id8 = $obj->terms_con_id8;
-		$otdets_principal_id = $dbconn->GetSingleReconrd("mst_quo_details", "principal_id", "hsn_id", $temp_gst_id);
+		$discount_apply = $dbconn->GetSingleReconrd("mst_supplier_new", "discount_apply", "supp_id", $supp_id);
+		if (!$requote_mode) {
+			$quo_date = $obj->quo_date;	// 2026-12-24 an edit keeps the date, it was changed to today
+		}
 	}
 } elseif (isset($_REQUEST['sal_repair_id'])) {
 	$get_val = $conn->query("SELECT * FROM tbl_sales_repair WHERE sal_repair_status = '1' AND sal_repair_id = " . $_REQUEST['sal_repair_id']);
@@ -791,30 +136,9 @@ if (isset($_REQUEST['quo_id'])) {
 			<!-- /page header -->
 
 			<?php
-			$quo_finyr = $dbconn->GetSingleReconrd("mst_finyear", "finyr", "finyr_active", 1);
-			if ($_REQUEST['quo_id'] != "" && $_REQUEST['status'] == 'requote') {
-				$quo_slno = $dbconn->GetSingleReconrd('tbl_quotation', 'quo_slno', 'quo_id', $_REQUEST['quo_id']);
-				$quo_version = $dbconn->GetMaxValue('tbl_quotation', 'quo_version', 'quo_finyr="' . $quo_finyr . '" AND quo_slno', $quo_slno) + 1;
-				$requote = $dbconn->requote($quo_version);
-				$quo_no1 = leadingZeros($quo_slno, 3);
-				$quo_no = $quo_no1 . ' - ' . $requote;
-			} elseif ($_REQUEST['quo_id'] != "") {
-
-				$quo_slno = $dbconn->GetSingleReconrd('tbl_quotation', 'quo_slno', 'quo_status=1 AND quo_id', $_REQUEST['quo_id']);
-
-				$quo_version = $dbconn->GetMaxValue('tbl_quotation', 'quo_version', 'quo_finyr="' . $quo_finyr . '" AND quo_slno', $quo_slno);
-				$requote = $dbconn->requote($quo_version);
-				if ($quo_version != '0') {
-					$requote = $dbconn->requote($quo_version);
-					$quo_no1 = leadingZeros($quo_slno, 3);
-					$quo_no = $quo_no1 . ' - ' . $requote;
-				} else {
-					$quo_no = leadingZeros($quo_slno, 3);
-				}
-			} else {
-				$quo_no = leadingZeros($dbconn->GetMaxValue('tbl_quotation', 'quo_slno', 'quo_finyr', $_REQUEST['quo_finyr']) + 1, 3);
-			}
-			?>
+				list($q_finyr, $q_slno, $q_version) = $requote_mode ? fnQuoNext($conn, $obj) : (isset($obj) && isset($_REQUEST['quo_id']) ? array($obj->quo_finyr, $obj->quo_slno, $obj->quo_version) : fnQuoNext($conn));
+				$quo_no = leadingZeros($q_slno, 3) . ($q_version > 0 ? ' - ' . chr(64 + $q_version) : '');
+				?>
 			<!-- This Form UI Starts here --->
 			<div class="content pt-0">
 				<div class="row">
@@ -822,11 +146,8 @@ if (isset($_REQUEST['quo_id'])) {
 						<form name='thisForm' class="form-horizontal" method='post' action="quotation.php" onSubmit="return fnValidate();" enctype="multipart/form-data">
 							<?php csrf_fields('quotation'); ?>
 
-							<input type="hidden" name="quo_slno" id="quo_slno" value="<?php echo $quo_no; ?>">
-							<input type="hidden" name="quo_sln" id="quo_sln" value="<?php echo $quo_no1; ?>">
-							<input type="hidden" name="quo_version" id="quo_version" value="<?php echo $quo_version; ?>">
-							<input type="hidden" name="quo_items" id="quo_items" value="-1">
-							<input type="hidden" name="requote" id="requote" value="<?php echo $requote; ?>">
+							<?php fnEditStampField($conn, 'QUOTATION', isset($_REQUEST['quo_id']) ? $_REQUEST['quo_id'] : 0); ?>
+							<input type="hidden" name="sal_repair_id" value="<?php echo isset($_REQUEST['sal_repair_id']) ? $_REQUEST['sal_repair_id'] : ''; ?>">
 							<input type="hidden" name="discount_apply" id="discount_apply" value="<?php echo $discount_apply; ?>">
 
 							<fieldset>
@@ -853,7 +174,7 @@ if (isset($_REQUEST['quo_id'])) {
 											</div>
 											<label class="col-lg-2 col-form-label">Quotation Date <span class="text-mandatory"> *</span></label>
 											<div class="col-lg-4">
-												<input type="date" name="quo_date" id="quo_date" class="form-control" maxlength="75" max="<?php echo date('Y-m-d'); ?>" value="<?php echo date('Y-m-d'); ?>" placeholder="Date" />
+												<input type="date" name="quo_date" id="quo_date" class="form-control" maxlength="75" max="<?php echo date('Y-m-d'); ?>" value="<?php echo $quo_date; ?>" placeholder="Date" />
 											</div>
 										</div>
 
@@ -1046,118 +367,25 @@ if (isset($_REQUEST['quo_id'])) {
 													</thead>
 													<tbody>
 														<?php
+														$tot_qty = $tot_amt = $tot_netamt = 0;
 														if (isset($_REQUEST['quo_id'])) {
-															$get_quo_dets =  $conn->query("SELECT * FROM tbl_quotation_details WHERE  quo_id = '" . $_REQUEST['quo_id'] . "'");
-															if ($get_quo_dets->rowCount() > 0) {
-																while ($obj = $get_quo_dets->fetch(PDO::FETCH_OBJ)) {
-
-																	echo '<tr id="' . $obj->item_id . '" class="g' . $obj->group_id . '">
-																	<td>' . $dbconn->GetSingleReconrd("tbl_item_details", "item_desciption", "item_id", $obj->item_id) . '</td>
-																	<input type="hidden" class="item_desciption" name="item_desciption[]" value="' . $obj->item_id . '" />
-
-																	<td>' . $dbconn->GetSingleReconrd("tbl_item_details", "item_code", "item_id", $obj->item_id) . '</td>
-																	<input type="hidden" class="temp_item_id" name="temp_item_id[]" value="' . $obj->item_id . '" />
-
-																	<td class="text-right">' . fnQty($obj->quo_qty) . '</td>
-																	<input type="hidden" class="temp_qty" name="temp_qty[]" value="' . fnQty($obj->quo_qty) . '" />
-
-																	<td class="text-right">' . $obj->quo_unit . '</td>
-																	<input type="hidden" class="temp_unit" name="temp_unit[]" value="' . $obj->quo_unit . '" />
-
-																	<td class="text-right">' . $obj->selling_price . '</td>
-																	<input type="hidden" class="temp_selling_price" name="temp_selling_price[]" value="' . $obj->selling_price . '" />
-
-																	<td class="text-right">' . $obj->quo_discount . '</td>
-																	<input type="hidden" class="temp_discount_per" name="temp_discount_per[]" value="' . $obj->quo_discount . '" />
-																
-																	<td class="text-right">' . $obj->quo_value . '</td>
-																	<input type="hidden" class="temp_quo_price" name="temp_quo_price[]" value="' . $obj->quo_value . '" />
-																	<input type="hidden" class="temp_discount_val" name="temp_discount_val[]" value="' .  $obj->quo_discount_amt . '">
-
-																	<td class="text-right">' . $obj->vat . '</td>
-																	<input type="hidden" class="temp_vat" name="temp_vat[]" value="' . $obj->vat . '" />
-																	<input type="hidden" class="quo_pack_taxable_value" name="quo_pack_taxable_value[]" value="' . $obj->tax_value . '"/>
-
-																	<td class="text-right">' . $obj->net_value . '</td>
-																	<input type="hidden" class="temp_net_amt" name="temp_net_amt[]"  id="net_total" value="' . $obj->net_value . '" />
-
-																	<td class="text-center">
-																		<a href="javascript:remove_item(' . $obj->item_id . ');" class="" rel="' . $obj->item_id . '"  title="Remove"><i class="icon-bin bg-delete mr-2"></i></a>
-																	</td>
-																</tr>';
-																}
+															$rows = $conn->query("SELECT * FROM tbl_quotation_details WHERE quo_id = " . $_REQUEST['quo_id'] . " ORDER BY details_id")->fetchAll(PDO::FETCH_ASSOC);
+														} elseif (isset($_REQUEST['sal_repair_id'])) {
+															$rows = array();
+															foreach ($conn->query("SELECT * FROM tbl_sales_repair_details WHERE sal_repair_id = " . $_REQUEST['sal_repair_id'] . " ORDER BY repair_details_id")->fetchAll(PDO::FETCH_OBJ) as $d) {
+																$rows[] = fnQuoLine($d->repair_item_id, $d->repair_qty, $d->repair_unit, $d->repair_selling_price, 0, $d->repair_tax);
 															}
-															$tot_qty = $dbconn->GetSingleReconrd("tbl_quotation_details", "SUM(quo_qty)", "quo_id", $_REQUEST['quo_id']);
-															$tot_amt = $dbconn->GetSingleReconrd("tbl_quotation_details", "SUM(quo_value)", "quo_id", $_REQUEST['quo_id']);
-															$tot_netamt = $dbconn->GetSingleReconrd("tbl_quotation_details", "SUM(net_value)", "quo_id", $_REQUEST['quo_id']);
-														} else if (isset($_REQUEST['sal_repair_id'])) {
-															$tot_qty = 0;
-															$tot_amt = 0;
-															$tot_netamt = 0;
-															$get_quo_pack_dets =  $conn->query("SELECT * FROM tbl_sales_repair_details WHERE sal_repair_id = '" . $_REQUEST['sal_repair_id'] . "'");
-
-															if ($get_quo_pack_dets->rowCount() > 0) {
-																while ($obj = $get_quo_pack_dets->fetch(PDO::FETCH_OBJ)) {
-																	$repair_item_name = $dbconn->GetSingleReconrd(
-																		"tbl_item_details",
-																		"item_desciption",
-																		"item_id",
-																		$obj->repair_item_id
-																	);
-
-																	$spare_item_name = $dbconn->GetSingleReconrd(
-																		"tbl_item_details",
-																		"item_code",
-																		"item_id",
-																		$obj->repair_item_id
-																	);
-
-																	$row  = '<tr id="RI_' . $obj->repair_item_id . '">';
-																	$row .= '<td>' . $repair_item_name . '
-																			<input type="hidden" class="item_desciption" name="item_desciption[]" value="' . $obj->repair_item_id . '" />
-																		</td>';
-																	$row .= '<td>' . $spare_item_name . '
-																			<input type="hidden" class="temp_item_id" name="temp_item_id[]" value="' . $obj->repair_item_id . '" />
-																		</td>';
-																	$row .= '<td class="text-right">' . $obj->repair_qty . '
-																			<input type="hidden" class="temp_qty" name="temp_qty[]" value="' . $obj->repair_qty . '" />
-																		</td>';
-																	$row .= '<td class="text-center">' . $obj->repair_unit . '
-																			<input type="hidden" class="temp_unit" name="temp_unit[]" value="' . $obj->repair_unit . '" />
-																		</td>';
-																	$row .= '<td class="text-right">' . number_format($obj->repair_selling_price, 2, '.', '') . '
-																		<input type="hidden" class="temp_selling_price" name="temp_selling_price[]" value="' . $obj->repair_selling_price . '" />
-																		</td>';
-																	$row .= '<td class="text-center">
-																			<input type="hidden" class="temp_discount_per" name="temp_discount_per[]" value="' . $obj->quo_discount . '" />
-																		</td>';
-																	$row .= '<td class="text-right">' . number_format($obj->repair_value, 2, '.', '') . '
-																			<input type="hidden" class="temp_quo_price" name="temp_quo_price[]" value="' . $obj->repair_value . '" />
-																			<input type="hidden" class="temp_discount_val" name="temp_discount_val[]" value="0">
-																		</td>';
-																	$row .= '<td class="text-right">' . $obj->repair_tax . ' %
-																			<input type="hidden" class="temp_vat" name="temp_vat[]" value="' . $obj->repair_tax . '" />
-																			<input type="hidden" class="quo_pack_taxable_value" name="quo_pack_taxable_value[]" value="' . $obj->repair_tax_val . '" />
-																		</td>';
-																	$row .= '<td class="text-right">' . number_format($obj->repair_net_val, 2, '.', '') . '
-																			<input type="hidden" class="temp_net_amt" name="temp_net_amt[]" value="' . $obj->repair_net_val . '" />
-																		</td>';
-
-																	$row .= '<td class="text-center">
-																		<a href="javascript:remove_item_RI(\'' . $obj->repair_item_id . '\');" title="Remove">
-																			<i class="icon-bin bg-delete mr-2"></i>
-																		</a>
-																	</td>';
-																	$row .= '</tr>';
-
-																	echo $row;
-
-																	$tot_qty    += $obj->repair_qty;
-																	$tot_amt    += $obj->repair_value;
-																	$tot_netamt += $obj->repair_net_val;
-																}
-															}
+														} else {
+															$rows = array();
 														}
+														foreach ($rows as $l) {
+															echo fnQuoRow($conn, $l);
+															$tot_qty += $l['quo_qty'];
+															$tot_amt += $l['quo_value'];
+															$tot_netamt += $l['net_value'];
+														}
+														$tot_amt = number_format($tot_amt, 2, '.', '');
+														$tot_netamt = number_format($tot_netamt, 2, '.', '');
 														?>
 													</tbody>
 													<tfoot>
@@ -1259,23 +487,25 @@ if (isset($_REQUEST['quo_id'])) {
 													<tbody>
 														<?php
 														if (isset($_REQUEST['quo_id'])) {
-															$get_quo_pack_dets =  $conn->query("SELECT * FROM tbl_quo_pack_details WHERE  quo_id = '" . $_REQUEST['quo_id'] . "'");
+															$get_quo_pack_dets =  $conn->query("SELECT * FROM tbl_quo_pack_details WHERE quo_pack_decp > 0 AND quo_id = '" . $_REQUEST['quo_id'] . "' ORDER BY pack_quo_details_id");
 
 															if ($get_quo_pack_dets->rowCount() > 0) {
 																while ($obj = $get_quo_pack_dets->fetch(PDO::FETCH_OBJ)) {
 
 																	$percent = $obj->quo_pack_percent;
 																	if ($percent == 1) {
-																		$percent_val =   $obj->quo_pack_text . " %";
+																		$pack_val = $obj->quo_pack_text;
+																		$percent_val = $pack_val . " %";
 																	} else {
-																		$percent_val = number_format($obj->quo_pack_text, 0) . " - FA";
+																		$pack_val = $obj->quo_pack_taxable_val;	// 2026-12-24 1,750 was saved as 1 when edited
+																		$percent_val = $pack_val . " - FA";
 																	}
-																	echo '<tr id="PK_' . $obj->pack_quo_details_id . '"  class="p' . $obj->quo_id . '">																
+																	echo '<tr id="PK_' . $obj->quo_pack_decp . '"  class="p' . $obj->quo_id . '">																
 																		<td>' . $dbconn->GetSingleReconrd("mst_quo_details", "quo_pack_decp", "quo_id",  $obj->quo_pack_decp) . '
 																			<input type="hidden" class="pack_id" name="pack_id[]" value="'  . $obj->quo_pack_decp . '" />
 																			<input type="hidden" class="quo_id" name="quo_id[]" value="'  . $obj->quo_id . '" /></td>
 																		<td>' . $percent_val . '
-																			<input type="hidden" class="quo_pack_per_fa_value" name="quo_pack_per_fa_value[]" value="' . $percent_val . '" />
+																			<input type="hidden" class="quo_pack_per_fa_value" name="quo_pack_per_fa_value[]" value="' . $pack_val . '" />
 																			<input type="hidden" class="quo_pack_taxable_val" name="quo_pack_taxable_val[]" value="' . $obj->quo_pack_taxable_val . '" />
 																			<input type="hidden" class="quo_pack_gst_amt" name="quo_pack_gst_amt[]" value="' . $obj->quo_pack_value . '" >
 																		</td>
@@ -1290,7 +520,7 @@ if (isset($_REQUEST['quo_id'])) {
 																		<td class="text-right disp_gst_amt">' . number_format($obj->quo_pack_value, 2) . '</td>
 																		<td class="text-right disp_pack_total">' . number_format($obj->quo_pack_total, 2) . '</td>
 																		<td class="text-center">
-																			<a href="javascript:remove_item1(' . $obj->pack_quo_details_id . ');" class="" rel="' . $obj->pack_quo_details_id . '"  title="Remove"><i class="icon-bin bg-delete mr-2"></i></a>
+																			<a href="javascript:remove_item1(' . $obj->quo_pack_decp . ');" class="" rel="' . $obj->quo_pack_decp . '"  title="Remove"><i class="icon-bin bg-delete mr-2"></i></a>
 																		</td>
 																	</tr>';
 																}
@@ -1458,27 +688,22 @@ if (isset($_REQUEST['quo_id'])) {
 						</form>
 						<div class="card-footer text-center pt-2">
 
-							<?php if (isset($_REQUEST["quo_id"]) && $_REQUEST['status'] == 'requote') { ?>
+							<?php if ($requote_mode) { ?>
 								<INPUT class="btn btn-custom mr-2" type="submit" name="SAVE" value="Save">
-								<INPUT class="btn btn-warning mr-2" type="submit" name="FINALIZE" value="Send for Approval" onclick="return fnValidate();">
+								<INPUT class="btn btn-warning mr-2" type="submit" name="FINALIZE" value="Send for Approval">
 								<INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
 								<input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['quo_id']; ?>">
 								<input type="hidden" name="prev_quo_id" id="prev_quo_id" value="<?php echo $_REQUEST['quo_id']; ?>">
 								<input type="hidden" name="status" value="<?php echo $_REQUEST['status']; ?>">
-							<?php } elseif ($_REQUEST['quo_id'] != "" && $quo_rej == 4) { ?>
-								<INPUT class="btn btn-custom mr-2" type="submit" name="UPDATE" value="Update">
-								<INPUT class="btn btn-warning mr-2" type="submit" name="FINALIZE" value="Send for Approval" onclick="return fnValidate();">
-								<INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
-								<input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['quo_id']; ?>">
 							<?php } elseif (isset($_REQUEST["quo_id"])) { ?>
 								<INPUT class="btn btn-custom mr-2" type="submit" name="UPDATE" value="Update">
-								<INPUT class="btn btn-warning mr-2" type="submit" name="FINALIZE" value="Send for Approval" onclick="return fnValidate();">
+								<INPUT class="btn btn-warning mr-2" type="submit" name="FINALIZE" value="Send for Approval">
 								<INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
 								<input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['quo_id']; ?>">
 
 							<?php } else { ?>
 								<INPUT class="btn btn-custom mr-2" type="submit" name="SAVE" value="Save">
-								<INPUT class="btn btn-warning mr-2" type="submit" name="FINALIZE" value="Send for Approval" onclick="return fnValidate();">
+								<INPUT class="btn btn-warning mr-2" type="submit" name="FINALIZE" value="Send for Approval">
 								<INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
 								<input type="hidden" name="txtHid" value="0">
 							<?php } ?>
@@ -1869,56 +1094,26 @@ if (isset($_REQUEST['quo_id'])) {
 			return false;
 		}
 		if (document.thisForm.quo_qty.value == 0) {
-			alert("Please check the Unit Price...!");
+			alert("Please check the Quantity...!");
 			return false;
 		}
 
-		var table = document.getElementById("quo_table");
-		var rowCount = 1;
 		var item_id = $("#item_id").val();
-		var supp_id = $("#supp_id").val();
 		var quo_qty = $("#quo_qty").val();
-		var quo_unit = $("#quo_unit").val();
 		var quo_selling_price = $("#quo_selling_price").val();
 		var quo_discount = $("#quo_discount").val();
-		var quo_discount1 = $("#quo_discount1").val();
-		var quo_price = $("#quo_price").val();
-		var quo_vat = $("#quo_vat").val();
-		var quo_net_amt = $("#quo_net_amt").val();
-		var arr = [];
-		var is_ch = 0;
-
-
-		$("#quo_table tr").each(function() {
-			arr.push(this.id);
-		});
-
-		if (jQuery.inArray(item_id, arr) != -1) {
-
-			var is_ch = 1;
-		}
-
 		$.ajax({
 			type: "POST",
 			url: "inc/cis_ajax/jquery_quotation_details.php",
 			data: {
 				"item_id": item_id,
 				"quo_qty": quo_qty,
-				"quo_unit": quo_unit,
 				"quo_selling_price": quo_selling_price,
 				"quo_discount": quo_discount,
-				"quo_discount1": quo_discount1,
-				"quo_price": quo_price,
-				"quo_vat": quo_vat,
-				"quo_net_amt": quo_net_amt,
 				'mode': 'save'
 			}
 		}).done(function(msg) {
-			if (is_ch == 0) {
-				$("#quo_table tbody").append(msg);
-			} else {
-				$("#" + item_id).replaceWith(msg);
-			}
+			addQuoRows(msg);
 			$("#item_id").val('').trigger('change');
 			$("#item_code").val('').trigger('click');
 			$("#quo_unit").val('');
@@ -1931,6 +1126,23 @@ if (isset($_REQUEST['quo_id'])) {
 			findQuotationItemTotal();
 		});
 	});
+
+	// 2026-12-24 an item already in the table is replaced, a group added it a second time
+	function addQuoRows(msg, group) {
+		var twice = [];
+		$($.parseHTML($.trim(msg))).filter('tr').each(function() {
+			var old = document.getElementById(this.id);
+			if (old) {
+				twice.push($(this).children('td').eq(1).text());
+				$(old).replaceWith(this);
+			} else {
+				$("#quo_table tbody").append(this);
+			}
+		});
+		if (group && twice.length) {
+			alert("Already in the table, now with the quantity of the group. Please check the quantity of:\n\n" + twice.join("\n"));
+		}
+	}
 
 	//------------------//- Group- Items -//---------------- ---//
 
@@ -1963,7 +1175,7 @@ if (isset($_REQUEST['quo_id'])) {
 				'mode': 'save'
 			}
 		}).done(function(msg) {
-			$("#quo_table tbody").append(msg);
+			addQuoRows(msg, true);
 			$("#group_id").val('').trigger('change');
 			$("#quo_set").val('');
 			findQuotationItemTotal();
@@ -2011,9 +1223,7 @@ if (isset($_REQUEST['quo_id'])) {
 		var net_val = final_price + tax_val;
 
 		$tr.find('.temp_discount_per').val(per);
-		$tr.find('.temp_discount_val').val(final_price.toFixed(2));
 		$tr.find('.temp_quo_price').val(final_price.toFixed(2));
-		$tr.find('.quo_pack_taxable_value').val(tax_val.toFixed(2));
 		$tr.find('.temp_net_amt').val(net_val.toFixed(2));
 		setCellText($tr.children('td').eq(6), final_price.toFixed(2));
 		setCellText($tr.children('td').eq(8), net_val.toFixed(2));
@@ -2029,6 +1239,7 @@ if (isset($_REQUEST['quo_id'])) {
 	});
 
 	makeDiscountEditable();
+	findQuotationPackageTotal();	// 2026-12-24 the total shown is the one that will be saved
 
 	function findQuotationItemTotal() {
 		makeDiscountEditable();
@@ -2062,43 +1273,24 @@ if (isset($_REQUEST['quo_id'])) {
 	//------Package total function--------//
 
 	function findQuotationPackageTotal() {
-		// alert();
 		var quo_pack_total = 0;
 		var quo_total_amt = parseFloat($('#txt_quo_total_amt').val());
 
 		if (isNaN(quo_total_amt)) quo_total_amt = 0;
-		$("#package_table tr").each(function() {
-			var per_fa = parseFloat($(this).closest('tr').find('.quo_pack_per_fa').val());
-
-			if (per_fa == 1) {
-				per_fa_value = parseFloat($(this).closest('tr').find('.quo_pack_per_fa_value').val());
-				if (isNaN(per_fa_value)) per_fa_value = 0;
-
-				if (per_fa_value > 0)
-					taxable_value = quo_total_amt * per_fa_value / 100;
-				else
-					taxable_value = 0;
-				$(this).closest('tr').find('.quo_pack_taxable_val').val(taxable_value);
-				$(this).closest('tr').find('.disp_tax_val').html(taxable_value.toFixed(2));
-
-				gst_per = parseFloat($(this).closest('tr').find('.quo_pack_gst_per').val());
-				if (isNaN(gst_per)) gst_per = 0;
-				if (gst_per > 0)
-					gst_amt = taxable_value * gst_per / 100;
-				else
-					gst_amt = 0;
-				$(this).closest('tr').find('.disp_gst_amt').html(gst_amt.toFixed(2));
-				$(this).closest('tr').find('.quo_pack_gst_amt').val(gst_amt.toFixed(2));
-
-				total = taxable_value + gst_amt;
-				$(this).closest('tr').find('.quo_pack_total').val(total);
-				$(this).closest('tr').find('.disp_pack_total').html(total.toFixed(2));
-				quo_pack_total += total;
-			} else {
-				inv_quo_pack_total = parseFloat($(this).closest('tr').find('.quo_pack_total').val());
-				if (isNaN(inv_quo_pack_total)) inv_quo_pack_total = 0;
-				quo_pack_total += inv_quo_pack_total;
-			}
+		// 2026-12-24 a fixed amount is worked out here too - its GST was missing when + was clicked before the GST % came
+		$("#package_table tbody tr").each(function() {
+			var row = $(this);
+			var value = parseFloat(row.find('.quo_pack_per_fa_value').val()) || 0;
+			var gst_per = parseFloat(row.find('.quo_pack_gst_per').val()) || 0;
+			var taxable = row.find('.quo_pack_per_fa').val() == 1 ? quo_total_amt * value / 100 : value;
+			var gst_amt = taxable * gst_per / 100;
+			row.find('.quo_pack_taxable_val').val(taxable.toFixed(2));
+			row.find('.disp_tax_val').html(taxable.toFixed(2));
+			row.find('.quo_pack_gst_amt').val(gst_amt.toFixed(2));
+			row.find('.disp_gst_amt').html(gst_amt.toFixed(2));
+			row.find('.quo_pack_total').val((taxable + gst_amt).toFixed(2));
+			row.find('.disp_pack_total').html((taxable + gst_amt).toFixed(2));
+			quo_pack_total += taxable + gst_amt;
 		});
 		$('#quo_total_pack_netamt').html(quo_pack_total.toFixed(2));
 		GrandTotal();
@@ -2133,17 +1325,11 @@ if (isset($_REQUEST['quo_id'])) {
 		findQuotationPackageTotal();
 	}
 
-	function remove_item_RI(temp_sal_repair_id) {
-		$('#RI_' + temp_sal_repair_id).remove();
-		var rowCount = $('#quo_table tbody tr').length;
-		findQuotationPackageTotal();
-	}
-
 	//---- Get value package ---//
 
 	function get_value() {
 		var quo_pack_gst_id = $("#quo_pack_gst_id").val();
-		var quo_total_amt = $("#quo_total_amt").text();
+		var quo_total_amt = $('#txt_quo_total_amt').val();
 		var quo_pack_per_fa_value = $("#quo_pack_per_fa_value").val();
 		var quo_pack_per_fa = $("#quo_pack_per_fa").val();
 
@@ -2212,10 +1398,10 @@ if (isset($_REQUEST['quo_id'])) {
 		}).done(function(msg) {
 			var data = msg.split('~');
 
-			$("#quo_pack_per_fa option[value=" + data[0] + "]").attr('selected', 'selected').trigger('change');
+			$("#quo_pack_per_fa").val($.trim(data[0])).trigger('change');	// 2026-12-24 a charge picked a second time stayed blank
 			$("#quo_pack_per_fa_value").val(data[2]);
 			setTimeout(function() {
-				$("#quo_pack_gst_id option[value=" + data[1] + "]").attr('selected', 'selected').trigger('change');
+				$("#quo_pack_gst_id").val($.trim(data[1])).trigger('change');
 			}, 300);
 		});
 	});
@@ -2260,7 +1446,7 @@ if (isset($_REQUEST['quo_id'])) {
 		$("#package_table tr").each(function() {
 			arr.push(this.id);
 		});
-		if (jQuery.inArray(pack_id, arr) != -1) {
+		if (jQuery.inArray('PK_' + pack_id, arr) != -1) {
 
 			var is_pack = 1;
 		}
@@ -2284,7 +1470,7 @@ if (isset($_REQUEST['quo_id'])) {
 			if (is_pack == 0) {
 				$("#package_table tbody").append(msg);
 			} else {
-				$("#" + pack_id).replaceWith(msg);
+				$("#PK_" + pack_id).replaceWith(msg);
 			}
 
 			$("#pack_id").val('').trigger('change'); //id
@@ -2304,16 +1490,6 @@ if (isset($_REQUEST['quo_id'])) {
 		var tc_principal_id = $(this).val();
 		//alert(tc_principal_id);
 
-		var emt = 0;
-		$("#terms_con_id1 option[value=" + emt + "]").attr('selected', 'selected').trigger('change');
-		$("#terms_con_id2 option[value=" + emt + "]").attr('selected', 'selected').trigger('change');
-		$("#terms_con_id3 option[value=" + emt + "]").attr('selected', 'selected').trigger('change');
-		$("#terms_con_id4 option[value=" + emt + "]").attr('selected', 'selected').trigger('change');
-		$("#terms_con_id5 option[value=" + emt + "]").attr('selected', 'selected').trigger('change');
-		$("#terms_con_id6 option[value=" + emt + "]").attr('selected', 'selected').trigger('change');
-		$("#terms_con_id7 option[value=" + emt + "]").attr('selected', 'selected').trigger('change');
-		$("#terms_con_id8 option[value=" + emt + "]").attr('selected', 'selected').trigger('change');
-
 		$.ajax({
 			type: "POST",
 			url: "inc/cis_ajax/jquery_quotation_tc_group_dets.php",
@@ -2321,48 +1497,10 @@ if (isset($_REQUEST['quo_id'])) {
 				"tc_principal_id": tc_principal_id
 			}
 		}).done(function(msg) {
-			// alert(msg);
 			var data = msg.split('~');
-
-			if (data[0] != '' && data[0] > 0)
-				$("#terms_con_id1 option[value=" + data[0] + "]").attr('selected', 'selected').trigger('change');
-			else
-				$("#terms_con_id1").val('').trigger('change');
-
-			if (data[1] != '' && data[1] > 0)
-				$("#terms_con_id2 option[value=" + data[1] + "]").attr('selected', 'selected').trigger('change');
-			else
-				$("#terms_con_id2").val('').trigger('change');
-
-			if (data[2] != '' && data[2] > 0)
-				$("#terms_con_id3 option[value=" + data[2] + "]").attr('selected', 'selected').trigger('change');
-			else
-				$("#terms_con_id3").val('').trigger('change');
-
-			if (data[3] != '' && data[3] > 0)
-				$("#terms_con_id4 option[value=" + data[3] + "]").attr('selected', 'selected').trigger('change');
-			else
-				$("#terms_con_id4").val('').trigger('change');
-
-			if (data[4] != '' && data[4] > 0)
-				$("#terms_con_id5 option[value=" + data[4] + "]").attr('selected', 'selected').trigger('change');
-			else
-				$("#terms_con_id5").val('').trigger('change');
-
-			if (data[5] != '' && data[5] > 0)
-				$("#terms_con_id6 option[value=" + data[5] + "]").attr('selected', 'selected').trigger('change');
-			else
-				$("#terms_con_id6").val('').trigger('change');
-
-			if (data[6] != '' && data[6] > 0)
-				$("#terms_con_id7 option[value=" + data[6] + "]").attr('selected', 'selected').trigger('change');
-			else
-				$("#terms_con_id7").val('').trigger('change');
-
-			if (data[7] != '' && data[7] > 0)
-				$("#terms_con_id8 option[value=" + data[7] + "]").attr('selected', 'selected').trigger('change');
-			else
-				$("#terms_con_id8").val('').trigger('change');
+			for (var i = 1; i <= 8; i++) {	// 2026-12-24 a second principal left some terms blank or of the first one
+				$("#terms_con_id" + i).val($.trim(data[i - 1])).trigger('change');
+			}
 		});
 	});
 

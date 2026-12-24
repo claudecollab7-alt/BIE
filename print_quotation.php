@@ -17,6 +17,15 @@ $dbconn = new dbhandler();
 // ini_set('display_startup_errors', '1');
 // error_reporting(E_ALL);
 
+// 2026-12-24 own branch, staff who see every branch or the approver; opened without a quotation it goes to the list
+$_REQUEST['quo_id'] = empty($_REQUEST['quo_id']) ? 0 : (int)$_REQUEST['quo_id'];
+$quo_branch = db_value($conn, "SELECT bie_branch_id FROM tbl_quotation WHERE rec_del_status = 0 AND quo_id = :q", array(':q' => $_REQUEST['quo_id']));
+if ($quo_branch === '' || !($quo_branch == $_SESSION['_user_branch'] || fnTaskCan('QUOTATION', 'W', $quo_branch) || fnTaskCan('QUOTATION', 'A', $quo_branch))) {
+	$_SESSION['_msg_err'] = "Quotation not found, or it is of another branch..!";
+	header("location:lst_quotation.php");
+	die();
+}
+
 if (isset($_REQUEST['quo_id'])) {
     $result = $conn->query("SELECT * FROM tbl_quotation WHERE quo_id = '" . $_REQUEST['quo_id'] . "'");
     if ($result->rowCount() > 0) {
@@ -419,14 +428,14 @@ if ($obj->quo_id > 0) {
                                                         $igst = $quo->vat;
 
                                                         if ($common_state == $branch_state_code) {
-                                                            $hsn->cgst = $hsn->sgst = $hsn->igst / 2;
+                                                            $hsn->cgst = $hsn->sgst = $quo->vat / 2;	// 2026-12-24 the GST saved on the quotation, was today's rate of the item
 
                                                             $gst1 = $hsn->cgst;
                                                             $val1 = (($item_value * $gst1) / 100);
                                                             $gst2 = $hsn->sgst;
                                                             $val2 = (($item_value * $gst2) / 100);
                                                         } else {
-                                                            $gst3 = $hsn->igst;
+                                                            $gst3 = $quo->vat;
                                                             $val3 = (($item_value * $gst3) / 100);
                                                         }
 
@@ -452,7 +461,7 @@ if ($obj->quo_id > 0) {
                                                                 <td colspan = "" align="center">' . fnQty($quo->quo_qty) . '</td>
                                                                 <td colspan = "" align="center">' . $uom_name . '</td>';
                                                         if ($dis_count > 0) {
-                                                            echo '<td align="center">' . number_format($quo->quo_discount, 0) . " %" . '
+                                                            echo '<td align="center">' . (float)$quo->quo_discount . " %" . '
                                                                     </td>';
                                                         }
 
@@ -554,7 +563,7 @@ if ($obj->quo_id > 0) {
 
                                                 <?php
 
-                                                $pack_sql = "SELECT * FROM tbl_quo_pack_details WHERE quo_id='" . $obj->quo_id . "'";
+                                                $pack_sql = "SELECT * FROM tbl_quo_pack_details WHERE quo_pack_decp > 0 AND quo_id='" . $obj->quo_id . "'";
                                                 $pack_res = $conn->query($pack_sql);
 
                                                 if ($pack_res->rowCount() > 0) {
@@ -583,12 +592,12 @@ if ($obj->quo_id > 0) {
                                                         }
 
                                                         if ($common_state == $branch_state_code) {
-                                                            $cgst_vat = $hsn->cgst;
+                                                            $cgst_vat = $pack->quo_pack_vat / 2;	// 2026-12-24 the charge's own GST, was the one of the last item
                                                             $cgst_val = (($quo_pack_val * $cgst_vat) / 100);
-                                                            $sgst_vat = $hsn->sgst;
+                                                            $sgst_vat = $pack->quo_pack_vat / 2;
                                                             $sgst_val = (($quo_pack_val * $sgst_vat) / 100);
                                                         } else {
-                                                            $igst_vat = $igst;
+                                                            $igst_vat = $pack->quo_pack_vat;
                                                             $igst_val = (($quo_pack_val * $igst_vat) / 100);
                                                         }
 
@@ -700,9 +709,7 @@ if ($obj->quo_id > 0) {
                                                 $total_in_words = ucwords(number_to_words(number_format($net_total, 0, ".", ""))) . " ";
                                                 $net_tax_total = $cgst_tot + $sgst_tot + $igst_tot;
 
-                                                $number = $net_total;
-                                                $precision = 2;
-                                                $net_total = substr(number_format($number, $precision + 1, '.', ''), 0, -1);
+                                                $net_total = round($net_total, 2);
 
 
                                                 $round_amt = $net_total;
@@ -776,7 +783,7 @@ if ($obj->quo_id > 0) {
 
                                                 </tr>
                                                 <?php $sno = 1;
-                                                if ($obj->terms_con_id1 != '') { ?>
+                                                if ($obj->terms_con_id1 > 0) { ?>
                                                     <tr>
                                                         <td style="vertical-align:top;"><?php echo $sno; ?></td>
                                                         <td style="vertical-align: top; text-align: left; font-weight: bold;">PAYMENT </td>
@@ -785,7 +792,7 @@ if ($obj->quo_id > 0) {
                                                 <?php $sno++;
                                                 } ?>
 
-                                                <?php if ($obj->terms_con_id2 != '') { ?>
+                                                <?php if ($obj->terms_con_id2 > 0) { ?>
                                                     <tr>
                                                         <td style="vertical-align:top;"><?php echo $sno; ?></td>
                                                         <td style="vertical-align: top; text-align: left; font-weight: bold;">CUSTOMER SCOPE</td>
@@ -794,7 +801,7 @@ if ($obj->quo_id > 0) {
                                                 <?php $sno++;
                                                 } ?>
 
-                                                <?php if ($obj->terms_con_id3 != '') { ?>
+                                                <?php if ($obj->terms_con_id3 > 0) { ?>
                                                     <tr>
                                                         <td style="vertical-align:top;"><?php echo $sno; ?></td>
                                                         <td style="vertical-align: top; text-align: left; font-weight: bold;">DELIVERY PERIOD</td>
@@ -803,7 +810,7 @@ if ($obj->quo_id > 0) {
                                                 <?php $sno++;
                                                 } ?>
 
-                                                <?php if ($obj->terms_con_id4 != '') { ?>
+                                                <?php if ($obj->terms_con_id4 > 0) { ?>
                                                     <tr>
                                                         <td style="vertical-align:top;"><?php echo $sno; ?></td>
                                                         <td style="vertical-align: top; text-align: left; font-weight: bold;">DELIVERY TERMS</td>
@@ -812,7 +819,7 @@ if ($obj->quo_id > 0) {
                                                 <?php $sno++;
                                                 } ?>
 
-                                                <?php if ($obj->terms_con_id5 != '') { ?>
+                                                <?php if ($obj->terms_con_id5 > 0) { ?>
                                                     <tr>
                                                         <td style="vertical-align:top;"><?php echo $sno; ?></td>
                                                         <td style="vertical-align: top; text-align: left; font-weight: bold;">INSTALLATION</td>
@@ -821,7 +828,7 @@ if ($obj->quo_id > 0) {
                                                 <?php $sno++;
                                                 } ?>
 
-                                                <?php if ($obj->terms_con_id6 != '') { ?>
+                                                <?php if ($obj->terms_con_id6 > 0) { ?>
                                                     <tr>
                                                         <td style="vertical-align:top;"><?php echo $sno; ?></td>
                                                         <td style="vertical-align: top; text-align: left; font-weight: bold;">WARRANTY</td>
@@ -829,7 +836,7 @@ if ($obj->quo_id > 0) {
                                                     </tr>
                                                 <?php $sno++;
                                                 } ?>
-                                                <?php if ($obj->terms_con_id7 != '') { ?>
+                                                <?php if ($obj->terms_con_id7 > 0) { ?>
                                                     <tr>
                                                         <td style="vertical-align:top;"><?php echo $sno; ?></td>
                                                         <td style="vertical-align: top; text-align: left; font-weight: bold;">VALIDITY</td>
@@ -837,7 +844,7 @@ if ($obj->quo_id > 0) {
                                                     </tr>
                                                 <?php $sno++;
                                                 } ?>
-                                                <?php if ($obj->terms_con_id8 != '') { ?>
+                                                <?php if ($obj->terms_con_id8 > 0) { ?>
                                                     <tr>
                                                         <td style="vertical-align:top;"><?php echo $sno; ?></td>
                                                         <td style="vertical-align: top; text-align: left; font-weight: bold;">TRANSPORTATION</td>

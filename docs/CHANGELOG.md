@@ -8,6 +8,28 @@ dated one-liner near the top, just above the commented-out `ini_set` lines. Deta
 
 ---
 
+## 2026-12-24 - Quotation checked
+
+Fifth round of the everyday-forms bug check. No database script.
+
+**Quotation form** (`quotation.php`, rules in the new `inc/common/quotation.php`; five copies of the save are now one)
+- A quotation waiting for approval, approved or invoiced cannot be changed by its address. Requote makes the new version, as before. Another
+  branch's quotation is refused.
+- Price, GST and totals are worked out on the server. They were taken from the page. The rates of the user's own branch are used for a group too.
+- Quantity must be above zero and keeps its decimals. An item is listed once: adding it again replaces its line, a group says which ones.
+- An edit keeps the quotation's own date. A requote of an old quotation keeps the year of that quotation; the new year's numbers no longer jump.
+- GST of a line is worked out after the discount. Extra charges: 1,750 was saved as 1, GST was sometimes missing, the same charge was added twice.
+- Terms of a second principal were not filled in. Two saves at the same moment could take the same number. Same-time edit warning.
+
+**Print** (`print_quotation.php`): GST % saved on the quotation, not today's HSN rate; a charge at its own rate; 12.5 % discount shown as 12.5;
+empty terms and charges left out; other branches refused.
+**List** (`inc/datatable/ajaxQuotationlist.php`): row numbers go on over the pages, search by the date as shown, no edit link for another branch.
+**DC invoice**: extra charges use the same code as the quotation (`fnPostedCharges`), no change on screen.
+
+Tests: `tests/quotation_test.php` new.
+
+---
+
 ## 2026-12-24 - Invoice checked (direct, from quotation, from DC)
 
 Fourth round of the everyday-forms bug check. One optional script: `db/post_upload_241226_invoice_gst.sql` (GST amounts of old lines).
