@@ -26,9 +26,10 @@ if (isset($_POST['SAVE']) || isset($_POST['UPDATE'])) {
 		csrf_fail($back);
 	}
 	try {
+		fnSaveLock($conn, 'service_call');	// 2026-12-25 one save at a time, same-time edit warning
 		db_begin($conn);
 		// the complaint must be one of this call, and the call not sent for approval
-		$c = $conn->query("SELECT c.complaint_id, c.sc_review, r.sc_no, r.sc_verify_status FROM tbl_sc_complaints c JOIN tbl_service_call_register r ON r.sc_id = c.sc_id
+		$c = $conn->query("SELECT c.complaint_id, c.sc_review, r.sc_no, r.sc_date, r.sc_verify_status FROM tbl_sc_complaints c JOIN tbl_service_call_register r ON r.sc_id = c.sc_id
 			WHERE c.complaint_id = " . $complaint_id . " AND c.sc_id = " . $sc_id . " FOR UPDATE")->fetch(PDO::FETCH_OBJ);
 		if (!$c) {
 			throw new Exception("Complaint not found..!");
@@ -36,6 +37,7 @@ if (isset($_POST['SAVE']) || isset($_POST['UPDATE'])) {
 		if ($c->sc_verify_status == 1) {
 			throw new Exception("The call is sent for approval - it can't be changed..!");
 		}
+		fnEditStampCheck($conn, 'SC_COMPLAINT', $complaint_id);
 		$action = (int)(isset($_POST['action_taken']) ? $_POST['action_taken'] : 0);
 		if (!in_array($action, array(1, 2, 3))) {
 			throw new Exception("Please select the Action Type..!");
@@ -55,7 +57,11 @@ if (isset($_POST['SAVE']) || isset($_POST['UPDATE'])) {
 		$received = $num('total_received_amount');
 		$expenses = $onsite ? $num('engineer_expenses') : 0;
 		$visits = $onsite ? (int)$num('no_of_visits') : 0;
-		$solving = !empty($_POST['solving_date']) ? date('Y-m-d', strtotime($_POST['solving_date'])) : date('Y-m-d');
+		$t = strtotime(isset($_POST['solving_date']) ? $_POST['solving_date'] : '');
+		$solving = $t ? date('Y-m-d', $t) : '';
+		if ($solving < $c->sc_date || $solving > date('Y-m-d')) {	// 2026-12-25
+			throw new Exception("Solving Date must be from the call date " . date('d-m-Y', strtotime($c->sc_date)) . " to today..!");
+		}
 		$spares = $onsite ? fnScSparesPosted($conn, $complaint_id) : array();
 
 		// customer review copy: pdf / image only
@@ -68,9 +74,7 @@ if (isset($_POST['SAVE']) || isset($_POST['UPDATE'])) {
 			if (!is_dir("project_img/sc_review")) {
 				mkdir("project_img/sc_review", 0755, true);
 			}
-			if ($review != '' && file_exists("project_img/sc_review/" . $review)) {
-				unlink("project_img/sc_review/" . $review);
-			}
+			$old_review = $review;
 			$review = post_img(preg_replace('/[^A-Za-z0-9_-]/', '-', $c->sc_no) . '_' . $complaint_id . '.' . $ext, $_FILES['sc_review']['tmp_name'], "project_img/sc_review");
 		}
 
@@ -86,15 +90,12 @@ if (isset($_POST['SAVE']) || isset($_POST['UPDATE'])) {
 		fnScSaveSpares($conn, $complaint_id, $spares);
 		fnScRefreshStatus($conn, $sc_id);	// every complaint done -> the call is completed
 		db_commit($conn);
+		if (!empty($old_review)) {	// the old copy goes only once the new one is saved
+			removeFile("project_img/sc_review/" . $old_review);
+		}
 		$_SESSION['_msg'] = "Complaint completion saved..!";
 	} catch (Exception $e) {
-		db_rollback($conn);
-		if (strpos($e->getMessage(), 'SQLSTATE') !== false) {
-			fnLogError($e);
-		}
-		$_SESSION['_msg_err'] = str_replace("'", "", $e->getMessage());
-		header("location:" . $back);
-		die();
+		fnSaveFail($conn, $e, $back);
 	}
 	header("location:service_call_complete_list.php?sc_id=" . $sc_id);
 	die();
@@ -210,6 +211,7 @@ $h = function ($v) {
 					<?php csrf_fields('service_call_complete'); ?>
 					<input type="hidden" name="sc_id" value="<?php echo $sc_id; ?>">
 					<input type="hidden" name="complaint_id" value="<?php echo $complaint_id; ?>">
+					<?php fnEditStampField($conn, 'SC_COMPLAINT', $complaint_id); ?>
 					<div class="card">
 						<div class="card-header bg-pgheader text-white header-elements-inline">
 							<h6 class="card-title">Complete Complaint - <?php echo $h($sc->sc_no); ?> / <?php echo $h($sc->customer_name); ?></h6>
@@ -228,7 +230,7 @@ $h = function ($v) {
 									</select>
 								</div>
 								<label class="col-lg-2 col-form-label">Solving Date <span class="text-danger">*</span></label>
-								<div class="col-lg-2"><input type="date" name="solving_date" id="solving_date" class="form-control" value="<?php echo $h($complaint->solving_date ? $complaint->solving_date : date('Y-m-d')); ?>"></div>
+								<div class="col-lg-2"><input type="date" name="solving_date" id="solving_date" class="form-control" min="<?php echo $h($sc->sc_date); ?>" max="<?php echo date('Y-m-d'); ?>" value="<?php echo $h($complaint->solving_date ? $complaint->solving_date : date('Y-m-d')); ?>"></div>
 								<label class="col-lg-1 col-form-label">Chart No</label>
 								<div class="col-lg-1"><input type="text" name="chart_no" class="form-control" maxlength="100" value="<?php echo $h($complaint->chart_no); ?>"></div>
 								<label class="col-lg-1 col-form-label">Received Amount</label>

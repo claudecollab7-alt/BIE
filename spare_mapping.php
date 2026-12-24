@@ -24,7 +24,7 @@ if (isset($_POST['SAVE']) || isset($_POST['UPDATE'])) {
 	}
 	try {
 		db_begin($conn);
-		$item_id = $_REQUEST['item_id'];
+		$item_id = (int)$_REQUEST['item_id'];
 
 		$delete_details = "DELETE FROM tbl_spare_mapping WHERE item_id = '" . $item_id . "'";
 		$result = $conn->prepare($delete_details);
@@ -71,7 +71,7 @@ $item_id = '';
 $item_desciption = '';
 
 if (isset($_REQUEST['item_id']) && $_REQUEST['item_id'] != "") {
-	$result = $conn->query("SELECT * FROM tbl_item_details WHERE item_id = " . $_REQUEST['item_id']);
+	$result = $conn->query("SELECT * FROM tbl_item_details WHERE item_id = " . (int)$_REQUEST['item_id']);
 	if ($result->rowCount() > 0) {
 		$obj = $result->fetch(PDO::FETCH_OBJ);
 		$item_id = $obj->item_id;

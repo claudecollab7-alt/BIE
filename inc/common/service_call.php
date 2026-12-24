@@ -65,9 +65,9 @@ function fnScSpareLine($conn, $item_id, $qty, $saved = null)
 	if (!$item) {
 		throw new Exception("Please pick the Item from the list..!");
 	}
-	$qty = round((float)$qty, 2);
+	$qty = is_numeric($qty) ? round((float)$qty, 2) : 0;
 	if ($qty <= 0 || $qty > 99999999) {
-		throw new Exception("Qty must be above 0.");
+		throw new Exception("Qty must be above 0..!");
 	}
 	$unit = $conn->query("SELECT uom_code FROM mst_uom WHERE uom_id = " . (int)$item->item_uom)->fetchColumn();
 	return array(
@@ -171,6 +171,14 @@ function fnScLinkCustomer($conn, $sc)
 function fnScReceiveTransfers($conn)
 {
 	$ids = $conn->query("SELECT sc_id FROM tbl_service_call_register WHERE bie_received = 0")->fetchAll(PDO::FETCH_COLUMN);
+	if (count($ids) == 0) {
+		return;
+	}
+	try {
+		fnSaveLock($conn, 'service_call');	// 2026-12-25 two users opening the list at once could take the same call no.
+	} catch (Exception $e) {
+		return;	// another user is taking them in
+	}
 	$finyr = $conn->query("SELECT finyr FROM mst_finyear WHERE finyr_active = 1")->fetchColumn();
 	foreach ($ids as $sc_id) {
 		try {
@@ -216,12 +224,12 @@ function fnScPostedComplaints($conn, $sc_id)
 	$out = array('new' => array(), 'keep' => array());
 	foreach ($posted as $k => $p) {
 		if (!fnLineKeyOk($k) || !is_array($p)) {
-			throw new Exception("The complaints on this form are not valid. Please open it again.");
+			throw new Exception("The complaints on this form are not valid. Please open it again..!");
 		}
 		if ($k[0] == 'd') {
 			$id = (int)substr($k, 1);
 			if (!$conn->query("SELECT complaint_id FROM tbl_sc_complaints WHERE complaint_id = " . $id . " AND sc_id = " . (int)$sc_id)->fetch()) {
-				throw new Exception("The complaints on this form are out of date. Please open it again.");
+				throw new Exception("The complaints on this form are out of date. Please open it again..!");
 			}
 			$out['keep'][$id] = 1;
 		} else {
@@ -245,7 +253,7 @@ function fnScSaveComplaints($conn, $sc_id, $posted)
 			continue;
 		}
 		if ($status == 1) {
-			throw new Exception("A completed complaint can't be removed.");
+			throw new Exception("A completed complaint can't be removed..!");
 		}
 		$del->execute(array(':cid' => $id, ':sc_id' => $sc_id));
 		$del_d->execute(array(':cid' => $id));
@@ -273,18 +281,18 @@ function fnScSparesPosted($conn, $complaint_id)
 	$seen = array();
 	foreach ($posted as $k => $p) {
 		if (!fnLineKeyOk($k) || !is_array($p)) {
-			throw new Exception("The spare parts on this form are not valid. Please open it again.");
+			throw new Exception("The spare parts on this form are not valid. Please open it again..!");
 		}
 		$item_id = (int)(isset($p['item_id']) ? $p['item_id'] : 0);
 		if (isset($seen[$item_id])) {
-			throw new Exception("An item is added twice in the spare parts.");
+			throw new Exception("An item is added twice in the spare parts..!");
 		}
 		$seen[$item_id] = 1;
 		$saved = null;
 		if ($k[0] == 'd') {
 			$d = $conn->query("SELECT item_id, sc_unit, sc_avl_qty FROM tbl_sc_complaint_details WHERE auto_id = " . (int)substr($k, 1) . " AND complaint_id = " . (int)$complaint_id)->fetch(PDO::FETCH_OBJ);
 			if (!$d || $d->item_id != $item_id) {
-				throw new Exception("The spare parts on this form are out of date. Please open it again.");
+				throw new Exception("The spare parts on this form are out of date. Please open it again..!");
 			}
 			$saved = array('item_id' => $d->item_id, 'unit' => $d->sc_unit, 'avl' => $d->sc_avl_qty);
 		}

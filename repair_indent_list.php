@@ -97,68 +97,6 @@ $dbconn = new dbhandler();
             $('#searchByCode').keyup(function() {
                 dataTable.draw();
             });
-
-            $('#indentTable').on('click', 'a.delete', function(e) {
-                e.preventDefault();
-                if (confirm("Are you sure, you want to delete this Supplier?")) {
-
-                    var id = $(this).attr('rel');
-                    var table = "mst_supplier_new";
-                    var status = "supp_status";
-                    var value = "0";
-                    var where = "supp_id";
-
-                    var nRow = $(this).parents('tr')[0];
-
-                    $.ajax({
-                        type: 'post',
-                        url: 'inc/cis_ajax/jquery_delete_records.php',
-                        data: {
-                            "id": id,
-                            "table": table,
-                            "status": status,
-                            "value": value,
-                            "where": where
-                        },
-                        beforeSend: function() {
-                            //launchpreloader();
-                        },
-                        complete: function() {
-                            //$.jGrowl('GSM deleted..!', { sticky: false, theme: 'growl-success',shutdown:'0.5', header: 'Success!' });
-                        },
-                        success: function(result) {
-                            //alert(result);
-                            if (result > 0) {
-                                $('#indentTable').dataTable().fnDeleteRow(nRow);
-                                $.jGrowl('Indent deleted..!', {
-                                    sticky: false,
-                                    theme: 'alert-styled-left alert-arrow-left alert-danger',
-                                    position: 'top-right',
-                                    shutdown: '3000',
-                                    header: 'Success!'
-                                });
-                            } else if (result == 0)
-                                $.jGrowl('Indent Not deleted..!', {
-                                    sticky: false,
-                                    theme: 'alert-styled-left alert-arrow-left alert-danger',
-                                    position: 'top-right',
-                                    shutdown: '3000',
-                                    header: 'Error!'
-                                });
-                            else
-                                $.jGrowl(result, {
-                                    sticky: false,
-                                    theme: 'alert-styled-left alert-arrow-left alert-danger',
-                                    position: 'top-right',
-                                    shutdown: '3000',
-                                    header: 'Error!'
-                                });
-
-                        }
-                    });
-
-                }
-            });
         });
     </script>
     <?php include("modal_supp_dets.php") ?>
@@ -223,7 +161,7 @@ $dbconn = new dbhandler();
                                     <div class="col-md-4">
                                         <div class="form-group">
                                             <label>Repair No / Dealer </label>
-                                            <input type='text' class="form-control" id='searchByCode' name="searchByCode" placeholder='Enter Repair No, Date'>
+                                            <input type='text' class="form-control" id='searchByCode' name="searchByCode" placeholder='Enter Repair No, Date, Customer'>
                                         </div>
                                     </div>
 

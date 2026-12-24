@@ -35,7 +35,8 @@ $searchByCode = fnSqlText(isset($_POST['searchByCode']) ? $_POST['searchByCode']
 $searchQuery = " ";
 if ($searchByCode != '') {
     $searchQuery .= " AND ( a.sal_repair_slno LIKE '%".$searchByCode."%'
-                       OR a.sal_repair_date  LIKE '%".$searchByCode."%' ) ";
+                       OR DATE_FORMAT(a.sal_repair_date, '%d-%m-%Y') LIKE '%".$searchByCode."%'
+                       OR a.supp_id IN (SELECT supp_id FROM mst_supplier_new WHERE supp_name LIKE '%".$searchByCode."%') ) ";	// 2026-12-25 date as shown, customer name
 }
 
 ## Total number of records without filtering
@@ -72,9 +73,10 @@ while ($row = $cusRecords->fetch())
 
     $sales_repair_print = '<a href="sales_repair_print.php?sal_repair_id='.$row->sal_repair_id.'" data-popup="tooltip" title="Print Sales Repair"><i class="icon-printer bg-edit mr-2"></i></a>';
 
-    if ($row->sal_repair_approve_status == 1) {
-        $sales_repair_add = '<a href="javascript:;" data-popup="tooltip" title="Generate Sales Repair (Disabled)"><i class="icon-download bg-delete-disabled mr-2"></i></a>';
-        $quotation_link   = '<a href="quotation.php?sal_repair_id='.$row->sal_repair_id.'" data-popup="tooltip" title="Generate Quotation"><i class="icon-file-text bg-edit mr-2"></i></a>';
+    // 2026-12-25 no edit once sent for approval (Revoke first); Generate Quotation once approved
+    if ($row->sal_repair_verify_status == 1) {
+        $sales_repair_add = '<a href="javascript:;" data-popup="tooltip" title="Sent for approval - no edit"><i class="icon-download bg-delete-disabled mr-2"></i></a>';
+        $quotation_link   = $row->sal_repair_approve_status != 1 ? '' : '<a href="quotation.php?sal_repair_id='.$row->sal_repair_id.'" data-popup="tooltip" title="Generate Quotation"><i class="icon-file-text bg-edit mr-2"></i></a>';
     } else {
         $sales_repair_add = '<a href="repair_indent_add.php?sal_repair_id='.$row->sal_repair_id.'" data-popup="tooltip" title="Edit Sales Repair"><i class="icon-download bg-edit mr-2"></i></a>';
         $quotation_link   = '';

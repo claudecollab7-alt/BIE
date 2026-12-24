@@ -28,6 +28,9 @@ function fnEditDoc($doc)
 		'SO' => array('id' => 'so_id', 'name' => 'Sales Order', 'tables' => array('tbl_sales_order', 'tbl_sales_order_details', 'tbl_sales_order_pack_dts')),
 		'RECEIPT' => array('id' => 'so_id', 'name' => 'Sales Order', 'tables' => array('tbl_sales_order', 'tbl_receipt')),
 		'CREDIT_PAY' => array('id' => 'inv_id', 'name' => 'Invoice', 'tables' => array('tbl_invoice', 'tbl_invoice_credit_details')),
+		'REPAIR' => array('id' => 'sal_repair_id', 'name' => 'Repair Indent', 'tables' => array('tbl_sales_repair', 'tbl_sales_repair_details')),
+		'SC' => array('id' => 'sc_id', 'name' => 'Service Call', 'tables' => array('tbl_service_call_register', 'tbl_sc_complaints')),
+		'SC_COMPLAINT' => array('id' => 'complaint_id', 'name' => 'Complaint', 'tables' => array('tbl_sc_complaints', 'tbl_sc_complaint_details')),
 		'INVOICE' => array('id' => 'inv_id', 'name' => 'Invoice', 'tables' => array('tbl_invoice', 'tbl_invoice_details', 'tbl_invoice_pack_details', 'tbl_invoice_denomination_details')),
 	);
 	return $docs[$doc];

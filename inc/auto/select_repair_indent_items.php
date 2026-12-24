@@ -34,7 +34,7 @@ $q = strtolower($_GET["q"]);
 if (!$q) return;
     if(isset($_GET['id']))
     {
-        $repair_item_id = $_GET['id'];
+        $repair_item_id = (int)$_GET['id'];
         $stmt = null;
         $stmt = $conn->prepare("SELECT spare_item_id FROM tbl_spare_mapping WHERE item_id = '".$repair_item_id."' ");
         $stmt->execute();
