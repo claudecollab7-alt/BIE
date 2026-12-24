@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/hr_pay.php");
 require_once("inc/common/css-js.php");
 
 // 2026-10-01 csrf + form token guard, transaction rollback, errors logged
@@ -31,16 +32,10 @@ if (isset($_POST['SAVE'])) {
 		csrf_fail('lst_salary_package.php');
 	}
 
-     $mst_exist = $dbconn->GetSingleReconrd("mst_salary_setting","sal_package_name","rec_del_status = 1 AND sal_period = $_REQUEST[sal_period]  AND sal_package_name",$_REQUEST['sal_package_name']);
-			
-    if($mst_exist != ""){
-        $_SESSION['_msg_err'] = "Salary Package Name Already Exist..!";
-        header("location:lst_salary_package.php");
-        die();
-    }
 
     try {
     	db_begin($conn);
+        fnHrPackageCheck($conn, 0);	// 2026-12-25
         $stmt = null;
         $stmt = $conn->prepare("INSERT INTO mst_salary_setting (sal_package_name, sal_type, sal_period, sal_basic, sal_da, sal_hra,sal_convey, sal_pf, sal_cca, created_by,created_dtm) VALUES (:sal_package_name, :sal_type, :sal_period, :sal_basic, :sal_da, :sal_hra, :sal_convey,:sal_pf, :sal_cca, :created_by,:created_dtm)");
 
@@ -62,10 +57,7 @@ if (isset($_POST['SAVE'])) {
         $_SESSION['_msg'] = "Salary Package succesfully saved..!";
     	db_commit($conn);
     } catch (Exception $e) {
-    	db_rollback($conn);
-    	fnLogError($e);
-        $str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-        $_SESSION['_msg_err'] = $str;
+        fnSaveFail($conn, $e, 'lst_salary_package.php');
     }
 
     header("location:lst_salary_package.php");
@@ -76,18 +68,12 @@ if (isset($_POST['UPDATE'])) {
 	if (!csrf_check('mst_salary_package_add')) {
 		csrf_fail('lst_salary_package.php');
 	}
-    $update_id = $_REQUEST['txtHid'];
+    $update_id = (int)$_REQUEST['txtHid'];
 
-     $mst_exist = $dbconn->GetSingleReconrd("mst_salary_setting", "sal_id", "sal_id <> " . $update_id . " AND rec_del_status = 1  AND sal_period = $_REQUEST[sal_period] AND sal_package_name",$_REQUEST['sal_package_name']);
-
-    if ($mst_exist != "") {
-        $_SESSION['_msg_err'] = "Salary Package Name Already Exist..!";
-        header("location:lst_salary_package.php");
-        die();
-    }
 
     try {
     	db_begin($conn);
+        fnHrPackageCheck($conn, $update_id);	// 2026-12-25
         $stmt = null;
 
         $stmt = $conn->prepare("UPDATE  mst_salary_setting SET sal_package_name = :sal_package_name, sal_type= :sal_type, sal_period=:sal_period, sal_basic= :sal_basic, sal_da=:sal_da, sal_hra=:sal_hra, sal_convey = :sal_convey, sal_pf= :sal_pf, modify_by = :modify_by, modify_dtm = :modify_dtm
@@ -113,10 +99,7 @@ if (isset($_POST['UPDATE'])) {
         $_SESSION['_msg'] = "Salary Package succesfully Updated..!";
     	db_commit($conn);
     } catch (Exception $e) {
-    	db_rollback($conn);
-    	fnLogError($e);
-        $str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-        $_SESSION['_msg_err'] = $str;
+        fnSaveFail($conn, $e, 'lst_salary_package.php');
     }
 
     header("location:lst_salary_package.php");

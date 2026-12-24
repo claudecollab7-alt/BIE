@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/attendance.php");
 require_once("inc/common/css-js.php");
 
 
@@ -10,6 +11,7 @@ isAdmin();
 
 $conn = new dbconnect();
 $dbconn = new dbhandler();
+fnAttnMonth($conn, true);	// 2026-12-25
 
 // 2026-10-13 salary issue button for approvers in Task Settings (SALARY A) - was admin
 // 2026-10-13 issue button checked against the employee's branch - a branch-only salary approver never saw it

@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/hr_pay.php");
 require_once("inc/common/css-js.php");
 
 // 2026-10-01 csrf + form token guard, transaction rollback, errors logged
@@ -22,72 +23,27 @@ if (isset($_POST['UPDATE'])) {
 		csrf_fail('employee_salary.php');
 	}
 
-    $update_id = $_REQUEST['txtHid'];
-    //	print_r($_REQUEST);exit;
-    try {
-    	db_begin($conn);
-        $stmt = null;
-        $stmt = $conn->prepare("UPDATE  tbl_emp_salary SET em_current = :em_current
-				WHERE emp_id = :emp_id");
-        $data = array(
-            ':emp_id' => $update_id,
-            ':em_current' => 0
-        );
-        $stmt->execute($data);
-        if ($_REQUEST['emp_ctc'] == '' || $_REQUEST['emp_ctc'] == 0) {
-            $_REQUEST['emp_ctc'] = $_REQUEST['emp_ctc_old'];
-        }
-
-        $stmt2 = null;
-        $stmt2 = $conn->prepare("INSERT INTO tbl_emp_salary (emp_id, sal_id, emp_ctc, emp_ot_sal, emp_cl, em_from, em_current, em_remarks, is_allow_fh, em_update_by, em_date_time) VALUES 
-											(:emp_id, :sal_id, :emp_ctc, :emp_ot_sal, :emp_cl, :em_from, :em_current, :em_remarks, :is_allow_fh, :em_update_by, :em_date_time)");
-        $data2 = array(
-            ':emp_id' => $update_id,
-            ':sal_id' => $_REQUEST['sal_id'],
-            ':emp_ctc' => $_REQUEST['emp_ctc'],
-            ':emp_ot_sal' => $_REQUEST['emp_ot_sal'],
-            ':emp_cl' => $_REQUEST['emp_cl'],
-            ':em_from' => date('Y-m-d'),
-            ':em_current' => 1,
-            ':em_remarks' => $_REQUEST['em_remarks'],
-            ':is_allow_fh' => $_REQUEST['is_allow_fh'],
-            ':em_update_by' => $_SESSION['_user_id'],
-            ':em_date_time' => date('Y-m-d H:i:s')
-        );
-        // print_r($data2);die();
-        $stmt2->execute($data2);
-        $last_id = $conn->lastInsertId();
-
-        $stmt3 = null;
-        $stmt3 = $conn->prepare("UPDATE  mst_employee SET emp_ctc = :emp_ctc, em_id = :em_id
-				WHERE emp_id = :emp_id");
-        $data3 = array(
-            ':emp_id' => $update_id,
-            ':emp_ctc' => $_REQUEST['emp_ctc'],
-            ':em_id' => $last_id
-        );
-        $stmt3->execute($data3);
-
-        $_SESSION['_msg'] = "Employee Salary details has been succesfully Updated..!";
-    	db_commit($conn);
-    } catch (Exception $e) {
-    	db_rollback($conn);
-    	fnLogError($e);
-        $str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-        $_SESSION['_msg_err'] = $str;
-    }
-    header("location:employee_salary.php");
-    die();
+	$update_id = (int)$_REQUEST['txtHid'];
+	try {
+		db_begin($conn);
+		fnHrSalary($conn, $update_id);	// 2026-12-25 checked and saved in inc/common/hr_pay.php
+		db_commit($conn);
+	} catch (Exception $e) {
+		fnSaveFail($conn, $e, 'emp_setsalary.php?emp_id=' . $update_id);
+	}
+	$_SESSION['_msg'] = "Employee Salary details has been succesfully Updated..!";
+	header("location:employee_salary.php");
+	die();
 }
 
 if ($_REQUEST['emp_id'] != '') {
     $is_allow_fh = '2';
-    // $result = $conn->query("SELECT * FROM mst_employee WHERE rec_del_status = '1' AND emp_id = " . $_REQUEST['emp_id']);
-    $result = $conn->query("SELECT * FROM mst_employee as a LEFT JOIN tbl_emp_salary as b ON a.em_id = b.em_id WHERE a.emp_id = " . $_REQUEST['emp_id']);
+    // $result = $conn->query("SELECT * FROM mst_employee WHERE rec_del_status = '1' AND emp_id = " . (int)$_REQUEST['emp_id']);
+    $result = $conn->query("SELECT * FROM mst_employee as a LEFT JOIN tbl_emp_salary as b ON a.em_id = b.em_id WHERE a.emp_id = " . (int)$_REQUEST['emp_id']);
     if ($result->rowCount() > 0) {
         $obj = $result->fetch(PDO::FETCH_OBJ);
 
-        $emp_id = $obj->emp_id;
+        $emp_id = (int)$_REQUEST['emp_id'];	// 2026-12-25 $obj->emp_id is empty before the first salary (it comes from tbl_emp_salary)
 
         $emp_name = $obj->emp_name;
         $emp_fat_hus_name = $obj->emp_fat_hus_name;
@@ -95,6 +51,11 @@ if ($_REQUEST['emp_id'] != '') {
         $is_allow_fh = $obj->is_allow_fh;
     }
     $designation_name = $dbconn->GetSingleReconrd("mst_designation", "designation_name", "rec_del_status = 1  AND designation_id", $obj->designation_id);
+}
+if (empty($emp_id)) {	// 2026-12-25 opened without an employee it stopped half way
+	$_SESSION['_msg_err'] = 'Please choose the employee from the list..!';
+	header("location:employee_salary.php");
+	die();
 }
 
 
@@ -337,7 +298,7 @@ if ($_REQUEST['emp_id'] != '') {
 
                                                     $emp_ctc = 0;
                                                     $icon = '';
-                                                    $SQL1 = "SELECT DISTINCT * FROM tbl_emp_salary WHERE emp_id = " . $_REQUEST['emp_id'] . " ORDER BY em_id DESC";
+                                                    $SQL1 = "SELECT DISTINCT * FROM tbl_emp_salary WHERE emp_id = " . (int)$_REQUEST['emp_id'] . " ORDER BY em_id DESC";
 
                                                     $result1 = $conn->query($SQL1);
                                                     if ($result1->rowCount() > 0) {
@@ -391,6 +352,12 @@ if ($_REQUEST['emp_id'] != '') {
 </body>
 
 <script language="javascript" type="text/javascript">
+<?php	// 2026-12-25 a refused save comes back to this form with its reason
+if (isset($_SESSION['_msg_err']) && $_SESSION['_msg_err'] != "") {
+	echo "$.jGrowl('" . $_SESSION['_msg_err'] . "', { sticky: false, theme: 'alert-styled-left alert-arrow-left alert-danger', position: 'top-right', shutdown:'3000', header: 'Error!' });";
+	$_SESSION['_msg_err'] = "";
+}
+?>
     function fnValidate() {
 
         if (notSelected(document.thisForm.sal_id, "Salary Package..!")) {

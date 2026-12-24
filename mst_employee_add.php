@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/hr_pay.php");
 require_once("inc/common/css-js.php");
 
 
@@ -20,6 +21,9 @@ $dbconn = new dbhandler();
 // error_reporting(E_ALL);
 
 $_REQUEST['created_dtm'] = date('Y-m-d H:i:s');
+if (isset($_REQUEST['emp_id'])) {
+	$_REQUEST['emp_id'] = (int)$_REQUEST['emp_id'] > 0 ? (int)$_REQUEST['emp_id'] : '';	// 2026-12-25
+}
 
 
 if (isset($_POST['SAVE'])) {
@@ -29,6 +33,7 @@ if (isset($_POST['SAVE'])) {
 
     try {
     	db_begin($conn);
+        fnHrEmployeeCheck($conn, 0);	// 2026-12-25
 
         $file_pre = str_replace('/', '', $_REQUEST['emp_code']);
 
@@ -208,11 +213,12 @@ if ($_REQUEST['emp_type'] == 1) {
         $stmt = null;
         $stmt = $conn->prepare("INSERT INTO mst_employee_certificate (emp_id, emp_cert_name, emp_cert_copy) VALUES (:emp_id, :emp_cert_name,:emp_cert_copy)");
 
-        if(isset($_REQUEST['emp_certname']) && $_REQUEST['emp_certcopy'] !=''){
+        if(isset($_REQUEST['emp_certname'])){	// 2026-12-25 the certificates of a new employee were never saved
             $row_count = fnRowCount('emp_certname');
 
             for ($n = 0; $n < $row_count; $n++) {
 
+                $_REQUEST['emp_certcopy'] = '';
                 if ($_FILES['emp_certcopy']['name'][$n] != "") {
                     $ext = pathinfo($_FILES['emp_certcopy']['name'][$n], PATHINFO_EXTENSION);
                     $customfilename = $file_pre . '_employee_Certificate.' . $ext;
@@ -278,11 +284,7 @@ if ($_REQUEST['emp_type'] == 1) {
         }
         die();
     } catch (Exception $e) {
-    	db_rollback($conn);
-    	fnLogError($e);
-        $str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-        $_SESSION['_msg_err'] = $str;
-        header("location:lst_employee.php");	
+        fnSaveFail($conn, $e, 'mst_employee_add.php');
 	}
 
    
@@ -294,6 +296,8 @@ if (isset($_POST['UPDATE'])) {
 	}
     try {
     	db_begin($conn);
+    $_REQUEST['txtHid'] = (int)$_REQUEST['txtHid'];
+    fnHrEmployeeCheck($conn, $_REQUEST['txtHid']);	// 2026-12-25
 
     $file_pre = str_replace('/', '', $_REQUEST['emp_code']);
 
@@ -580,17 +584,12 @@ if(isset($_REQUEST['hidd_asset_id'])){
 
 }
     $usr_emp_id = $dbconn->GetSingleReconrd("tbl_user", "usr_id", "emp_id", $update_id);
+    $usr_group = $_REQUEST['branch_code'] == "H" ? "H" : "B";	// 2026-12-25 was not set for a login given later
 
 
     if ($usr_emp_id != '' && $_REQUEST['login_access'] == 1) {
 
-        if ($_REQUEST['branch_code'] == "H") {
-            $usr_group = "H";
-        } else {
-            $usr_group = "B";
-        }
-
-        $login_detail = $conn->prepare("UPDATE  tbl_user SET usr_group = :usr_group, usr_name = :usr_name,  usr_email = :usr_email, usr_mobile = :usr_mobile, usr_logname = :usr_logname, usr_logpwd = :usr_logpwd, usr_type = :usr_type,usr_access = :usr_access, pw_hint = :pw_hint, branch_id = :branch_id WHERE emp_id = :emp_id");
+        $login_detail = $conn->prepare("UPDATE  tbl_user SET usr_group = :usr_group, usr_name = :usr_name,  usr_email = :usr_email, usr_mobile = :usr_mobile, usr_logname = :usr_logname, usr_logpwd = :usr_logpwd, usr_type = :usr_type,usr_access = :usr_access, usr_status = 1, pw_hint = :pw_hint, branch_id = :branch_id WHERE emp_id = :emp_id");
         $login = array(
             ':emp_id' => $update_id,
             ':usr_group' => $usr_group,
@@ -615,9 +614,10 @@ if(isset($_REQUEST['hidd_asset_id'])){
         );
         $login_detail->execute($login);
     } elseif ($usr_emp_id == '' && $_REQUEST['login_access'] == 1) {
-        $login_detail =  $conn->prepare("INSERT INTO tbl_user(usr_group,usr_name, usr_email, usr_mobile, usr_logname, usr_logpwd, usr_type, usr_access, pw_hint, branch_id, usr_status) VALUES(:usr_group, :usr_name, :usr_email, :usr_mobile, :usr_logname, :usr_logpwd, :usr_type, :usr_access, :pw_hint, :branch_id, :usr_status)");
+        $login_detail =  $conn->prepare("INSERT INTO tbl_user(emp_id, usr_group,usr_name, usr_email, usr_mobile, usr_logname, usr_logpwd, usr_type, usr_access, pw_hint, branch_id, usr_status) VALUES(:emp_id, :usr_group, :usr_name, :usr_email, :usr_mobile, :usr_logname, :usr_logpwd, :usr_type, :usr_access, :pw_hint, :branch_id, :usr_status)");
 
         $login = array(
+            ':emp_id' => $update_id,	// 2026-12-25 the login was not linked to the employee
             ':usr_group' => $usr_group,
             ':usr_name' => $_REQUEST['emp_name'],
             ':usr_email' => $_REQUEST['emp_email'],
@@ -649,12 +649,7 @@ if(isset($_REQUEST['hidd_asset_id'])){
 	}
     die();
 } catch (Exception $e) {
-	fnLogError($e);
-	db_rollback($conn);
-    $str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-    $_SESSION['_msg_err'] = $str;
-    header("location:lst_employee.php");	
-
+    fnSaveFail($conn, $e, 'mst_employee_add.php?emp_id=' . (int)$_REQUEST['txtHid']);
 }
 
 

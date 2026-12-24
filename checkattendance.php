@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/attendance.php");
 require_once("inc/common/css-js.php");
 
 
@@ -11,6 +12,7 @@ isAdmin();
 
 $conn = new dbconnect();
 $dbconn = new dbhandler();
+fnAttnMonth($conn);	// 2026-12-25
 
 // 2026-10-01 csrf + form token guard, transaction rollback, errors logged
 
@@ -35,150 +37,21 @@ $monthName = $dateObj->format('F');
 $emp_det = $dbconn->GetSingleReconrd("mst_employee", "CONCAT(emp_code,'~',emp_name)", "emp_id", $emp_id);
 $emp = explode('~', $emp_det);
 
-if (isset($_POST['UPDATE'])) {
+if (isset($_POST['UPDATE']) || isset($_POST['ADD'])) {
 	if (!csrf_check('checkattendance')) {
 		csrf_fail('attendance_new.php');
 	}
-
-    $work_date = $dbconn->GetSingleReconrd("tbl_attendance", "work_date", "attn_id", $_REQUEST['attn_id']);
-
-    $shift_id = $dbconn->GetSingleReconrd("tbl_attendance", "shift_id", "attn_id", $_REQUEST['attn_id']);
-
-
-    if ($_REQUEST['check_in_time'] != '00:00:00' && $_REQUEST['check_out_time'] != '00:00:00') {
-        $shift_det = $dbconn->GetSingleReconrd("mst_shifts", "CONCAT(check_in,'~',check_out,'~',check_in_start,'~',check_in_end,'~',check_out_start,'~',check_out_end)", "shift_id", $shift_id);
-
-        $shift = explode('~', $shift_det);
-
-        $check_in = date('H:i:s', strtotime($_REQUEST['check_in_time']));
-
-        $check_out = date('H:i:s', strtotime($_REQUEST['check_out_time']));
-
-        if ($check_in > $shift[0]) {
-            $late_in = abs(strtotime($check_in) - strtotime($shift[0])) / 60;
-        }
-        if ($check_out > $shift[1]) {
-            $late_out = abs(strtotime($check_out) - strtotime($shift[1])) / 60;
-        }
-        if ($check_in < $shift[0]) {
-            $early_in = abs(strtotime($shift[0]) - strtotime($check_in)) / 60;
-        }
-        if ($check_out < $shift[1]) {
-            $early_out = abs(strtotime($shift[1]) - strtotime($check_out)) / 60;
-        }
-        $workhours = abs(strtotime($work_date . ' ' . $_REQUEST['check_out_time']) - strtotime($work_date . ' ' . $_REQUEST['check_in_time'])) / 60;
-
-        if (isset($_REQUEST['is_ot'])) {
-            $is_ot = 1;
-        } else {
-            $is_ot = 0;
-        }
-
-        $update_attn = $conn->prepare("UPDATE tbl_attendance SET check_in = :check_in, check_in_dtm = :check_in_dtm, check_out = :check_out,check_out_dtm=:check_out_dtm,late_in=:late_in,late_out=:late_out,early_in=:early_in,early_out=:early_out,work_time=:work_time,is_ot=:is_ot,manual_update_by=:manual_update_by,manual_update_dtm=:manual_update_dtm WHERE attn_id = :attn_id");
-
-        $check_data = array(
-            ':attn_id' => $_REQUEST['attn_id'],
-            ':check_in' => date('H:i:s', strtotime($_REQUEST['check_in_time'])),
-            ':check_in_dtm' => date('Y-m-d H:i:s', strtotime($work_date . ' ' . $_REQUEST['check_in_time'])),
-            ':check_out' => date('H:i:s', strtotime($_REQUEST['check_out_time'])),
-            ':check_out_dtm' => date('Y-m-d H:i:s', strtotime($work_date . ' ' . $_REQUEST['check_out_time'])),
-            ':late_in' => $late_in,
-            ':late_out' => $late_out,
-            ':early_in' => $early_in,
-            ':early_out' => $early_out,
-            ':work_time' => $workhours,
-            ':is_ot' => $is_ot,
-            ':manual_update_by' => $_SESSION['_user_id'],
-            ':manual_update_dtm' => date('Y-m-d H:i:s')
-        );
-
-        $update_attn->execute($check_data);
-    }
-
-    $_SESSION['_msg'] = "Attendance Updated";
-
-    header("location:checkattendance.php?month_id=" . $_REQUEST['month_id'] . "&atten_year=" . $_REQUEST['atten_year'] . "&emp_id=" . $_REQUEST['emp_id'] . " ");
-    die();
-}
-
-if (isset($_POST['ADD'])) {
-	if (!csrf_check('checkattendance')) {
-		csrf_fail('attendance_new.php');
+	$back = "checkattendance.php?month_id=" . $_REQUEST['month_id'] . "&atten_year=" . $_REQUEST['atten_year'] . "&emp_id=" . $_REQUEST['emp_id'];
+	try {
+		db_begin($conn);
+		fnAttnSave($conn, isset($_POST['UPDATE']) ? (int)$_POST['attn_id'] : 0);	// 2026-12-25 one save for both, times checked
+		db_commit($conn);
+	} catch (Exception $e) {
+		fnSaveFail($conn, $e, $back);
 	}
-
-    $work_date = $_REQUEST['attn_date'];
-
-    $is_exist = $dbconn->GetSingleReconrd("tbl_attendance", "attn_id", "work_date = '" . $work_date . "' AND emp_id ", $_REQUEST['emp_id']);
-
-    if ($is_exist > 0) {
-
-        $_SESSION['_msg_err'] = 'Attendance already exists..!';
-
-        header("location:checkattendance.php?month_id=" . $_REQUEST['month_id'] . "&atten_year=" . $_REQUEST['atten_year'] . "&emp_id=" . $_REQUEST['emp_id'] . " ");
-
-        die();
-    }
-
-    $shift_id = 1;
-
-    $bio_id = $dbconn->GetSingleReconrd("mst_employee", "bio_id", "emp_id", $_REQUEST['emp_id']);
-
-    if ($_REQUEST['check_in_time'] != '00:00:00' && $_REQUEST['check_out_time'] != '00:00:00') {
-
-        $late_in = 0;
-        $late_out = 0;
-        $early_in = 0;
-        $early_out = 0;
-        $shift_det = $dbconn->GetSingleReconrd("mst_shifts", "CONCAT(check_in,'~',check_out,'~',check_in_start,'~',check_in_end,'~',check_out_start,'~',check_out_end)", "shift_id", $shift_id);
-        $shift = explode('~', $shift_det);
-        $check_in = date('H:i:s', strtotime($_REQUEST['check_in_time']));
-        $check_out = date('H:i:s', strtotime($_REQUEST['check_out_time']));
-        if ($check_in > $shift[0]) {
-            $late_in = abs(strtotime($check_in) - strtotime($shift[0])) / 60;
-        }
-        if ($check_out > $shift[1]) {
-            $late_out = abs(strtotime($check_out) - strtotime($shift[1])) / 60;
-        }
-        if ($check_in < $shift[0]) {
-            $early_in = abs(strtotime($shift[0]) - strtotime($check_in)) / 60;
-        }
-        if ($check_out < $shift[1]) {
-            $early_out = abs(strtotime($shift[1]) - strtotime($check_out)) / 60;
-        }
-        $workhours = abs(strtotime($work_date . ' ' . $_REQUEST['check_out_time']) - strtotime($work_date . ' ' . $_REQUEST['check_in_time'])) / 60;
-
-        if (isset($_REQUEST['is_ot'])) {
-            $is_ot = 1;
-        } else {
-            $is_ot = 0;
-        }
-        $update_attn = $conn->prepare("INSERT INTO tbl_attendance (emp_id,bio_id,is_ot,work_date,work_time,check_in,check_out,check_in_dtm,check_out_dtm,late_in,late_out,early_in,early_out,shift_id,manual_update_by,manual_update_dtm) VALUES (:emp_id,:bio_id,:is_ot,:work_date,:work_time,:check_in,:check_out,:check_in_dtm,:check_out_dtm,:late_in,:late_out,:early_in,:early_out,:shift_id,:manual_update_by,:manual_update_dtm) ");
-        $check_data = array(
-            ':emp_id' => $_REQUEST['emp_id'],
-            ':bio_id' => $bio_id,
-            ':work_date' => $work_date,
-            ':check_in' => date('H:i:s', strtotime($_REQUEST['check_in_time'])),
-            ':check_in_dtm' => date('Y-m-d H:i:s', strtotime($work_date . ' ' . $_REQUEST['check_in_time'])),
-            ':check_out' => date('H:i:s', strtotime($_REQUEST['check_out_time'])),
-            ':check_out_dtm' => date('Y-m-d H:i:s', strtotime($work_date . ' ' . $_REQUEST['check_out_time'])),
-            ':late_in' => $late_in,
-            ':late_out' => $late_out,
-            ':early_in' => $early_in,
-            ':early_out' => $early_out,
-            ':work_time' => $workhours,
-            ':shift_id' => $shift_id,
-            ':is_ot' => $is_ot,
-            ':manual_update_by' => $_SESSION['_user_id'],
-            ':manual_update_dtm' => date('Y-m-d H:i:s')
-        );
-
-        $update_attn->execute($check_data);
-    }
-
-    $_SESSION['_msg'] = "Attendance Added";
-
-    header("location:checkattendance.php?month_id=" . $_REQUEST['month_id'] . "&atten_year=" . $_REQUEST['atten_year'] . "&emp_id=" . $_REQUEST['emp_id'] . " ");
-    die();
+	$_SESSION['_msg'] = isset($_POST['UPDATE']) ? "Attendance Updated" : "Attendance Added";
+	header("location:" . $back);
+	die();
 }
 
 ?>

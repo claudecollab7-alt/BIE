@@ -5,6 +5,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/hr_pay.php");
 
 isAdmin();
 
@@ -54,9 +55,14 @@ try {
 	// 2026-11-17 one salary per employee, month and type: a second post (double click, two tabs) made a second
 	// salary and a second accounts entry. The employee row is locked so two posts at once cannot both pass.
 	db_begin($conn);
+	$_REQUEST['salary_for'] = preg_replace('/-0+/', '-', (string)$_REQUEST['salary_for']);	// 2026-06 and 2026-6 are one month
 	$conn->query("SELECT emp_id FROM mst_employee WHERE emp_id = " . (int)$_REQUEST['emp_id'] . " FOR UPDATE");
 	$already = db_value($conn, "SELECT emp_sal_id FROM tbl_emp_monthly_salary WHERE emp_id = :e AND salary_for = :f AND salary_type = :t AND salary_status = 1",
 		array(':e' => (int)$_REQUEST['emp_id'], ':f' => (string)$_REQUEST['salary_for'], ':t' => (string)$_REQUEST['salary_type']));
+	$wrong = fnHrIssueError($conn, $_REQUEST);	// 2026-12-25 month, amounts and the deduction compared with the records
+	if ($wrong != '') {
+		throw new SaveRefused($wrong);
+	}
 	if ($already != '') {
 		throw new Exception("Salary for " . $_REQUEST['salary_for'] . " is already issued to this employee..!");
 	}
@@ -154,11 +160,13 @@ try {
 	db_commit($conn);
 }catch(Exception $e){
 	db_rollback($conn);
-	if (strpos($e->getMessage(), 'already issued') === false) {
-		fnLogError($e);
-	}
 	$_SESSION['_msg'] = '';
-	$_SESSION['_msg_err'] = str_replace("'", "", $e->getMessage());
+	if ($e instanceof SaveRefused || strpos($e->getMessage(), 'already issued') !== false) {
+		fnLogRefused($e);
+		$_SESSION['_msg_err'] = fnMsgText($e->getMessage());
+	} else {
+		fnLogError($e);
+		$_SESSION['_msg_err'] = "Not saved because of an error. It is recorded in the error log - please tell the admin..!";
+	}
 }
-		
 ?>
