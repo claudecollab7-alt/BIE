@@ -3,6 +3,8 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/item_price.php");
+require_once("inc/common/item.php");
 
 isAdmin();
 
@@ -18,6 +20,8 @@ $dbconn = new dbhandler();
 // 2026-10-16 margin % on cost price; selling price changes only when margin or selling is edited
 // 2026-11-13 extra units saved without the main unit and units that do not exist
 
+// 2026-12-25 must fields, prices and double codes checked on save; picture files only; MSQ / MAQ / MOQ clean; branch kept on update; edit warning
+
 // ini_set('display_errors', '1');ini_set('display_startup_errors', '1');error_reporting(E_ALL); 
 
 
@@ -27,10 +31,18 @@ if (isset($_POST['SAVE'])) {
 	}
 	try {
 		db_begin($conn);
+		fnSaveLock($conn, 'item');
+		$err = fnItemError($conn, $_POST, 0);
+		if ($err != '') {
+			throw new SaveRefused($err);
+		}
+		foreach (array('item_price', 'item_discount', 'item_selling_price', 'item_min_qty', 'item_order_min_qty', 'item_max_qty') as $k) {
+			$_REQUEST[$k] = isset($_REQUEST[$k]) ? (float)$_REQUEST[$k] : 0;
+		}
+		$_REQUEST['item_cost_price'] = fnPriceCost($_REQUEST['item_price'], $_REQUEST['item_discount']);
+		$_REQUEST['margin_percent'] = fnPriceMargin($_REQUEST['item_selling_price'], $_REQUEST['item_cost_price']);
 		if (isset($_FILES['item_image']) && $_FILES['item_image']['name'] != "") {
-			$ext = pathinfo($_FILES['item_image']['name'], PATHINFO_EXTENSION);
-			$customfilename = str_replace("/", "-", $_REQUEST['item_code']) . '.' . $ext;
-			$_REQUEST['item_image'] = post_img($customfilename, $_FILES['item_image']['tmp_name'], "project_img/item_image/");
+			$_REQUEST['item_image'] = fnItemImage($_REQUEST['item_code']);
 		} else {
 			$_REQUEST['item_image'] = '';
 		}
@@ -46,7 +58,7 @@ if (isset($_POST['SAVE'])) {
 			$item_dept_purchase = $_REQUEST['item_dept_purchase'];
 		}*/
 
-		if (!isset($_REQUEST['item_group_id']) && $_REQUEST['item_group_id'] == '') {
+		if (empty($_REQUEST['item_group_id'])) {
 			$_REQUEST['item_group_id'] = 0;
 		}
 		if (isset($_REQUEST['supp_id'])) {
@@ -167,10 +179,7 @@ if (isset($_POST['SAVE'])) {
 		$_SESSION['_msg'] = "Item details successfully saved..!";
 		db_commit($conn);
 	} catch (Exception $e) {
-		fnLogError($e);
-		db_rollback($conn);
-		$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-		$_SESSION['_msg_err'] = $str;
+		fnSaveFail($conn, $e, 'mst_item_details.php');
 	}
 
 	header("location:lst_item_details.php");
@@ -185,9 +194,16 @@ if (isset($_POST['UPDATE'])) {
 	if (!fnTaskCan('ITEM', 'C')) {
 		fnAccessDenied(false, 'lst_item_details.php');
 	}
-	$update_id = $_REQUEST['txtHid'];
+	$update_id = (int)$_REQUEST['txtHid'];
 	try {
 		db_begin($conn);
+		fnSaveLock($conn, 'item');
+		$err = fnItemError($conn, $_POST, $update_id);
+		if ($err != '') {
+			throw new SaveRefused($err);
+		}
+		fnEditStampCheck($conn, 'ITEM', $update_id);
+		$_REQUEST['hide_item_image'] = $dbconn->GetSingleReconrd("tbl_item_details", "item_image", "item_id", $update_id);
 		$item_dept_sales = 1;
 		$item_dept_purchase = 1;
 
@@ -199,17 +215,15 @@ if (isset($_POST['UPDATE'])) {
 		}*/
 
 		if (isset($_FILES['item_image']) && $_FILES['item_image']['name'] != "") {
-			if ($_REQUEST["hide_item_image"] != "") {
+			$new_image = fnItemImage($_REQUEST['item_code']);
+			if ($_REQUEST["hide_item_image"] != "" && $_REQUEST["hide_item_image"] != $new_image) {
 				removeFile("project_img/item_image/" . $_REQUEST["hide_item_image"]);
 			}
-			$ext = pathinfo($_FILES['item_image']['name'], PATHINFO_EXTENSION);
-			//$customfilename = $_REQUEST['item_code'].'.'.$ext; 
-			$customfilename = str_replace("/", "-", $_REQUEST['item_code']) . '.' . $ext;
-			$_REQUEST['item_image'] = post_img($customfilename, $_FILES['item_image']['tmp_name'], "project_img/item_image/");
+			$_REQUEST['item_image'] = $new_image;
 		} else {
 			$_REQUEST['item_image'] = $_REQUEST["hide_item_image"];
 		}
-		if (!isset($_REQUEST['item_group_id']) && $_REQUEST['item_group_id'] == '') {
+		if (empty($_REQUEST['item_group_id'])) {
 			$_REQUEST['item_group_id'] = 0;
 		}
 
@@ -247,7 +261,7 @@ if (isset($_POST['UPDATE'])) {
 			':item_purchase_code' => $_REQUEST['item_purchase_code'],
 			':supp_item_code' => $_REQUEST['supp_item_code'],
 			':item_category' => $_REQUEST['item_category'],
-			':item_desciption' => $_REQUEST['item_desciption'],
+			':item_desciption' => strtoupper($_REQUEST['item_desciption']),
 			':item_brand_make' => $_REQUEST['item_brand_make'],
 			':item_model_manufac' => $_REQUEST['item_model_manufac'],
 			':item_color' => $_REQUEST['item_color'],
@@ -260,15 +274,19 @@ if (isset($_POST['UPDATE'])) {
 		);
 
 		$stmt->execute($data);
-		//echo $stmt->fullQuery;
+		// 2026-12-25 the Branch box was shown on edit but never saved (Head Office, as on a new item)
+		$branch_pick = isset($_REQUEST['branch_id']) ? $_REQUEST['branch_id'] : '';
+		if ($_SESSION['_user_branch'] == 1 && ($branch_pick == 'all' || (int)$branch_pick > 0)) {
+			$ids = $conn->query("SELECT branch_id FROM mst_branch WHERE branch_status = 1" . ($branch_pick == 'all' ? "" : " AND branch_id = " . (int)$branch_pick) . " ORDER BY branch_id")->fetchAll(PDO::FETCH_COLUMN);
+			if (count($ids) > 0) {
+				$conn->prepare("UPDATE tbl_item_details SET branch_id = ? WHERE item_id = ? AND branch_status = 1")->execute(array(implode(',', $ids), $update_id));
+			}
+		}
 
 		$_SESSION['_msg'] = "Item details successfully updated..!";
 		db_commit($conn);
 	} catch (Exception $e) {
-		fnLogError($e);
-		db_rollback($conn);
-		$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-		$_SESSION['_msg_err'] = $str;
+		fnSaveFail($conn, $e, 'mst_item_details.php?item_id=' . (int)$update_id);
 	}
 
 	header("location:lst_item_details.php");
@@ -282,7 +300,7 @@ $img_size = 256; //kb
 
 
 if (isset($_REQUEST['item_id']) && $_REQUEST['item_id'] != "") {
-	$result = $conn->query("SELECT * FROM tbl_item_details WHERE item_id = " . $_REQUEST['item_id']);
+	$result = $conn->query("SELECT * FROM tbl_item_details WHERE item_id = " . (int)$_REQUEST['item_id']);
 	if ($result->rowCount() > 0) {
 		$obj = $result->fetch(PDO::FETCH_OBJ);
 		$item_id = $obj->item_id;
@@ -462,7 +480,7 @@ if (isset($_REQUEST['item_id']) && $_REQUEST['item_id'] != "") {
 		}
 
 		var optionValue = $('#item_type :selected').val();
-		if (optionValue == 1) {
+		if (optionValue == 7) {	// 2026-12-25 was 1, Group Products is 7
 			if (notSelected(document.thisForm.item_group_id, "Item Group..!")) {
 				return false;
 			}
@@ -597,7 +615,8 @@ if (isset($_REQUEST['item_id']) && $_REQUEST['item_id'] != "") {
 					<div class="col-md-12">
 						<!-- This Form UI Starts here --->
 						<form name='thisForm' class="form-horizontal" method='POST' action="" onSubmit="return fnValidate();" enctype="multipart/form-data">
-							<?php csrf_fields('mst_item_details'); ?>
+							<?php csrf_fields('mst_item_details');
+							fnEditStampField($conn, 'ITEM', isset($obj->item_id) ? $obj->item_id : 0); ?>
 							<input type="hidden" name="session_user_id" value="<?php echo $_SESSION['_user_id']; ?>">
 							<div class="card">
 								<div class="card-header bg-pgheader text-white header-elements-inline">
@@ -707,7 +726,7 @@ if (isset($_REQUEST['item_id']) && $_REQUEST['item_id'] != "") {
 											<label class="col-lg-2  col-form-label">Description <span class="text-mandatory"> *</span></label>
 											<!-- text-capitalize -->
 											<div class="col-lg-4 ">
-												<input type="text" name="item_desciption" id="item_desciption" class="form-control text-uppercase" maxlength="250" value="<?php echo str_replace('"', "'", $obj->item_desciption); ?>">
+												<input type="text" name="item_desciption" id="item_desciption" class="form-control text-uppercase" maxlength="250" value="<?php echo fnV($obj->item_desciption); ?>">
 											</div>
 
 											<label class="col-lg-2 col-form-label">Purchase Code<span class="text-mandatory"> *</span></label>
@@ -801,7 +820,7 @@ if (isset($_REQUEST['item_id']) && $_REQUEST['item_id'] != "") {
 													if ($obj->multi_uom_id != '') {
 														$uom_ids = explode(',', $obj->multi_uom_id);
 													}
-													print_r($uom_ids);
+													
 													while ($uomObj = $uom_res->fetch()) {
 														$selected = '';
 														// echo '**'.$uomObj->uom_id;

@@ -2,6 +2,7 @@
 ob_start();
 session_start();
 require_once("inc/common/userclass.php");
+require_once("inc/common/item_price.php");
 // require_once ("inc/common/dbrowiterator.php");	
 
 isAdmin();
@@ -124,262 +125,27 @@ if (isset($_POST['SAVE_UOM'])) {
 }
 
 if (isset($_POST['SAVE1'])) {
+	$item_id = (int)$_POST['item_id'];
 	if (!csrf_check('itemprice_history')) {
 		csrf_fail('mst_itemprice_history_list.php');
 	}
+	if (!fnTaskCan('ITEM', 'C')) {	// 2026-12-25 as on the list and the bulk price screens
+		fnAccessDenied(false, 'mst_itemprice_history_list.php');
+	}
 	try {
 		db_begin($conn);
-		$result = $conn->query("SELECT * FROM mst_branch WHERE branch_id = '" . $_REQUEST['branch_id'] . "' ");
-		if ($result->rowCount() > 0) {
-			$obj = $result->fetch(PDO::FETCH_OBJ);
-		}
-		$result1 = $conn->query("SELECT * FROM tbl_item_details WHERE item_id = '" . $_REQUEST['item_id'] . "' ");
-		if ($result1->rowCount() > 0) {
-			$res = $result1->fetch(PDO::FETCH_OBJ);
-		}
-		// $update_id = $_REQUEST['item_id'];
-
-		$result2 = $conn->query("SELECT 
-		" . $obj->branch_item_maq . " as item_max_qty , 
-		" . $obj->branch_stock_field . " as branch_stock_field, 
-		" . $obj->branch_item_price . " as item_price, 
-		" . $obj->branch_item_discount . " as item_discount,
-		" . $obj->branch_item_min_discount . " as item_min_discount,
-		" . $obj->branch_item_max_discount . " as item_max_discount,
-		" . $obj->branch_item_cost_price . " as item_cost_price, 
-		" . $obj->branch_item_selling_price . " as item_selling_price, 
-		" . $obj->branch_item_margin . " as item_branch_margin,  
-		" . $obj->branch_item_msq . " as item_min_qty, 
-		" . $obj->branch_item_moq . " as item_order_min_qty 
-		FROM tbl_item_stock WHERE item_id = " . $_REQUEST['item_id']);
-
-		if ($result2->rowCount() > 0) {
-			$old = $result2->fetch(PDO::FETCH_OBJ);
-		} else {
-			$stmt_stock = $conn->prepare("INSERT INTO tbl_item_stock (item_id) VALUES (:item_id)");
-			$stmt_stock->execute(array(':item_id' => $_REQUEST['item_id']));
-
-			$old = (object) array(
-				'item_max_qty' => 0,
-				'branch_stock_field' => 0,
-				'item_price' => 0,
-				'item_discount' => 0,
-				'item_min_discount' => 0,
-				'item_max_discount' => 0,
-				'item_cost_price' => 0,
-				'item_selling_price' => 0,
-				'item_branch_margin' => 0,
-				'item_min_qty' => 0,
-				'item_order_min_qty' => 0
-			);
-		}
-
-		// 2026-11-13 the main unit is kept once the item has stock or stock movements: changing it turned stock in the
-		// old unit into the new one with no conversion (PUT-B-12-8-B: 1,222 MTR became 1,222 NOS)
-		$unit_note = '';
-		if ((int)$_REQUEST['new_item_uom'] != (int)$res->item_uom && fnItemUnitLocked($conn, $_REQUEST['item_id'])) {
-			$_REQUEST['new_item_uom'] = $res->item_uom;
-			$unit_note = ' The unit was not changed - the item already has stock or stock movements.';
-		}
-
-		if (
-			$_REQUEST['branch_new_price'] != $obj->branch_new_price || $_REQUEST['branch_stock_field'] != $old->branch_stock_field || $_REQUEST['branch_new_discount'] != $obj->branch_new_discount || $_REQUEST['branch_new_cost_price'] != $obj->branch_new_cost_price ||
-			$_REQUEST['branch_new_selling_price'] != $obj->branch_new_selling_price || $_REQUEST['margin_percent'] != $obj->branch_new_margin || $_REQUEST['branch_new_msq'] != $obj->branch_new_msq || $_REQUEST['branch_new_maq'] != $obj->branch_new_maq ||
-			$_REQUEST['branch_new_moq'] != $obj->branch_new_moq || $_REQUEST['new_item_uom'] != $obj->branch_new_item_uom || $_REQUEST['new_item_hsn'] != $obj->branch_new_item_hsn
-		) {
-
-			$_REQUEST['created_dtm'] = date('Y-m-d H:i:s');
-			$_REQUEST['created_by'] = $_SESSION['_user_id'];
-
-			$stmt = null;
-			// 2026-11-13 old hsn / old unit values in the same order as their columns (they were swapped)
-			$stmt = $conn->prepare("INSERT INTO tbl_itemprice_history (item_id, branch_id,  $obj->branch_new_price, $obj->branch_new_discount, $obj->branch_new_min_discount, $obj->branch_new_max_discount, $obj->branch_new_cost_price, $obj->branch_new_selling_price, $obj->branch_new_margin, $obj->branch_new_item_curr_stock, $obj->branch_new_msq, $obj->branch_new_maq, $obj->branch_new_moq, $obj->branch_new_item_uom, 
-			$obj->branch_new_item_hsn, $obj->branch_old_price, $obj->branch_old_discount, $obj->branch_old_min_discount, $obj->branch_old_max_discount, $obj->branch_old_cost_price, $obj->branch_old_selling_price, $obj->branch_old_margin,  $obj->branch_old_item_curr_stock,  $obj->branch_old_msq, $obj->branch_old_maq, $obj->branch_old_moq, $obj->branch_old_item_hsn, $obj->branch_old_item_uom, created_dtm, created_by)
-			VALUES (:item_id, :branch_id, :new_price, :new_discount, :new_min_discount, :new_max_discount, :new_cost_price, :new_selling_price, :new_item_margin,  :branch_stock_field, :new_msq, 
-			:new_maq, :new_moq, :item_uom, :item_hsn, :old_price, :old_discount, :old_min_discount, :old_max_discount,
-			 :old_cost_price, :old_selling_price, :old_item_margin,  :old_branch_stock_field, :old_msq, :old_maq, :old_moq, :old_item_hsn, :old_item_uom, :created_dtm, :created_by)");
-			$data = array(
-				':item_id' => $_REQUEST['item_id'],
-				':branch_id' =>  $_REQUEST['branch_id'],
-				':new_price' => $_REQUEST['branch_new_price'],
-				':new_discount' => $_REQUEST['branch_new_discount'],
-				':new_min_discount' => $_REQUEST['branch_new_min_discount'],
-				':new_max_discount' => $_REQUEST['branch_new_max_discount'],
-				':new_cost_price' => $_REQUEST['branch_new_cost_price'],
-				':new_selling_price' => $_REQUEST['branch_new_selling_price'],
-				':new_item_margin' => $_REQUEST['margin_percent'],
-				':branch_stock_field' => $_REQUEST['branch_stock_field'],
-				':new_msq' => $_REQUEST['branch_new_msq'],
-				':new_maq' => $_REQUEST['branch_new_maq'],
-				':new_moq' => $_REQUEST['branch_new_moq'],
-				':item_uom' => $_REQUEST['new_item_uom'],
-				':item_hsn' => $_REQUEST['new_item_hsn'],
-				':old_price' => $old->item_price,
-				':old_discount' => $old->item_discount,
-				':old_min_discount' => $old->item_min_discount,
-				':old_max_discount' => $old->item_max_discount,
-				':old_cost_price' => $old->item_cost_price,
-				':old_selling_price' => $old->item_selling_price,
-				':old_item_margin' => $old->item_branch_margin,
-				':old_branch_stock_field' => $old->branch_stock_field,
-				':old_msq' => $old->item_min_qty,
-				':old_maq' => $old->item_max_qty,
-				':old_moq' => $old->item_order_min_qty,
-				':old_item_uom' => $res->item_uom,
-				':old_item_hsn' => $res->item_hsn,
-				':created_dtm' => $_REQUEST['created_dtm'],
-				':created_by' => $_REQUEST['created_by']
-			);
-			$stmt->execute($data);
-
-			// print_r($data);
-			// die();
-
-			$stmt2 = $conn->prepare("UPDATE tbl_item_details SET item_uom = :item_uom, item_hsn = :item_hsn WHERE item_id = :item_id");
-			$data2 = array(
-				':item_id' => $_REQUEST['item_id'],
-				':item_uom' => $_REQUEST['new_item_uom'],
-				':item_hsn' => $_REQUEST['new_item_hsn']
-			);
-			$stmt2->execute($data2);
-
-			$update_id = $_REQUEST['item_id'];
-			if ($update_id > 0) {
-
-
-				$stmt1 = null;
-				$stmt1 = $conn->prepare("UPDATE tbl_item_stock SET 
-				" . $obj->branch_item_price . " = :branch_item_price, 
-				" . $obj->branch_item_discount . " = :branch_item_discount,  
-				" . $obj->branch_item_min_discount . " = :branch_item_min_discount, 
-				" . $obj->branch_item_max_discount . " = :branch_item_max_discount,
-				" . $obj->branch_item_cost_price . " = :branch_item_cost_price,
-				" . $obj->branch_item_selling_price . " = :branch_item_selling_price, 
-				" . $obj->branch_item_margin . " = :branch_item_margin, 
-				" . $obj->branch_item_msq . " = :branch_item_msq, 
-				" . $obj->branch_item_maq . " = :branch_item_maq,
-				" . $obj->branch_item_moq . " = :branch_item_moq 
-				WHERE item_id = :item_id");
-
-				$data1 = array(
-					':item_id' => $update_id,
-					':branch_item_price' => $_REQUEST['branch_new_price'],
-					':branch_item_discount' => $_REQUEST['branch_new_discount'],
-					':branch_item_min_discount' => $_REQUEST['branch_new_min_discount'],
-					':branch_item_max_discount' => $_REQUEST['branch_new_max_discount'],
-					':branch_item_cost_price' => $_REQUEST['branch_new_cost_price'],
-					':branch_item_selling_price' => $_REQUEST['branch_new_selling_price'],
-					':branch_item_margin' => $_REQUEST['margin_percent'],
-					':branch_item_msq' => $_REQUEST['branch_new_msq'],
-					':branch_item_maq' => $_REQUEST['branch_new_maq'],
-					':branch_item_moq' => $_REQUEST['branch_new_moq']
-
-				);
-				$stmt1->execute($data1);
-				//print_r($data1);
-				//	 echo 1;
-
-				// stock is not editable here, use Stock Adjustment. Anything that still
-				// arrives goes through the ledger instead of being written silently.
-				if (isset($_REQUEST['branch_stock_field']) && $_REQUEST['branch_stock_field'] !== '') {
-					fnSetStockToQty($conn, $update_id, $_REQUEST['branch_stock_field'], array(
-						'branch_id'  => $_SESSION['_user_branch'],
-						'trans_type' => STOCK_TRANS_ADJ,
-						'trans_id'   => 0,
-						'item_price' => $_REQUEST['branch_new_cost_price'],
-						'remarks'    => 'Stock changed from Item Price History screen'
-					));
-				}
-			}
-			//print_r($data1);
-			//die();
-
-
-
-
-			$_SESSION['_msg'] = "Item Price History successfully saved..!" . $unit_note;
-		}
+		// 2026-12-25 the shown stock was posted back and written to the user's own branch: saving a Kerala price from Head Office
+		// put the Kerala stock into Head Office (PUT-B-12-8-B 85 became 0). A price save does not touch stock any more
+		$note = fnPriceSaveForm($conn, $item_id, isset($_POST['branch_id']) ? (int)$_POST['branch_id'] : 0, $_POST);
 		db_commit($conn);
+		$_SESSION['_msg'] = $note;
 	} catch (Exception $e) {
-		fnLogError($e);
-		db_rollback($conn);
-		$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-		echo $_SESSION['_msg_err'] = $str;
+		fnSaveFail($conn, $e, 'mst_itemprice_history.php?item_id=' . $item_id);
 	}
 	header("location:mst_itemprice_history_list.php");
 	die();
 }
 
-
-/*
-if(isset($_POST['UPDATE']))
-{
-    if (!csrf_check('itemprice_history')) {
-    	csrf_fail('mst_itemprice_history_list.php');
-    }
-	$update_id = $_REQUEST['txtHid'];
-	try
-		{
-		db_begin($conn);
-			$result = $conn->query("SELECT * FROM tbl_item_details WHERE item_id = ".$_REQUEST['item_id']);	
-			if ($result->rowCount()>0)
-			{
-				$obj = $result->fetch(PDO::FETCH_OBJ);	
-			}
-				
-				
-			if($_REQUEST['item_price'] != $obj->item_price || $_REQUEST['item_discount'] != $obj->item_discount || $_REQUEST['item_cost_price'] != $obj->item_cost_price || $_REQUEST['item_selling_price'] != $obj->item_selling_price || $_REQUEST['item_min_qty'] != $obj->item_min_qty || $_REQUEST['item_order_min_qty'] != $obj->item_order_min_qty || $_REQUEST['item_max_qty'] != $obj->item_max_qty)
-			{
-				$_REQUEST['updated_dtm'] = date('Y-m-d H:i:s');
-				$_REQUEST['updated_by'] = $_SESSION['_user_id'];
-				
-			
-				$stmt = null;				
-				$stmt = $conn->prepare("UPDATE tbl_itemprice_history SET item_id = :item_id, item_price = :item_price, item_discount = :item_discount, item_cost_price = :item_cost_price, item_selling_price = :item_selling_price, item_min_qty = :item_min_qty, item_order_min_qty = :item_order_min_qty, item_max_qty = :item_max_qty, updated_dtm = :updated_dtm, updated_by = :updated_by  WHERE auto_id = :auto_id");		
-				$data = array(	
-				':auto_id' => $update_id,
-				':item_id' => $_REQUEST['item_id'],
-				':item_price' => $_REQUEST['item_price'],
-				':item_discount' => $_REQUEST['item_discount'],			
-				':item_cost_price' => $_REQUEST['item_cost_price'],
-				':item_selling_price' => $_REQUEST['item_selling_price'],
-				':item_min_qty' => $_REQUEST['item_min_qty'],
-				':item_order_min_qty' => $_REQUEST['item_order_min_qty'],
-				':item_max_qty' => $_REQUEST['item_max_qty'],
-				':updated_dtm' => $_REQUEST['updated_dtm'],
-				':updated_by' => $_REQUEST['updated_by']
-				);
-				$stmt->execute($data);
-				
-				$stmt1 = $conn->prepare("UPDATE tbl_item_details SET item_price = :item_price, item_discount = :item_discount, item_cost_price = :item_cost_price, item_selling_price = :item_selling_price, item_min_qty = :item_min_qty, item_order_min_qty = :item_order_min_qty,  item_max_qty = :item_max_qty WHERE item_id = :item_id");		
-				$data1 = array(	
-				':item_id' => $_REQUEST['item_id'],
-				':item_price' => $_REQUEST['item_price'],
-				':item_discount' => $_REQUEST['item_discount'],			
-				':item_cost_price' => $_REQUEST['item_cost_price'],
-				':item_selling_price' => $_REQUEST['item_selling_price'],
-				':item_min_qty' => $_REQUEST['item_min_qty'],
-				':item_order_min_qty' => $_REQUEST['item_order_min_qty'],
-				':item_max_qty' => $_REQUEST['item_max_qty']
-				);
-				$stmt1->execute($data1);
-				
-				$_SESSION['_msg'] = "Item Price History successfully updated..!";
-			}
-		}
-			db_commit($conn);
-		catch (Exception $e)
-		{
-			fnLogError($e);		
-			db_rollback($conn);
-			$str= filter_var($e->getMessage(), FILTER_SANITIZE_STRING);			
-			$_SESSION['_msg_err'] = $str;			
-		}
-		
-		header("location:mst_itemprice_history_list.php");	
-		die();
-}
-*/
 // $field_name = $dbconn->GetSingleReconrd("mst_branch","branch_stock_field","branch_id",$_SESSION['_user_branch']);
 
 
@@ -423,7 +189,7 @@ if(isset($_POST['UPDATE']))
 $branch_id = $_SESSION['_user_branch'];
 
 if ($_REQUEST['auto_id'] != "") {
-	$result = $conn->query("SELECT * FROM tbl_itemprice_history WHERE auto_id = " . $_REQUEST['auto_id']);
+	$result = $conn->query("SELECT * FROM tbl_itemprice_history WHERE auto_id = " . (int)$_REQUEST['auto_id']);
 	if ($result->rowCount() > 0) {
 		$obj = $result->fetch(PDO::FETCH_OBJ);
 		$item_id = $obj->item_id;
@@ -437,7 +203,7 @@ if ($_REQUEST['auto_id'] != "") {
 
 if ($_REQUEST['item_id'] != "") {
 
-	$result = $conn->query("SELECT * FROM tbl_item_details WHERE item_id = " . $_REQUEST['item_id']);
+	$result = $conn->query("SELECT * FROM tbl_item_details WHERE item_id = " . (int)$_REQUEST['item_id']);
 	if ($result->rowCount() > 0) {
 		$obj = $result->fetch(PDO::FETCH_OBJ);
 		$item_id = $obj->item_id;

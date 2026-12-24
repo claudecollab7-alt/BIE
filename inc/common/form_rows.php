@@ -40,6 +40,7 @@ function fnBranchRow($dbconn, $p, $sno)
 		<td style="vertical-align:top;" class="br-sno">' . (int)$sno . '</td>
 		<td style="vertical-align:top;">
 			<b>' . htmlspecialchars($name) . '<br>' . htmlspecialchars($prefix . ' ' . $person) . '</b><br>' . htmlspecialchars($contact) . '
+			<input type="hidden" class="br_id"             name="br_id[]"             value="' . (isset($p['branch_id']) ? (int)$p['branch_id'] : 0) . '" />
 			<input type="hidden" class="br_name"           name="br_name[]"           value="' . $h($name) . '" />
 			<input type="hidden" class="br_prefix"         name="br_prefix[]"         value="' . $h($prefix) . '" />
 			<input type="hidden" class="br_contact_person" name="br_contact_person[]" value="' . $h($person) . '" />
