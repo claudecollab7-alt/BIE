@@ -677,7 +677,8 @@ if (isset($_REQUEST['pro_id'])) {
                 }
             }).done(function(msg) {
                 $('#branch_id option').remove();
-                var dataArr = msg.split('#');
+                // 2026-12-24 the answer starts with the customer's any-discount flag and || - it became the value of the first option
+                var dataArr = msg.split('||').pop().split('#');
                 $.each(dataArr, function(i, element) {
                     if (dataArr[i] != "") {
                         var dataArr2 = dataArr[i].split('~');

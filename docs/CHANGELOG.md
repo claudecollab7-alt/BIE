@@ -50,6 +50,9 @@ Second round of the everyday-forms bug check. Run **`db/post_upload_241226_error
 **Settings > Error Log** (`error_log_view.php`) and **Settings > Daily Check** (`daily_check.php`, checks in `inc/common/daily_check.php`): admin only.
 The Daily Check lists odd records only, it changes nothing.
 
+- `quo_invoice.php`, `dc_invoice.php`, `quo_proforma.php`: after changing the customer, the first option of Customer Branch held "0||" as its value, which the
+  id check above would refuse. It is blank now.
+
 **PO form** (`direct_purchase_order.php`, rules in the new `inc/common/po.php`)
 - Item list of the supplier was empty (query error since 2026-11-17), so no item could be added. It also listed other suppliers' items (12 found 120, 412).
 - An approved PO, or one waiting for approval, cannot be changed (a save turned it back to draft).
