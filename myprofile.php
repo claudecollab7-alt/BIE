@@ -12,8 +12,8 @@ $dbconn= new dbhandler();
 
 
 /*ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
 */
 
 if (isset($_POST['UPDATE']))
@@ -177,18 +177,18 @@ if (isset($_SESSION['_user_id']) && $_SESSION['_user_id'] != "")
 										<div class="form-group">
 											<label>Name <span class="text-mandatory">*</span></label>
 											<input type="text" class="form-control" name="usr_name" maxlength="50"
-												value="<?php echo $obj->usr_name; ?>">											
+												value="<?php echo fnV($obj->usr_name); ?>">											
 										</div>	
 										
 										<div class="form-group">
 											<label>Email <span class="text-mandatory">*</span></label>
 											<input type="text" class="form-control" name="usr_email" maxlength="250" 
-											value="<?php echo $obj->usr_email; ?>">												
+											value="<?php echo fnV($obj->usr_email); ?>">												
 										</div>
 										<div class="form-group">
 											<label >Mobile Number <span class="text-mandatory">*</span></label>
 											<input type="text" class="form-control" name="usr_mobile" 
-											onKeyPress="return isNumberKey(event)" maxlength="10"  value="<?php echo $obj->usr_mobile; ?>">
+											onKeyPress="return isNumberKey(event)" maxlength="10"  value="<?php echo fnV($obj->usr_mobile); ?>">
 										</div>																					
 									</fieldset>
 								</div>
@@ -200,7 +200,7 @@ if (isset($_SESSION['_user_id']) && $_SESSION['_user_id'] != "")
 											<label>User Name <span class="text-mandatory">*</span></label>
 											<div class="form-group form-group-feedback form-group-feedback-right">
 												<input type="text" class="form-control" name="usr_logname" maxlength="50"
-												id="usr_logname"  value="<?php echo $obj->usr_logname; ?>">	
+												id="usr_logname"  value="<?php echo fnV($obj->usr_logname); ?>">	
 												<div class="form-control-feedback">													
 													<i id="user_name_avl_status" ></i>
 												</div>
@@ -209,11 +209,11 @@ if (isset($_SESSION['_user_id']) && $_SESSION['_user_id'] != "")
 										
 										<div class="form-group">
 											<label >Password <span class="text-mandatory">*</span></label>
-											<input type="password" maxlength="25" class="form-control" required name="pwd" id="pwd" value="<?php echo $obj->pw_hint; ?>">
+											<input type="password" maxlength="25" class="form-control" required name="pwd" id="pwd" value="<?php echo fnV($obj->pw_hint); ?>">
 										</div>
 										<div class="form-group">
 											<label >Confirm Password <span class="text-mandatory">*</span></label>
-											<input type="password" maxlength="25" class="form-control" required name="conf_pwd" id="conf_pwd" value="<?php echo $obj->pw_hint; ?>">
+											<input type="password" maxlength="25" class="form-control" required name="conf_pwd" id="conf_pwd" value="<?php echo fnV($obj->pw_hint); ?>">
 										</div>										
 									</fieldset>
 								</div>
@@ -225,7 +225,7 @@ if (isset($_SESSION['_user_id']) && $_SESSION['_user_id'] != "")
 											<div class="col-lg-12">
 												<input type="file" id="usr_photo" name="usr_photo" class="file-input-overwrite image_only" data-size="250" data-submit='1' data-fouc >
 												<div id="usr_photo_error" class="cis-feedback help-block form-text text-muted">Accepted formats: jpeg, png, jpg. </div>
-												<input type="hidden" name="hide_usr_photo" value="<?php echo $obj->usr_avatar; ?>">
+												<input type="hidden" name="hide_usr_photo" value="<?php echo fnV($obj->usr_avatar); ?>">
 											</div>
 										</div>											
 									</fieldset>

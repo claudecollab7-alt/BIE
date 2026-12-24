@@ -48,7 +48,7 @@ if ($f_from == 'bie') {
 	$sql .= " AND sc.src_system = 'BENZEAR'";
 }
 if ($keyword != '') {
-	$sql .= " AND (sc.sc_no LIKE :k OR sc.customer_name LIKE :k OR sc.mobile_no LIKE :k OR c.complaint_desc LIKE :k OR sc.src_sc_no LIKE :k)";
+	$sql .= " AND CONCAT_WS(' ', sc.sc_no, sc.customer_name, sc.mobile_no, c.complaint_desc, sc.src_sc_no) LIKE :k";	// 2026-12-25 the search stopped with an error
 	$p[':k'] = '%' . $keyword . '%';
 }
 $st = $conn->prepare($sql . " ORDER BY sc.sc_date, sc.sc_id, c.complaint_id");

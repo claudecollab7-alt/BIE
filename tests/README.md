@@ -23,6 +23,12 @@ does not contain `test`. Do not upload this folder to the live server.
 | `php dc_test.php` | Delivery Challan: qty and stock limits, sales order, edit, packing, branches, two users at once, print, package list, list |
 | `php so_test.php` | Sales Order: values from the quotation, number, edit, accounts, approve, reject, cancel, branches, two users at once, print, list |
 | `php receipt_test.php` | Receipt: amounts, cash, references, dates, branches, two users at once, confirm, credit sales, list, payment of a credit invoice |
+| `php purchase_test.php` | Purchase Return, Stock Adjustment, PO Transfer, PO Close: wrong values, saving twice, branches, stock |
+| `php service_test.php` | Service Call and Repair Indent: wrong values, prices, edit, edit lock, spares, report, print |
+| `php masters_test.php` | Item, item price (stock stays), item group, customer branches, supplier, proforma |
+| `php hr_test.php` | Employee, salary package and setting, advance, deduction, debit note, attendance, salary reports, issue salary |
+| `php reports_test.php` | Report filters and totals, list sorting, prints opened without a record |
+| `php security_test.php` | User Rights by address, delete links, files, small masters, wrong passwords |
 | `php admin_pages_test.php` | Error Log and Daily Check pages, changed ids in the address |
 
 Every line says `ok` or `FAIL`; the last line gives the count.

@@ -16,36 +16,19 @@ $dbconn = new dbhandler();
 // 2026-11-24 item name / code / HSN read by id for a deleted item too - a document holding an item deleted later showed it blank
 // ini_set('display_errors', '1');ini_set('display_startup_errors', '1');error_reporting(E_ALL);
 
-$grn_date = date("Y-m-d");
-
-if (isset($_REQUEST['rtn_id']) && $_REQUEST['rtn_id'] != "") {
-
-	$result = $conn->query("SELECT * FROM tbl_purchase_return WHERE rtn_id = " . $_REQUEST['rtn_id']);
-	if ($result->rowCount() > 0) {
-		$get = $result->fetch(PDO::FETCH_OBJ);
-		$supp_id = $get->supp_id;
-		if ($get->grn_date != "0000-00-00" && $get->grn_date != "") {
-			$grn_date = date("Y-m-d", strtotime($get->grn_date));
-		}
-		$common_remarks = $get->common_remarks;
-	}
-
-    
-	$result1 = $conn->query("SELECT * FROM tbl_grn WHERE grn_id = '".$get->grn_id."' ");
-	if ($result1->rowCount() > 0) {
-		$row = $result1->fetch(PDO::FETCH_OBJ);
-		
-		if ($row->po_date != "0000-00-00" && $row->po_date != "") {
-			$po_date = date("Y-m-d", strtotime($row->po_date));
-		}
-        // $po_no = $row->po_refno;
-		$po_no = $dbconn->GetSingleReconrd("tbl_purchase_order","po_refno","po_id",$row->po_id);
-		$po_date = $dbconn->GetSingleReconrd("tbl_purchase_order","po_date","po_id",$row->po_id);
-
-
-		// $common_remarks = $get->common_remarks;
-	}
-
+// 2026-12-25 opened without a valid return it stopped with an error; return no., party bill no. and remarks are shown
+require_once("inc/common/purchase_return.php");
+$get = fnPrRow($conn, 'tbl_purchase_return', 'rtn_id', isset($_REQUEST['rtn_id']) ? $_REQUEST['rtn_id'] : 0);
+if (!$get || (!fnTaskCan('PURCHASE_RETURN', 'W') && !fnTaskCan('PURCHASE_RETURN', 'A', $get->branch_id) && (int)$get->branch_id != (int)$_SESSION['_user_branch'])) {
+	$_SESSION['_msg_err'] = $get ? "This purchase return is of another branch..!" : "Purchase return not found..!";
+	header("location:purchase_return_list.php");
+	die();
+}
+$rtn_verify_status = $get->rtn_verify_status;
+$rtn_approve_status = $get->rtn_approve_status;
+$row = fnPrRow($conn, 'tbl_grn', 'grn_id', $get->grn_id);
+$po_no = $dbconn->GetSingleReconrd("tbl_purchase_order","po_refno","po_id",$row->po_id);
+$po_date = $dbconn->GetSingleReconrd("tbl_purchase_order","po_date","po_id",$row->po_id);
     
     $resSupp = $conn->query("SELECT * FROM mst_supplier_new WHERE supp_id = '" . $get->supp_id . "'");
     if ($resSupp->rowCount() > 0) {
@@ -66,11 +49,7 @@ if (isset($_REQUEST['rtn_id']) && $_REQUEST['rtn_id'] != "") {
 		$add .= ' <br/> <b>mobile : </b> ' . $obj1->supp_mobile1 ;
 		$add .= ' <br/> <b>mail : </b>' . $obj1->supp_email;
 
-		$state_code = $dbconn->GetSingleReconrd("mst_state", "state_code", "state_status = 1 AND state_id ", $obj1->state_id);
     }
-
-   
-}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -79,7 +58,7 @@ if (isset($_REQUEST['rtn_id']) && $_REQUEST['rtn_id'] != "") {
 	<meta charset="utf-8">
 	<meta http-equiv="X-UA-Compatible" content="IE=edge">
 	<meta type="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-	<title><?php echo PAGE_TITLE; ?> - GRN</title>
+	<title><?php echo PAGE_TITLE; ?> - Purchase Return</title>
 	<link rel="icon" href="favicon.ico" type="image/x-icon" />
 	<?php include_once("inc/common/css-js.php"); ?>
 
@@ -97,7 +76,7 @@ if (isset($_REQUEST['rtn_id']) && $_REQUEST['rtn_id'] != "") {
             //html2pdf(element);
             var opt = {
                 margin: 0.5,
-                filename: '<?php echo $get->grn_refno; ?>' + '.pdf',
+                filename: '<?php echo $get->rtn_refno; ?>' + '.pdf',
                 image: {
                     type: 'jpeg',
                     quality: 1
@@ -189,7 +168,7 @@ if (isset($_REQUEST['rtn_id']) && $_REQUEST['rtn_id'] != "") {
 
                         <div class="card">
                             <div class="card-header bg-pgheader text-white header-elements-inline">
-                                <h6 class="card-title">GRN </h6>
+                                <h6 class="card-title">Purchase Return </h6>
                                 <div class="header-elements">
                                     <div class="list-icons">
                                         <a class="list-icons-item" href="home.php" title="Home"><i class="icon-home2 mr-2"></i></a>
@@ -197,7 +176,7 @@ if (isset($_REQUEST['rtn_id']) && $_REQUEST['rtn_id'] != "") {
                                         <?php
                                         if ($get->rtn_approve_status == 1 && $get->rtn_refno !='') {
                                         ?>
-                                            <a class="list-icons-item" href="javascript:PrintPartsNew(new Array('print_content1'),'<?php echo $get->grn_refno; ?>');" id="print_page" title="Print GRN"><i class="icon-printer2 mr-1"></i></a>
+                                            <a class="list-icons-item" href="javascript:PrintPartsNew(new Array('print_content1'),'<?php echo $get->rtn_refno; ?>');" id="print_page" title="Print Purchase Return"><i class="icon-printer2 mr-1"></i></a>
                                             <a class="list-icons-item" id="cmd" href="javascript:;" title="PDF"><i class="icon-file-pdf  mr-2"></i></a>
                                         <?php
                                         }
@@ -228,7 +207,7 @@ if (isset($_REQUEST['rtn_id']) && $_REQUEST['rtn_id'] != "") {
                                                                 <tr>
                                                                     <td width="40%" rowspan = "4" class="text-uppercase"><b>supplier name :   </b><b><?php echo $obj1->supp_name; ?></b><br><br><b>ADDRESS : </b><?php echo $add;  ?></td>
                                                                     <td><b>Purchase Return No.</b></td>
-                                                                    <td><?php echo $get->rtn_ref_code; ?></td>
+                                                                    <td><?php echo $get->rtn_refno; ?></td>
                                                                     <td><b>Purchase Return Date</b></td>
                                                                     <td><?php echo date('d-m-Y', strtotime($get->rtn_date)); ?></td>
                                                                 </tr>
@@ -236,17 +215,17 @@ if (isset($_REQUEST['rtn_id']) && $_REQUEST['rtn_id'] != "") {
                                                                     <td><b>Purchase Order No. </b></td>
                                                                     <td><?php echo $po_no; ?></td>
                                                                     <td><b>Purchase Order Date</b></td>
-                                                                    <td><?php echo date('d-m-Y', strtotime($po_date)); ?></td>
+                                                                    <td><?php echo $po_date > '2000-01-01' ? date('d-m-Y', strtotime($po_date)) : ''; ?></td>
                                                                 </tr>
                                                                 <tr>
                                                                     <td><b>Party Bill No. </b></td>
-                                                                    <td><?php echo $get->rtn_refno; ?></td>
+                                                                    <td><?php echo fnV($row->grn_refno); ?></td>
                                                                     <td><b>Party DC No. </b></td>
-                                                                    <td><?php echo $get->party_dc_no; ?></td>
+                                                                    <td><?php echo fnV($row->party_dc_no); ?></td>
                                                                 </tr>
                                                                 <tr>
                                                                     <td><b>Party Bill Date </b></td>
-                                                                    <td><?php echo date('d-m-Y', strtotime($row->party_bill_date)); ?></td>
+                                                                    <td><?php echo $row->party_bill_date > '2000-01-01' ? date('d-m-Y', strtotime($row->party_bill_date)) : ''; ?></td>
                                                                     <td></td>
                                                                     <td></td>
                                                                 </tr>
@@ -275,7 +254,7 @@ if (isset($_REQUEST['rtn_id']) && $_REQUEST['rtn_id'] != "") {
                                                             <tbody>
                                                                 <?php
                                                                 $sql = "SELECT DISTINCT * FROM tbl_purchase_return_details a
-																		WHERE rtn_id = " . $_REQUEST['rtn_id'] . " AND rtn_rejected_qty > '0' ORDER BY a.rtn_details_id";
+																		WHERE rtn_id = " . (int)$get->rtn_id . " AND rtn_rejected_qty > '0' ORDER BY a.rtn_details_id";
 
                                                                 //echo $sql;
                                                                 $result = $conn->query($sql);
@@ -287,8 +266,6 @@ if (isset($_REQUEST['rtn_id']) && $_REQUEST['rtn_id'] != "") {
                                                                     $colspan = "4";
                                                                     while ($objT = $result->fetch(PDO::FETCH_OBJ)) {
                                                                         $item_name = $dbconn->GetSingleReconrd("tbl_item_details", "item_desciption", "item_id", $objT->rtn_item_id);
-                                                                        $rtn_verify_status = $dbconn->GetSingleReconrd("tbl_purchase_return", "rtn_verify_status", "rtn_id", $objT->rtn_id);
-                                                                        $rtn_approve_status = $dbconn->GetSingleReconrd("tbl_purchase_return", "rtn_approve_status", "rtn_id", $objT->rtn_id);
                                                                         // $item_id = $dbconn->GetSingleReconrd("tbl_grn_details", "grn_item_id", "grn_id", $objT->grn_id);
                                                                         // $po_qty = $dbconn->GetSingleReconrd("tbl_purchase_order_details", "sum(po_qty)", "item_id = $item_id AND po_id", $po_id);
                                                                         // $po_qty = $dbconn->GetSingleReconrd("tbl_purchase_order_details", "po_qty", "item_id", $item_id);
@@ -320,22 +297,22 @@ if (isset($_REQUEST['rtn_id']) && $_REQUEST['rtn_id'] != "") {
                                                             </tbody>
                                                         </table>
                                                         </p>
-                                                        <?php if (($rtn_approve_status == 0 || $rtn_approve_status == 1)) { ?> 
+                                                        <?php if ($get->common_remarks != '') { ?>
+                                                        <p><b>Note: </b><?php echo htmlspecialchars($get->common_remarks); ?></p>
+                                                        <?php } ?>
+                                                        <?php if ($rtn_verify_status == 1 && $rtn_approve_status == 0 && fnTaskCan('PURCHASE_RETURN', 'A', $get->branch_id)) { ?> 
                                                         <div class="row">
                                                             <div class="col-md-12">
                                                                 <div class="form-group">
                                                                     <label>Remarks </label>
-                                                                    <textarea name="pr_approve_remarks" id="pr_approve_remarks" class="form-control" rows="2" maxlength="250"><?php echo $obj->pr_approve_remarks; ?></textarea>
+                                                                    <textarea name="pr_approve_remarks" id="pr_approve_remarks" class="form-control" rows="2" maxlength="250"></textarea>
                                                                 </div>
                                                             </div>
                                                         </div>
                                                         <?php } ?>
-                                                        <!-- <p>
-                                                            <b>GRN Note: </b><?php //echo $common_remarks; ?>
-                                                        </p> -->
                                                         <?php if ($rtn_verify_status == 1 && $rtn_approve_status == 0 && fnTaskCan('PURCHASE_RETURN', 'A', $get->branch_id)) { ?> 
                                                         <div class="card-footer text-center">
-                                                            <input type="hidden" name="rtn_id" id="rtn_id" value="<?php echo $_REQUEST['rtn_id']; ?>" />
+                                                            <input type="hidden" name="rtn_id" id="rtn_id" value="<?php echo (int)$get->rtn_id; ?>" />
                                                             <INPUT class="btn btn-custom" type="button" id="APPROVE" name="APPROVE" value="Approve">
                                                             <INPUT class="btn btn-danger" type="button" id="REJECT" name="REJECT" value="Reject">
                                                         </div>
@@ -368,7 +345,7 @@ if (isset($_REQUEST['rtn_id']) && $_REQUEST['rtn_id'] != "") {
                                 <?php
                                 if ($get->rtn_approve_status != 0) {
                                 ?>
-                                    <div class="rec_create_dets"><b>Approved by : </b><?php echo $dbconn->GetSingleReconrd("tbl_user", "usr_name", "usr_id ", $get->rtn_approve_by) . ' on ' . date('d-M-y @ H:i', strtotime($get->rtn_approve_date_time)); ?></b><br><b>Remarks : </b> <?php echo $get->rtn_approve_remarks; ?>
+                                    <div class="rec_create_dets"><b><?php echo $get->rtn_approve_status == 2 ? 'Rejected' : 'Approved'; ?> by : </b><?php echo $dbconn->GetSingleReconrd("tbl_user", "usr_name", "usr_id ", $get->rtn_approve_by) . ' on ' . date('d-M-y @ H:i', strtotime($get->rtn_approve_date_time)); ?></b><br><b>Remarks : </b> <?php echo htmlspecialchars($get->rtn_approve_remarks); ?>
                                     </div>
                                 <?php
                                 }

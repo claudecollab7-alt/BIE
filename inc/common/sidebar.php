@@ -55,12 +55,13 @@
 					$res = $conn->query($qry);
 
 					// 2026-10-26 every sub menu the user can see in one query, grouped by main menu - it was 1-2 queries per main menu
-					// (admin: all shown sub menus; others: the ones in their user rights for that main menu)
+					// (admin: all shown sub menus; others: the ones in their user rights)
+					// 2026-12-25 a menu moved to another main menu after the right was given did not show (Stock Adjustment)
 					if ($_SESSION['_user_type'] == 'A') {
 						$sub_res = $conn->query("SELECT * FROM mst_sub_menu WHERE `sm_show` = 1 ORDER BY sm_index, sm_id");
 					} else {
 						$sub_res = $conn->prepare("SELECT s.* FROM mst_sub_menu s WHERE s.`sm_show` = 1
-							AND EXISTS (SELECT 1 FROM tbl_user_rights r WHERE r.usr_id = :u AND r.mm_id = s.mm_id AND r.sm_id = s.sm_id) ORDER BY s.sm_index, s.sm_id");
+							AND EXISTS (SELECT 1 FROM tbl_user_rights r WHERE r.usr_id = :u AND r.sm_id = s.sm_id AND (r.mm_id = s.mm_id OR r.sm_id <> r.mm_id)) ORDER BY s.sm_index, s.sm_id");
 						$sub_res->execute(array(':u' => $_SESSION['_user_id']));
 					}
 					$sub_menus = array();

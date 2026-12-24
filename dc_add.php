@@ -101,7 +101,7 @@ $dc_rows = fnDcFormRows($conn, $so->so_id, $dc_id, $_SESSION['_user_branch']);
                                         <div class="form-group row">
                                             <label class="col-lg-2 col-form-label">DC No <span class="text-mandatory"> *</span></label>
                                             <div class="col-lg-4">
-                                                <input type="text" class="form-control" name="pur_no" readonly id="pur_no" value="<?php echo $dc_no; ?>" />
+                                                <input type="text" class="form-control" name="pur_no" readonly id="pur_no" value="<?php echo fnV($dc_no); ?>" />
                                             </div>
 
                                             <label class="col-lg-2 col-form-label">DC Date <span class="text-mandatory"> *</span></label>

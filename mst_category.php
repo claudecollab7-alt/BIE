@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/master.php");	// 2026-12-25 must fields and same name / code checked on the server
 
 isAdmin();
 
@@ -12,9 +13,9 @@ $dbconn= new dbhandler();
 
 // 2026-10-01 csrf + form token guard, transaction rollback, errors logged
 
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
 
 
 if (isset($_POST['SAVE']))
@@ -26,13 +27,9 @@ if (isset($_POST['SAVE']))
 	try
 	{
 		db_begin($conn);
-		$is_exist = $dbconn->GetSingleReconrd("mst_category","category_id",
-					"(category_name = '".$_REQUEST['category_name']."' OR category_code = '".$_REQUEST['category_code']."') AND category_status ",1);
-				
-		if($is_exist != ""){
-			$_SESSION['_msg_err'] = "category Name / Code  already exist..!";
-			header("location:mst_category.php");	
-			die();
+		$bad = fnMasterError($conn, 'mst_category', 'category_id', 'category_status', 0, array('category_name' => array('Category Name', $_REQUEST['category_name']), 'category_code' => array('Category Code', $_REQUEST['category_code'])));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_category.php');
 		}
 	
 	
@@ -40,8 +37,8 @@ if (isset($_POST['SAVE']))
 		$stmt = $conn->prepare("INSERT INTO mst_category (category_name, category_code, category_status, created_by, created_dtm) VALUES 
 											(:category_name, :category_code, '1', :created_by, :created_dtm)");		
 		$data = array(				
-			':category_name' => ucwords($_REQUEST['category_name']),
-			':category_code' => strtoupper($_REQUEST['category_code']),
+			':category_name' => ucwords(trim($_REQUEST['category_name'])),
+			':category_code' => strtoupper(trim($_REQUEST['category_code'])),
 			':created_by' => $_SESSION['_user_id'],
 			':created_dtm' => date('Y-m-d H:i:s')
 		);
@@ -68,18 +65,14 @@ if (isset($_POST['UPDATE']))
 		csrf_fail('mst_category.php');
 	}
 	
-	$update_id = $_REQUEST['txtHid'];		
+	$update_id = (int)$_REQUEST['txtHid'];		
 	
 	try
 	{
 		db_begin($conn);
-		$mst_exist = $dbconn->GetSingleReconrd("mst_category","category_id","category_id <> ".$update_id." AND 
-					 category_name ='".$_REQUEST['category_name']."' AND category_status", 1);
-	
-		if($mst_exist != ""){
-			$_SESSION['_msg_err'] = "category Already Exist..!";
-			header("location:mst_category.php");	
-			die();
+		$bad = fnMasterError($conn, 'mst_category', 'category_id', 'category_status', $update_id, array('category_name' => array('Category Name', $_REQUEST['category_name']), 'category_code' => array('Category Code', $_REQUEST['category_code'])));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_category.php');
 		}
 	
 		$stmt = null;				
@@ -89,14 +82,13 @@ if (isset($_POST['UPDATE']))
 				WHERE category_id = :category_id");		
 		$data = array(				
 			':category_id' => $update_id,
-			':category_name' => ucwords($_REQUEST['category_name']),
-			':category_code' => strtoupper($_REQUEST['category_code']),
+			':category_name' => ucwords(trim($_REQUEST['category_name'])),
+			':category_code' => strtoupper(trim($_REQUEST['category_code'])),
 			':modify_by' => $_SESSION['_user_id'],
 			':modify_dtm' => date('Y-m-d H:i:s')			
 		);
 		
 		$stmt->execute($data);
-		echo $stmt->fullQuery;
 		
 		$_SESSION['_msg'] = "category succesfully Updated..!";
 		db_commit($conn);
@@ -293,14 +285,14 @@ if (isset($_REQUEST['category_id']) && $_REQUEST['category_id'] != "")
 													<label class="col-lg-3 col-form-label">Category Name <span class="text-mandatory"> *</span></label>
 													<div class="col-lg-9">
 														<input type="text" class="form-control text-capitalize alpha_only" id="category_name" name="category_name" maxlength="75"  
-														value="<?php echo $category_name; ?>">
+														value="<?php echo fnV($category_name); ?>">
 													</div>
 												</div>
 												<div class="form-group row">
 													<label class="col-lg-3 col-form-label">Category Code</label>
 													<div class="col-lg-9">
 														<input type="text" class="form-control text-uppercase" id="category_code" name="category_code" maxlength="4"
-														value="<?php echo $category_code; ?>">
+														value="<?php echo fnV($category_code); ?>">
 													</div>
 												</div>														
 											</fieldset>
@@ -311,7 +303,7 @@ if (isset($_REQUEST['category_id']) && $_REQUEST['category_id'] != "")
 									<?php if(isset($_REQUEST["id"]) && $_REQUEST["category_id"]!='')  { ?>
 										  <INPUT class="btn btn-custom" type="submit" name="UPDATE" value="Update">
 										  <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
-										  <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['category_id'];?>">
+										  <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['category_id']); ?>">
 									<?php }else{ ?>
 										  <INPUT class="btn btn-custom" type="submit" name="SAVE" value="Save">
 										  <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">

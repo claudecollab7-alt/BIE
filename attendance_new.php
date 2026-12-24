@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/attendance.php");
 require_once("inc/common/css-js.php");
 
 // ini_set('display_errors', '1');
@@ -13,6 +14,7 @@ isAdmin();
 
 $conn = new dbconnect();
 $dbconn = new dbhandler();
+fnAttnMonth($conn);	// 2026-12-25
 
 if (isset($_POST['GET_ATTN'])) {
     header("location:attendance_new.php?month_id=" . $_REQUEST['month_id'] . "&atten_year=" . $_REQUEST['atten_year']);
@@ -75,7 +77,7 @@ if ($_REQUEST['month_id'] == '') {
                 <div class="row">
                     <div class="col-md-12">
 
-                        <form name="thisform" class="form-horizontal" method='POST' action="attendance_new.php" onSubmit="return fnValidate();" enctype="multipart/form-data">
+                        <form name="thisform" class="form-horizontal" method='POST' action="attendance_new.php" enctype="multipart/form-data">
                             <fieldset>
                                 <div class="card">
                                     <div class="card-header bg-pgheader text-white header-elements-inline">
@@ -117,7 +119,7 @@ if ($_REQUEST['month_id'] == '') {
 
                                                         </div>
                                                         <script>
-                                                            document.thisform.month_id.value = "<?php echo $_REQUEST['month_id']; ?>";
+                                                            document.thisform.month_id.value = "<?php echo fnV($_REQUEST['month_id']); ?>";
                                                         </script>
 
                                                         <div class="col-lg-2">

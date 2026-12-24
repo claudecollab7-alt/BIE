@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/hr_pay.php");
 require_once("inc/common/css-js.php");
 
 // 2026-10-01 csrf + form token guard, transaction rollback, errors logged
@@ -24,123 +25,24 @@ if (isset($_POST['SAVE'])) {
 	}
     // die();
 
-    $update_id = $_REQUEST['txtHid'];
-    try {
-    	db_begin($conn);
-        // echo "!!";
-
-         $advance_amount = $dbconn->GetSingleReconrd("tbl_emp_advance","SUM(advance_amount)","is_current=1 AND advance_status != 3 AND advance_id = ".$_REQUEST['advance_id']." AND emp_id",$update_id);
-
-		$return_amount = $dbconn->GetSingleReconrd("tbl_emp_advance","SUM(return_amount)","is_current=1 AND advance_status != 3  AND advance_id = ".$_REQUEST['advance_id']." AND  emp_id",$update_id); 
-
-		$ledger_id = $dbconn->GetSingleReconrd("tbl_emp_advance","ledger_id","is_current=1 AND advance_status != 3 AND  emp_id",$update_id);
-
-		// if($advance_amount==0 || $advance_amount == ''){
-		// $advance_amount = $_REQUEST['advance_amount'];
-		// }
-
-		if($return_amount==0 || $return_amount == ''){
-		$return_amount = 0;
-		}
-
-		$balance_amount = $advance_amount - $return_amount;
-
-		$atten_month =0;
-
-		$atten_year = '';
-
-		if(isset($_REQUEST['atten_month']) && $_REQUEST['atten_month']!=''){
-			$atten_month =$_REQUEST['atten_month'];
-		}
-		if(isset($_REQUEST['atten_year']) && $_REQUEST['atten_year']!=''){
-			$atten_year =$_REQUEST['atten_year'];
-		}
-
-		$_REQUEST['pay_finyr'] = $dbconn->GetSingleReconrd("mst_finyear","finyr","finyr_active",1);
-
-		$_REQUEST['payment_slno'] = $dbconn->GetMaxValue('tbl_emp_advance_return_payment','payment_slno','pay_finyr',$_REQUEST['pay_finyr'])+1;
-
-		$stmt2 = null;
-
-		$stmt2 = $conn->prepare("INSERT INTO tbl_emp_advance_return_payment (emp_id,payment_slno,pay_finyr, advance_id, payment_date, payment_amount, payment_remarks, atten_month, atten_year, payment_status, update_by, update_dtm) VALUES 
-											(:emp_id,:payment_slno,:pay_finyr,:advance_id, :payment_date, :payment_amount,:payment_remarks, :atten_month, :atten_year,:payment_status, :update_by, :update_dtm)");		
-		$data2 = array(
-			':emp_id' => $update_id,
-			':payment_slno' => $_REQUEST['payment_slno'],
-			':pay_finyr' => $_REQUEST['pay_finyr'],
-			':advance_id' => $_REQUEST['advance_id'],
-			':payment_date' => date('Y-m-d',strtotime($_REQUEST['payment_date'])),
-			':payment_amount' => $_REQUEST['payment_amount'],
-			':payment_remarks' => $_REQUEST['payment_remarks'],
-			':atten_month' => $atten_month,
-			':atten_year' => $atten_year,
-			':payment_status' => 1,
-			':update_by' => $_SESSION['_user_id'],
-			':update_dtm' => date('Y-m-d H:i:s')
-		);
-        // print_r($data2); die();
-		$stmt2->execute($data2);
-		$last_id = $conn->lastInsertId();
-		
-		echo $total_paid_amount = db_value($conn, "SELECT SUM(payment_amount) FROM tbl_emp_advance_return_payment WHERE advance_id = :advance_id AND emp_id = :emp_id", array(':advance_id' => $_REQUEST['advance_id'], ':emp_id' => $update_id));
-		
-		if($total_paid_amount>=$advance_amount){
-
-		$sql =  "UPDATE tbl_emp_advance SET return_amount = return_amount +".$_REQUEST['payment_amount'].", balance_amount = balance_amount - ".$_REQUEST['payment_amount'].", update_by = ".$_SESSION['_user_id'].", update_dtm = '".date('Y-m-d H:i:s')."',advance_status = 3 WHERE advance_id  = ".$_REQUEST['advance_id']." ";
-
-		$result = $conn->prepare($sql);
-		$result->execute();
-		}else{
-			$sql =  "UPDATE tbl_emp_advance SET return_amount = return_amount +".$_REQUEST['payment_amount'].", balance_amount = balance_amount - ".$_REQUEST['payment_amount'].", update_by = ".$_SESSION['_user_id'].", update_dtm = '".date('Y-m-d H:i:s')."' WHERE advance_id  = ".$_REQUEST['advance_id']." ";
-            // print_r($sql); die();
-			$result = $conn->prepare($sql);
-			$result->execute();
-		}
-		/* Account update */
-		$emp_ledger_id = $dbconn->GetSingleReconrd("mst_employee","ledger_id","emp_id",$update_id);
-
-		$acc_main_entry = $conn->prepare("INSERT INTO tbl_accounts (acc_date, emp_id, voucher_type, record_type, advance_deduction_id, acc_tran_value, dr_ledger_id, cr_ledger_id) VALUES (:acc_date, :emp_id, :voucher_type, :record_type, :advance_deduction_id, :acc_tran_value, :dr_ledger_id, :cr_ledger_id)");
-
-		$acc_main_data = array(				
-			':acc_date' => date('Y-m-d'),		
-			':emp_id' => $update_id,
-			':voucher_type' => "Employee Advance Deduction",
-			':record_type' => "M",
-			':advance_deduction_id' => $last_id,    
-			':acc_tran_value' => $_REQUEST['payment_amount'],
-			':dr_ledger_id' => $ledger_id,
-			':cr_ledger_id' => $emp_ledger_id,
-		);
-		$acc_main_entry->execute($acc_main_data);		
-		
-		/* Account update */
-		
-		$_SESSION['_msg'] = "Employee Advance details has been succesfully Updated..!";
-    	db_commit($conn);
-    } catch (Exception $e) {
-    	db_rollback($conn);
-    	fnLogError($e);
-        $str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-        $_SESSION['_msg_err'] = $str;
-    }
-    if(isset($_REQUEST['atten_month']) && $_REQUEST['atten_month']!='' && $_REQUEST['redirect_page']=='pf'){
-
-        header("location:attendance_report_pf.php?month_id=".$_REQUEST['atten_month']."&atten_year=".$_REQUEST['atten_year']." ");	
-
-        }else if(isset($_REQUEST['atten_month']) && $_REQUEST['atten_month']!='' && $_REQUEST['redirect_page']=='wpf'){
-
-        header("location:attendance_report_withoutpf.php?month_id=".$_REQUEST['atten_month']."&atten_year=".$_REQUEST['atten_year']." ");	
-
-        }else{
-
-         header("location:employee_advance.php");
-
-    }
+	$update_id = (int)$_REQUEST['txtHid'];
+	try {
+		db_begin($conn);
+		fnHrDeduct($conn, $update_id);	// 2026-12-25 checked and saved in inc/common/hr_pay.php
+		db_commit($conn);
+	} catch (Exception $e) {
+		fnSaveFail($conn, $e, 'emp_advance_return_payment.php?id=' . $update_id . (fnHrText('atten_month') != '' ? '&atten_month=' . (int)fnHrText('atten_month') . '&atten_year=' . (int)fnHrText('atten_year')
+			. '&net=' . (float)fnHrText('net_amount') . '&page=' . (fnHrText('redirect_page') == 'pf' ? 'pf' : 'wpf') : ''));
+	}
+	$_SESSION['_msg'] = "Employee Advance deduction saved..!";
+	$page = array('pf' => 'attendance_report_pf.php', 'wpf' => 'attendance_report_withoutpf.php');
+	header("location:" . (fnHrText('atten_month') != '' && isset($page[fnHrText('redirect_page')]) ? $page[fnHrText('redirect_page')] . '?month_id=' . (int)fnHrText('atten_month') . '&atten_year=' . (int)fnHrText('atten_year') : 'employee_advance.php'));
+	die();
 }
 
 if ($_REQUEST['id'] != '') {
-    // $result = $conn->query("SELECT * FROM mst_employee WHERE rec_del_status = '1' AND emp_id = " . $_REQUEST['emp_id']);
-    $result = $conn->query("SELECT * FROM mst_employee  WHERE emp_id = " . $_REQUEST['id']);
+    // $result = $conn->query("SELECT * FROM mst_employee WHERE rec_del_status = '1' AND emp_id = " . (int)$_REQUEST['emp_id']);
+    $result = $conn->query("SELECT * FROM mst_employee  WHERE emp_id = " . (int)$_REQUEST['id']);
     if ($result->rowCount() > 0) {
         $obj = $result->fetch(PDO::FETCH_OBJ);
 
@@ -154,6 +56,11 @@ if ($_REQUEST['id'] != '') {
     $designation_name = $dbconn->GetSingleReconrd("mst_designation", "designation_name", "rec_del_status = 1  AND designation_id", $obj->designation_id);
 
     $balance_amount = $dbconn->GetSingleReconrd("tbl_emp_advance", "balance_amount", "advance_status != 3 AND emp_id",$emp_id); 
+}
+if (empty($emp_id)) {	// 2026-12-25 opened without an employee it stopped half way
+	$_SESSION['_msg_err'] = 'Please choose the employee from the list..!';
+	header("location:employee_advance.php");
+	die();
 }
 
 
@@ -205,10 +112,10 @@ if ($_REQUEST['id'] != '') {
                         	<?php csrf_fields('emp_advance_return_payment'); ?>
 
                             <input type="hidden" name="emp_id" id="emp_id" value="<?php echo $emp_id; ?>">
-                            <input type="hidden" name="atten_year" id="atten_year" value="<?php echo $_REQUEST['atten_year']; ?>">
-                            <input type="hidden" name="atten_month" id="atten_month" value="<?php echo $_REQUEST['atten_month']; ?>">
-                            <input type="hidden" name="net_amount" id="net_amount" value="<?php echo $_REQUEST['net']; ?>">
-                            <input type="hidden" name="redirect_page" id="redirect_page" value="<?php echo $_REQUEST['page']; ?>">
+                            <input type="hidden" name="atten_year" id="atten_year" value="<?php echo fnV($_REQUEST['atten_year']); ?>">
+                            <input type="hidden" name="atten_month" id="atten_month" value="<?php echo fnV($_REQUEST['atten_month']); ?>">
+                            <input type="hidden" name="net_amount" id="net_amount" value="<?php echo fnV($_REQUEST['net']); ?>">
+                            <input type="hidden" name="redirect_page" id="redirect_page" value="<?php echo fnV($_REQUEST['page']); ?>">
                             <input type="hidden" name="balance_amount" id="balance_amount" value="<?php echo $balance_amount; ?>">
                             <fieldset>
                                 <div class="card">  
@@ -274,7 +181,7 @@ if ($_REQUEST['id'] != '') {
                                                                     <label class="col-lg-5 col-form-label"><b>Deduction for <span class="text-mandatory">*</span></b></label>
                                                                     <div class="col-lg-7">
                                                                         <select name="advance_id" id="advance_id" data-placeholder="Choose" class="select-search">
-                                                                            <option value="">Select Ledger</option>
+                                                                            <option value="">Select Advance</option>
                                                                             <?php
                                                                             echo $dbconn->fnFillComboFromTable_Where("advance_id", "CONCAT(advance_date,'~',balance_amount)", "tbl_emp_advance", "advance_id", " WHERE advance_status != 3 AND emp_id = '" . $emp_id . "'");
                                                                             ?>
@@ -333,8 +240,8 @@ if ($_REQUEST['id'] != '') {
                                                                                         </div>
                                                                                         <div class="col-lg-10">
                                                                                         Payment  <strong>Rs.' . $ut->payment_amount . '</strong> <span class="add-on" id="history"></span> is taken by ' . $dbconn->GetSingleReconrd("tbl_user","usr_name","usr_id",$ut->update_by) . ' on ' . date("d-M-Y", strtotime($ut->update_dtm)) . '';
-                                                            if ($ut->advance_remarks != '') {
-                                                                echo '<br>Note : ' . $ut->advance_remarks . '';
+                                                            if ($ut->payment_remarks != '') {
+                                                                echo '<br>Note : ' . $ut->payment_remarks . '';
                                                             }
                                                             echo ' </div><legend class="font-weight-semibold"></legend>';
                                                             // $emp_ctc = $ut->emp_ctc;
@@ -368,6 +275,12 @@ if ($_REQUEST['id'] != '') {
 </body>
 
 <script language="javascript" type="text/javascript">
+<?php	// 2026-12-25 a refused save comes back to this form with its reason
+if (isset($_SESSION['_msg_err']) && $_SESSION['_msg_err'] != "") {
+	echo "$.jGrowl('" . $_SESSION['_msg_err'] . "', { sticky: false, theme: 'alert-styled-left alert-arrow-left alert-danger', position: 'top-right', shutdown:'3000', header: 'Error!' });";
+	$_SESSION['_msg_err'] = "";
+}
+?>
     function fnValidate() {
 
         if(isNull(document.thisForm.payment_date,"Date..!")){ return false; }
@@ -380,23 +293,13 @@ if ($_REQUEST['id'] != '') {
 
 	var net = parseFloat($('#net_amount').val());
 
-    // var balance_amount = parseFloat($('#balance_amount').val());
-    var balance_amount = $('#balance_amount').val();
-
-    // alert(balance_amount);
-
-    
-
+    // 2026-12-25 the balance of the picked advance (it was the first advance, compared as text, and only from the salary page)
+    var balance_amount = parseFloat($('#advance_id option:selected').text().split('~').pop());
 	var pay_amount = parseFloat($('#payment_amount').val());
-	//alert(net+'---'+pay_amount);return false;
-
-
-	if(net > 0){
-		if(pay_amount > balance_amount){
-			alert("Advance Deduction is Higher than Select Deduction for !");
-			$('#payment_amount').val('').focus();
-			return false;
-		}
+	if(pay_amount > balance_amount){
+		alert("Deduction is more than the balance of this advance..!");
+		$('#payment_amount').val('').focus();
+		return false;
 	}
     if(net > 0){
 		if(pay_amount > net){
@@ -408,8 +311,7 @@ if ($_REQUEST['id'] != '') {
 
 
 
-	document.thisForm.submit();
-
+        return true;
     }
 
 

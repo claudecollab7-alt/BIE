@@ -12,6 +12,7 @@ isAdmin();
 //ini_set('display_errors', '1');ini_set('display_startup_errors', '1');error_reporting(E_ALL);
 
 $conn = new dbconnect();
+fnPrintFound($conn, 'tbl_grn', 'grn_id', 'GRN', 'grn_list.php');	// 2026-12-25
 $dbconn = new dbhandler();
 
 $grn_date = date("Y-m-d");

@@ -362,7 +362,7 @@ $('#item' + item_id).remove();
                                                 <div class="row">
                                                     <label class="col-lg-1 col-form-label">Store Indent No. <span class="text-mandatory"> *</span></label>
                                                     <div class="col-lg-3">
-                                                        <input type="text" class="form-control" name="si_no" readonly value="<?php echo $si_no; ?>" />
+                                                        <input type="text" class="form-control" name="si_no" readonly value="<?php echo fnV($si_no); ?>" />
                                                     </div>
 
                                                     <label class="col-lg-1 col-form-label">Indent Date <span class="text-mandatory"> *</span></label>

@@ -5,16 +5,18 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/attendance.php");
 
 isAdmin();
 
 $conn = new dbconnect();
 $dbconn= new dbhandler();
+fnAttnMonth($conn);	// 2026-12-25
 // 2026-10-15 only issued salaries - a revoked one stays in the table with status 0
 
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
 
 ?>
 <table class="table table-bordered">

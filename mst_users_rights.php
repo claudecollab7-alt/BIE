@@ -53,28 +53,12 @@ if(isset($_POST['UPDATE']))
 			{
 
 				$mm_id = $rs_mm->mm_id;		
-				// print_r($_REQUEST['Chk'.$mm_id]);
-				if(isset($_REQUEST['Chk'.$mm_id]) && $_REQUEST['Chk'.$mm_id] > 0){
-					for($y=0;$y<count($_REQUEST['Chk'.$mm_id]);$y++)
-					{
-						$sm_id= $_REQUEST['Chk'.$mm_id][$y];					
-						
-						if($_REQUEST['Chk'.$mm_id][$y] != 0)
-						{						
-							$sm_id= $_REQUEST['Chk'.$mm_id][$y];
-							
-							$data = array(		
-								':usr_id' => $_REQUEST['usr_id'],
-								':mm_id' => $mm_id,
-								':sm_id' => $sm_id
-							);
-							$stmt->execute($data);
-						}						
-					
-					}
-					// print_r($data);
-					// // echo $sql.'<br>';
-					// die();
+				// 2026-12-25 only sub menus of this main menu, each once: the tick of the main menu itself was saved as a sub menu
+				// (all of Sales ticked also saved Customers)
+				$subs = $conn->query("SELECT sm_id FROM mst_sub_menu WHERE mm_id = " . (int)$mm_id . " AND sm_show = 1")->fetchAll(PDO::FETCH_COLUMN);
+				$ticked = isset($_REQUEST['Chk'.$mm_id]) ? array_map('intval', (array)$_REQUEST['Chk'.$mm_id]) : array();
+				foreach (array_intersect($subs, $ticked) as $sm_id) {
+					$stmt->execute(array(':usr_id' => $_REQUEST['usr_id'], ':mm_id' => $mm_id, ':sm_id' => $sm_id));
 				}
 				
 			}
@@ -86,10 +70,10 @@ if(isset($_POST['UPDATE']))
 	}catch(Exception $e){
 		db_rollback($conn);
 		fnLogError($e);
-		echo $_SESSION['_msg_err'] = $e;
+		$_SESSION['_msg_err'] = "Not saved because of an error. It is recorded in the error log..!";
 	}
 	header("location:mst_user.php");
-	//die();
+	die();	// 2026-12-25 without it the "updated" message was never seen
 
 }
 
@@ -160,9 +144,9 @@ if ($_REQUEST['id'] != ""){
 				<div class="row">
 				<div class="col-md-12">	
 					
-					<form name='thisForm' class="form-horizontal" method='POST' action=""   onSubmit="return fnValidate();">
+					<form name='thisForm' class="form-horizontal" method='POST' action="">
 						<?php csrf_fields('mst_users_rights'); ?> 
-					<input type="hidden" name="usr_id" value="<?php echo $_REQUEST['usr_id']; ?>">
+					<input type="hidden" name="usr_id" value="<?php echo fnV($_REQUEST['usr_id']); ?>">
 						<div class="card">						
 							<div class="card-header bg-pgheader text-white header-elements-inline">						
 								<h6 class="card-title">User Rights</h6>	
@@ -198,7 +182,7 @@ if ($_REQUEST['id'] != ""){
 														$mnu_status=''; $cnt_sub_items = $cnt_usr_sub_items = 0;
 														$cnt_sub_items = $dbconn->GetSingleReconrd('mst_sub_menu',"count(sm_id)",'mm_id = '.$rs_mm->mm_id.' AND sm_show',1);
 														
-														$cnt_usr_sub_items = $dbconn->GetSingleReconrd('tbl_user_rights',"count(distinct sm_id)",'mm_id='.$rs_mm->mm_id .' AND usr_id',$_REQUEST['usr_id']);
+														$cnt_usr_sub_items = $dbconn->GetSingleReconrd('tbl_user_rights',"count(distinct sm_id)",'mm_id='.$rs_mm->mm_id .' AND sm_id IN (SELECT sm_id FROM mst_sub_menu WHERE sm_show = 1 AND mm_id = '.$rs_mm->mm_id.') AND usr_id',$_REQUEST['usr_id']);
 														
 														if($cnt_sub_items >0 &&( $cnt_usr_sub_items  >=  $cnt_sub_items))
 															$mnu_status='checked';
@@ -221,7 +205,7 @@ if ($_REQUEST['id'] != ""){
 															while ($rs_sm = $result_sm->fetch())
 															{	
 																
-																$checked = $dbconn->GetSingleReconrd('tbl_user_rights','usr_id','sm_id = '.$rs_sm->sm_id.' AND usr_id',$_REQUEST['usr_id']);
+																$checked = $dbconn->GetSingleReconrd('tbl_user_rights','usr_id','(mm_id = '.$rs_mm->mm_id.' OR sm_id <> mm_id) AND sm_id = '.$rs_sm->sm_id.' AND usr_id',$_REQUEST['usr_id']);
 																if($checked == ""){
 																	echo "<div class='form-check form-check-inline col-sm-3'>
 																			<label class='form-check-label' for='sm".$rs_sm->sm_id."'>
@@ -254,7 +238,7 @@ if ($_REQUEST['id'] != ""){
 								<?php if($_REQUEST["usr_id"]!='') { ?>
 									<INPUT class="btn btn-custom" type="submit" name="UPDATE" value="Update">
 									<INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
-									<input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['usr_id'];?>">
+									<input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['usr_id']); ?>">
 							  <?php }?>
 							</div>
 						</div>		

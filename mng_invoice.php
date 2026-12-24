@@ -774,7 +774,7 @@ if (isset($_REQUEST['inv_id']) && $_REQUEST['inv_id'] != "") {
                                         <legend class="font-weight-semibold pb-0 mb-2"><span class="po_title"><?php echo $inv_refno; ?></span></legend>
                                         <div class="form-group">
                                             <div class="row">
-                                                <input type="hidden" name="inv_no" id="inv_no" class="form-control" value="<?php echo $inv_no; ?>" />
+                                                <input type="hidden" name="inv_no" id="inv_no" class="form-control" value="<?php echo fnV($inv_no); ?>" />
                                                 <input type="hidden" name="inv_tot_value" id="inv_tot_value" value="<?php echo $get->inv_tot_value; ?>">
                                                 <label class="col-lg-1 col-form-label">Customer <span class="text-mandatory"> *</span></label>
                                                 <div class="col-lg-3">
@@ -1143,7 +1143,7 @@ if (isset($_REQUEST['inv_id']) && $_REQUEST['inv_id'] != "") {
                                                 <INPUT class="btn btn-primary mr-2" type="submit" name="UPDATE" value="UPDATE" onclick="return fnValidate();">
                                                 <INPUT class="btn btn-success mr-2" type="submit" name="FINALIZE" value="Save Invoice" onclick="return fnValidate();">
                                                 <INPUT class="btn btn-light" type="button" name="Cancel" value="Cancel" onClick="javascript:window.location.href='invoice_list.php'">
-                                                <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['inv_id']; ?>">
+                                                <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['inv_id']); ?>">
                                             <?php } else { ?>
                                                 <INPUT class="btn btn-primary mr-2" type="submit" name="Draft" id="Draft" value="Draft" onclick="return fnValidate();">
                                                 <INPUT class="btn btn-light" type="button" name="Cancel" value="Cancel" onClick="javascript:window.location.href='invoice_list.php'">

@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/attendance.php");
 require_once("inc/common/css-js.php");
 
 
@@ -10,6 +11,7 @@ isAdmin();
 
 $conn = new dbconnect();
 $dbconn = new dbhandler();
+fnAttnMonth($conn, true);	// 2026-12-25
 
 // 2026-10-13 salary issue button for approvers in Task Settings (SALARY A) - was admin
 // 2026-10-13 issue button checked against the employee's branch - a branch-only salary approver never saw it
@@ -126,7 +128,7 @@ if ($_REQUEST['month_id'] == '') {
 
                                                         </div>
                                                         <script>
-                                                            document.thisform.month_id.value = "<?php echo $_REQUEST['month_id']; ?>";
+                                                            document.thisform.month_id.value = "<?php echo fnV($_REQUEST['month_id']); ?>";
                                                         </script>
 
                                                         <div class="col-lg-2">
@@ -335,6 +337,7 @@ if ($_REQUEST['month_id'] == '') {
                                                             }
 
                                                             $paid_days = $total_paid_days;
+                                                            $paid_days_save = $total_paid_days;	// 2026-12-25 was not set: the salary was saved with 0 paid days
 
                                                             if ($salary_calc[5] == 2) {
 
@@ -504,7 +507,7 @@ if ($_REQUEST['month_id'] == '') {
                                                                         <td class="">Action</td>
                                                                     </tr>
                                                                     <tr>
-                                                                        <input type="hidden" class="employee_id" name="employee_id" value="<?php echo $obj->emp_id; ?>" />
+                                                                        <input type="hidden" class="employee_id" name="employee_id" value="<?php echo fnV($obj->emp_id); ?>" />
                                                                         <input type="hidden" class="salary_for" name="salary_for" value="<?php echo $_REQUEST['atten_year'] . '-' . $_REQUEST['month_id']; ?>" />
                                                                         <input type="hidden" class="total_working_days" name="total_working_days" value="<?php echo $total_working_days; ?>" />
                                                                         <input type="hidden" class="paid_days" name="paid_days" value="<?php echo $paid_days_save; ?>" />

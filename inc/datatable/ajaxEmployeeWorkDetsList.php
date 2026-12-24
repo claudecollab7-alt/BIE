@@ -15,9 +15,9 @@ $dbconn = new dbhandler();
 // 2026-10-27 search / sort input through fnSqlText / fnSqlColumn / fnSqlDir - a ' in a search box broke the query
 // 2026-10-13 all branches for viewers in Task Settings (EMPLOYEE W) - was admin or head office
 // 2026-10-13 own branch only without the viewer role - the non-viewer queries had no branch filter, so every branch showed
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
  
 
 ## Read value

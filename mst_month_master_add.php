@@ -12,6 +12,34 @@ require_once("inc/common/css-js.php");
 // error_reporting(E_ALL);
 
 isAdmin();
+require_once("inc/common/master.php");
+
+// 2026-12-25 the salary is worked out from these days: total days of the calendar, working days + holidays = total days (as on every month so far)
+function fnMonthError($conn, $id)
+{
+	$y = (int)$_REQUEST['year'];
+	$m = (int)$_REQUEST['month'];
+	if ($y < 2000 || $y > 2100 || $m < 1 || $m > 12) {
+		return 'Please select the year and month..!';
+	}
+	$days = (int)date('t', mktime(0, 0, 0, $m, 1, $y));
+	foreach (array('total_days', 'working_days', 'holidays', 'function_holidays') as $f) {
+		if (!preg_match('/^\d*$/', trim((string)$_REQUEST[$f]))) {
+			return 'Please enter the days as whole numbers..!';
+		}
+	}
+	if ((int)$_REQUEST['total_days'] != $days) {
+		return 'Total Days of this month are ' . $days . '..!';
+	}
+	if ((int)$_REQUEST['working_days'] + (int)$_REQUEST['holidays'] != $days && (int)$_REQUEST['working_days'] + (int)$_REQUEST['holidays'] + (int)$_REQUEST['function_holidays'] != $days) {
+		return 'Working Days and Holidays together must be ' . $days . '..!';
+	}
+	if ((int)$_REQUEST['function_holidays'] > (int)$_REQUEST['working_days']) {
+		return 'Function Holidays cannot be more than the Working Days..!';
+	}
+	return db_value($conn, "SELECT COUNT(*) FROM tbl_month_master WHERE month_master_status = 1 AND auto_id <> ? AND year = ? AND month = ?", array((int)$id, $y, $m)) > 0
+		? 'This month already exists..!' : '';
+}
 
 $conn = new dbconnect();
 $dbconn = new dbhandler();
@@ -21,12 +49,9 @@ if (isset($_POST['SAVE'])) {
 	if (!csrf_check('mst_month_master_add')) {
 		csrf_fail('mst_month_master.php');
 	}
-    $mst_exist = $dbconn->GetSingleReconrd("tbl_month_master", "auto_id", "month_master_status = 1 AND month='" . $_REQUEST['month'] . "' AND year='" . $_REQUEST['year'] . "' AND 1", 1);
-
-    if ($mst_exist != "") {
-        $_SESSION['_msg_err'] = "Month Already Exist..!";
-        header("location:mst_month_master.php");
-        die();
+    $bad = fnMonthError($conn, 0);
+    if ($bad != '') {
+        fnMasterRefuse($conn, $bad, 'mst_month_master.php');
     }
 
     try {
@@ -36,10 +61,10 @@ if (isset($_POST['SAVE'])) {
         $data = array(
             ':month' => $_REQUEST['month'],
             ':year' => $_REQUEST['year'],
-            ':total_days' => $_REQUEST['total_days'],
+            ':total_days' => (int)$_REQUEST['total_days'],
             ':working_days' => $_REQUEST['working_days'],
             ':holidays' => $_REQUEST['holidays'],
-            ':function_holidays' => $_REQUEST['function_holidays'],
+            ':function_holidays' => (int)$_REQUEST['function_holidays'],
             ':created_by' =>  $_SESSION['_user_id'],
             ':created_dtm' => $_REQUEST['created_dtm']
         );
@@ -62,13 +87,10 @@ if (isset($_POST['UPDATE'])) {
 	if (!csrf_check('mst_month_master_add')) {
 		csrf_fail('mst_month_master.php');
 	}
-    $update_id = $_REQUEST['txtHid'];
-    $mst_exist = $dbconn->GetSingleReconrd("tbl_month_master", "auto_id", "auto_id <> " . $update_id . " AND month_master_status = 1 AND month='" . $_REQUEST['month'] . "' AND year='" . $_REQUEST['year'] . "' AND 1", 1);
-
-    if ($mst_exist != "") {
-        $_SESSION['_msg_err'] = "Month Already Exist..!";
-        header("location:mst_month_master.php");
-        die();
+    $update_id = (int)$_REQUEST['txtHid'];
+    $bad = fnMonthError($conn, $update_id);
+    if ($bad != '') {
+        fnMasterRefuse($conn, $bad, 'mst_month_master.php');
     }
 
     try {
@@ -80,10 +102,10 @@ if (isset($_POST['UPDATE'])) {
             ':auto_id' => $update_id,
             ':month' => $_REQUEST['month'],
             ':year' => $_REQUEST['year'],
-            ':total_days' => $_REQUEST['total_days'],
+            ':total_days' => (int)$_REQUEST['total_days'],
             ':working_days' => $_REQUEST['working_days'],
             ':holidays' => $_REQUEST['holidays'],
-            ':function_holidays' => $_REQUEST['function_holidays'],
+            ':function_holidays' => (int)$_REQUEST['function_holidays'],
             ':modify_by' => $_SESSION['_user_id'],
             ':modify_dtm' => date('Y-m-d H:i:s')
         );
@@ -205,14 +227,14 @@ if (isset($_REQUEST['auto_id'])) {
                                             <div class="col-lg-4">
                                                 <input type="text" class="form-control"  onkeypress='return event.charCode >= 48 && event.charCode <= 57' maxlength="2" id="total_days" name="total_days" tabindex="-1" value="" />
                                                 <script>
-                                                    document.thisform.total_days.value = "<?php echo $obj->total_days; ?>";
+                                                    document.thisform.total_days.value = "<?php echo fnV($obj->total_days); ?>";
                                                 </script>
                                             </div>
                                             <label class="col-lg-2 col-form-label"><b>Working Days <span class="text-mandatory">*</span></b></label>
                                             <div class="col-lg-4">
                                                 <input type="text" onkeypress='return event.charCode >= 48 && event.charCode <= 57' maxlength="2" class="form-control" id="working_days" name="working_days" tabindex="-1" value="" />
                                                 <script>
-                                                    document.thisform.working_days.value = "<?php echo $obj->working_days; ?>";
+                                                    document.thisform.working_days.value = "<?php echo fnV($obj->working_days); ?>";
                                                 </script>
                                             </div>
                                         </div>
@@ -221,7 +243,7 @@ if (isset($_REQUEST['auto_id'])) {
                                             <div class="col-lg-4">
                                                 <input type="text" onkeypress='return event.charCode >= 48 && event.charCode <= 57' maxlength="2" class="form-control" id="holidays" name="holidays" tabindex="-1" value="" />
                                                 <script>
-                                                    document.thisform.holidays.value = "<?php echo $obj->holidays; ?>";
+                                                    document.thisform.holidays.value = "<?php echo fnV($obj->holidays); ?>";
                                                 </script>
                                             </div>
                                             <label class="col-lg-2 col-form-label"><b>Function Days <span class="text-mandatory">*</span></b></label>
@@ -229,7 +251,7 @@ if (isset($_REQUEST['auto_id'])) {
                                                 <input type="text" onkeypress='return event.charCode >= 48 && event.charCode <= 57' maxlength="2" class="form-control" id="function_holidays" name="function_holidays" tabindex="-1" value="" />
                                             </div>
                                             <script>
-                                                document.thisform.function_holidays.value = "<?php echo $obj->function_holidays; ?>";
+                                                document.thisform.function_holidays.value = "<?php echo fnV($obj->function_holidays); ?>";
                                             </script>
                                         </div>
                                     </div>
@@ -237,7 +259,7 @@ if (isset($_REQUEST['auto_id'])) {
                                         <?php if ($_REQUEST["auto_id"] != '') { ?>
                                             <INPUT class="btn btn-custom" type="submit" name="UPDATE" id="submit" value="Update">
                                             <INPUT class="btn btn-light" type="button" name="Cancel" value="Cancel" onClick="javascript:window.location.href='mst_month_master.php'">
-                                            <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['auto_id']; ?>">
+                                            <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['auto_id']); ?>">
                                         <?php } else { ?>
                                             <INPUT class="btn btn-custom" type="submit" name="SAVE" id="submit" value="Save">
                                             <INPUT class="btn btn-light" type="button" name="Cancel" value="Cancel" onClick="javascript:window.location.href='mst_month_master.php'">

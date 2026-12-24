@@ -687,7 +687,7 @@ if ($_REQUEST['si_id'] != "") {
                                                 <span style="color:red !important;"> In Admin Approvel &nbsp;</span>
                                             <?php } ?>
                                             <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
-                                            <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['po_prepare_id']; ?>">
+                                            <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['po_prepare_id']); ?>">
                                         <?php } else { ?>
                                             <INPUT class="btn btn-info" type="submit" name="SAVE" value="Save">
                                             <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">

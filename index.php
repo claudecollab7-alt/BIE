@@ -18,6 +18,13 @@ if(isset($_POST['LOGIN']))
 		die();
 	}
 
+	$login_name = trim((string)$_REQUEST['txt_username']);
+	if (fnLoginWait($login_name)) {	// 2026-12-25
+		$_SESSION['_msg'] = "Too many wrong passwords. Please try again after 15 minutes..!";
+		header("location:index.php");
+		die();
+	}
+
 	$logged_in = false;
 
 	try {
@@ -42,6 +49,8 @@ if(isset($_POST['LOGIN']))
 	{
 		// new session id on login, so a fixed one cannot be reused
 		session_regenerate_id(true);
+		// 2026-12-25 the login cookie cannot be read by a script or sent from another website
+		setcookie(session_name(), session_id(), array('expires' => 0, 'path' => '/', 'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] != 'off', 'httponly' => true, 'samesite' => 'Lax'));
 		unset($_SESSION['csrf_token'], $_SESSION['form_tokens']);
 
 		$_SESSION['_user']="crm_user";
@@ -61,7 +70,7 @@ if(isset($_POST['LOGIN']))
 	}
 	else
 	{
-		fnLogError('failed login for ' . trim($_REQUEST['txt_username']), 'login');
+		fnLogError(substr(fnLoginFailText($login_name), 8), 'login');
 
 		$_SESSION['_user'] = "";
 		$_SESSION['_user_id'] = "";

@@ -142,7 +142,7 @@ else
                                 </div>
                             </div>
 
-                            <form name="rptForm" action="" method="POST" onSubmit="return fnValidate();">
+                            <form name="rptForm" action="" method="POST">
                                 <div class="card-body pt-2 pb-5">
                                     <div class="form-group row">
 
@@ -158,7 +158,7 @@ else
 
                                         <div class="form-group col-md-3">
                                             <label>Search</label>
-                                            <input type="text" class="form-control" placeholder="Ref No. / Customer Name" name='keyword' id='keyword' autocomplete="off" value="<?php echo $_REQUEST['keyword']; ?>">
+                                            <input type="text" class="form-control" placeholder="Ref No. / Customer Name" name='keyword' id='keyword' autocomplete="off" value="<?php echo fnV($_REQUEST['keyword']); ?>">
                                         </div>
 
                                         <div class="form-group col-md-3">
@@ -186,7 +186,7 @@ else
                                         $branch_name =  $dbconn->GetSingleReconrd("mst_branch", "branch_name", "branch_id", $_REQUEST['branch_id']);
 
                                         if ($_REQUEST['keyword'] != '')
-                                            $keyword = " | " . $_REQUEST['keyword'];
+                                            $keyword = " | " . fnV($_REQUEST['keyword']);
                                         else
                                             $keyword = '';
 

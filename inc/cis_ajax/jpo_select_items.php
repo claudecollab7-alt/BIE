@@ -6,12 +6,12 @@ require_once("../common/functions.php");
 require_once("../common/dbhandler.php");
 $conn = new dbconnect();
 $dbconn= new dbhandler();
-$q = strtolower($_GET["q"]);
+$q = fnSqlText(strtolower($_GET["q"]));	// 2026-12-25
 if (!$q) return;
 
 ini_set('display_errors', 1);
 ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
+// error_reporting(E_ALL);
 /*
 if(isset($_GET['id']))
 {

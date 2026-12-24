@@ -22,9 +22,9 @@ $dbconn= new dbhandler();
 // 2026-10-13 cancel allowed only for users who see the cancel link (admin or head office); cancelled-by is the user, was always 1
 // 2026-10-13 cancel for approvers in Task Settings (GRN A)
 
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
 
 if (isset($_POST['CONFIRM']))
 {

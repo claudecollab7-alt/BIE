@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/master.php");	// 2026-12-25 must fields and same name / code checked on the server
 
 isAdmin();
 
@@ -26,13 +27,9 @@ if (isset($_POST['SAVE']))
 	try
 	{
 		db_begin($conn);
-		$is_exist = $dbconn->GetSingleReconrd("mst_branch","branch_id",
-					"(branch_name = '".$_REQUEST['branch_name']."' OR branch_code = '".$_REQUEST['branch_code']."') AND branch_status ",1);
-				
-		if($is_exist != ""){
-			$_SESSION['_msg_err'] = "Branch Name / Code  already exist..!";
-			header("location:mst_branch.php");	
-			die();
+		$bad = fnMasterError($conn, 'mst_branch', 'branch_id', 'branch_status', 0, array('branch_name' => array('Branch Name', $_REQUEST['branch_name']), 'branch_code' => array('Branch Code', $_REQUEST['branch_code'])));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_branch.php');
 		}
 	
 	
@@ -40,8 +37,8 @@ if (isset($_POST['SAVE']))
 		$stmt = $conn->prepare("INSERT INTO mst_branch (branch_name, branch_code,branch_state_code, company_address, created_by, created_dtm) VALUES 
 											(:branch_name, :branch_code, :branch_state_code, :company_address, :created_by, :created_dtm)");		
 		$data = array(				
-			':branch_name' => ucwords($_REQUEST['branch_name']),
-			':branch_code' => strtoupper($_REQUEST['branch_code']),
+			':branch_name' => ucwords(trim($_REQUEST['branch_name'])),
+			':branch_code' => strtoupper(trim($_REQUEST['branch_code'])),
 			':branch_state_code' => ($_REQUEST['branch_state_code']),
 			':company_address' => $_REQUEST['company_address'],
 			':created_by' => $_SESSION['_user_id'],
@@ -70,18 +67,14 @@ if (isset($_POST['UPDATE']))
 		csrf_fail('mst_branch.php');
 	}
 	
-	$update_id = $_REQUEST['txtHid'];		
+	$update_id = (int)$_REQUEST['txtHid'];		
 	
 	try
 	{
 		db_begin($conn);
-		$mst_exist = $dbconn->GetSingleReconrd("mst_branch","branch_id","branch_id <> ".$update_id." AND 
-					 branch_name ='".$_REQUEST['branch_name']."' AND branch_status", 1);
-	
-		if($mst_exist != ""){
-			$_SESSION['_msg_err'] = "Branch Already Exist..!";
-			header("location:mst_branch.php");	
-			die();
+		$bad = fnMasterError($conn, 'mst_branch', 'branch_id', 'branch_status', $update_id, array('branch_name' => array('Branch Name', $_REQUEST['branch_name']), 'branch_code' => array('Branch Code', $_REQUEST['branch_code'])));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_branch.php');
 		}
 	
 		$stmt = null;				
@@ -92,8 +85,8 @@ if (isset($_POST['UPDATE']))
 				WHERE branch_id = :branch_id");		
 		$data = array(				
 			':branch_id' => $update_id,
-			':branch_name' => ucwords($_REQUEST['branch_name']),
-			':branch_code' => strtoupper($_REQUEST['branch_code']),
+			':branch_name' => ucwords(trim($_REQUEST['branch_name'])),
+			':branch_code' => strtoupper(trim($_REQUEST['branch_code'])),
 			':branch_state_code' => ($_REQUEST['branch_state_code']),
 			':company_address' => $_REQUEST['company_address'],
 			':modify_by' => $_SESSION['_user_id'],
@@ -300,21 +293,21 @@ if (isset($_REQUEST['branch_id']) && $_REQUEST['branch_id'] != "")
 													<label class="col-lg-3 col-form-label">Branch Name <span class="text-mandatory">*</span></label>
 													<div class="col-lg-9">
 														<input type="text" class="form-control text-capitalize alpha_only" id="branch_name" name="branch_name" maxlength="75"  
-														value="<?php echo $branch_name; ?>">
+														value="<?php echo fnV($branch_name); ?>">
 													</div>
 												</div>
 												<div class="form-group row">
 													<label class="col-lg-3 col-form-label">Branch Code <span class="text-mandatory">*</span></label>
 													<div class="col-lg-9">
 														<input type="text" class="form-control text-uppercase" id="branch_code" name="branch_code" maxlength="4"
-														value="<?php echo $branch_code; ?>">
+														value="<?php echo fnV($branch_code); ?>">
 													</div>
 												</div>	
 												<div class="form-group row">
 													<label class="col-lg-3 col-form-label">Branch State Code <span class="text-mandatory">*</span></label>
 													<div class="col-lg-9">
 														<input type="text" class="form-control text-uppercase" id="branch_state_code" name="branch_state_code" maxlength="4"
-														onkeypress='return event.charCode >= 48 && event.charCode <= 57' value="<?php echo $branch_state_code; ?>">
+														onkeypress='return event.charCode >= 48 && event.charCode <= 57' value="<?php echo fnV($branch_state_code); ?>">
 													</div>
 												</div>
 												<div class="form-group row">
@@ -331,7 +324,7 @@ if (isset($_REQUEST['branch_id']) && $_REQUEST['branch_id'] != "")
 									<?php if(isset($_REQUEST["id"]) && $_REQUEST["branch_id"]!='')  { ?>
 										  <INPUT class="btn btn-custom" type="submit" name="UPDATE" value="Update">
 										  <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
-										  <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['branch_id'];?>">
+										  <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['branch_id']); ?>">
 									<?php }else{ ?>
 										  <INPUT class="btn btn-custom" type="submit" name="SAVE" value="Save">
 										  <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">

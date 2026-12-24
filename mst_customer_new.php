@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/party.php");
 
 isAdmin();
 
@@ -25,6 +26,11 @@ if (isset($_POST['SAVE'])) {
 	//die;
 	try {
 		db_begin($conn);
+		fnSaveLock($conn, 'party');
+		$err = fnPartyError($conn, 'C', $_POST, 0);
+		if ($err != '') {
+			throw new SaveRefused($err);
+		}
 		$ledger_type = $dbconn->GetSingleReconrd("mst_accounts_group", "group_type", "group_id", $_REQUEST['group_id']);
 
 		$credit_ledger = $conn->prepare("INSERT INTO mst_ledger (group_id, ledger_name, ledger_type, open_bal, open_bal_type) VALUES (:group_id, :ledger_name, :ledger_type, :open_bal, :open_bal_type)");
@@ -103,42 +109,11 @@ if (isset($_POST['SAVE'])) {
 		$last_id = $conn->lastInsertId();
 
 		/* ------------ SAVE mst_customer_branch  -----------*/
-		$delete_details =  "DELETE FROM mst_customer_branch 
-					WHERE supp_id = '" . $last_id . "'";
-		$result = $conn->prepare($delete_details);
-		$result->execute();
-
-		// branch rows come from the form, not a temp table
-		if (isset($_REQUEST['br_name']) && is_array($_REQUEST['br_name'])) {
-			$stmt = null;
-			$stmt = $conn->prepare("INSERT INTO mst_customer_branch (supp_id, branch_name, prefix, branch_contact_person, branch_contact_no, branch_add1, branch_add2, state_id, district_id, city_id, branch_pincode) VALUES (:supp_id, :branch_name, :prefix, :branch_contact_person, :branch_contact_no, :branch_add1, :branch_add2, :state_id, :district_id, :city_id, :branch_pincode)");
-
-			for ($b = 0; $b < fnRowCount('br_name'); $b++) {
-				if (trim($_REQUEST['br_name'][$b]) == '') {
-					continue;
-				}
-				$stmt->execute(array(
-					':supp_id'               => $last_id,
-					':branch_name'           => $_REQUEST['br_name'][$b],
-					':prefix'                => $_REQUEST['br_prefix'][$b],
-					':branch_contact_person' => $_REQUEST['br_contact_person'][$b],
-					':branch_contact_no'     => $_REQUEST['br_contact_no'][$b],
-					':branch_add1'           => $_REQUEST['br_add1'][$b],
-					':branch_add2'           => $_REQUEST['br_add2'][$b],
-					':state_id'              => $_REQUEST['br_state_id'][$b],
-					':district_id'           => $_REQUEST['br_district_id'][$b],
-					':city_id'               => $_REQUEST['br_city_id'][$b],
-					':branch_pincode'        => $_REQUEST['br_pincode'][$b]
-				));
-			}
-		}
+		fnCustomerBranches($conn, $last_id);	// 2026-12-25 a branch keeps its number
 		$_SESSION['_msg'] = "Customer succesfully saved..!";
 		db_commit($conn);
 	} catch (Exception $e) {
-		db_rollback($conn);
-		fnLogError($e);
-		$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-		$_SESSION['_msg_err'] = $str;
+		fnSaveFail($conn, $e, 'mst_customer_new.php');
 	}
 
 	header("location:lst_customers.php");
@@ -151,21 +126,20 @@ if (isset($_POST['UPDATE'])) {
 		csrf_fail('lst_customers.php');
 	}
 	
-	$update_id = $_REQUEST['txtHid'];
-	$mst_exist = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_id", "supp_id <> " . $update_id . " AND supp_status = 1 AND supp_code", $_REQUEST['supp_code']);
-
-	if ($mst_exist != "") {
-		$_SESSION['_msg_err'] = "Customer Code Already Exist..!";
-		header("location:lst_customers.php");
-		die();
-	}
+	$update_id = (int)$_REQUEST['txtHid'];
 	try {
 		db_begin($conn);
+		fnSaveLock($conn, 'party');
+		$err = fnPartyError($conn, 'C', $_POST, $update_id);
+		if ($err != '') {
+			throw new SaveRefused($err);
+		}
+		fnEditStampCheck($conn, 'CUSTOMER', $update_id);
 		$ledger_id = $dbconn->GetSingleReconrd("mst_supplier_new", "ledger_id", "supp_id", $update_id);
 		$ledger_type = $dbconn->GetSingleReconrd("mst_accounts_group", "group_type", "group_id", $_REQUEST['group_id']);
 		$update_ledger = $conn->prepare("UPDATE  mst_ledger SET group_id = :group_id, ledger_name = :ledger_name, ledger_type = :ledger_type, open_bal = :open_bal, open_bal_type = :open_bal_type WHERE ledger_id = :ledger_id");
 		$ledger_data = array(
-			':ledger_id' => $_REQUEST['ledger_id'],
+			':ledger_id' => $ledger_id,
 			':group_id' => $_REQUEST['group_id'],
 			':ledger_name' => ucwords($_REQUEST['ledger_name']),
 			':ledger_type' => $ledger_type,
@@ -229,42 +203,11 @@ if (isset($_POST['UPDATE'])) {
 		//$last_id = $conn->lastInsertId();
 
 		/* ------------ SAVE mst_customer_branch  -----------*/
-		$delete_details =  "DELETE FROM mst_customer_branch 
-					WHERE supp_id = '" . $update_id . "'";
-		$result = $conn->prepare($delete_details);
-		$result->execute();
-
-		// branch rows come from the form, not a temp table
-		if (isset($_REQUEST['br_name']) && is_array($_REQUEST['br_name'])) {
-			$stmt = null;
-			$stmt = $conn->prepare("INSERT INTO mst_customer_branch (supp_id, branch_name, prefix, branch_contact_person, branch_contact_no, branch_add1, branch_add2, state_id, district_id, city_id, branch_pincode) VALUES (:supp_id, :branch_name, :prefix, :branch_contact_person, :branch_contact_no, :branch_add1, :branch_add2, :state_id, :district_id, :city_id, :branch_pincode)");
-
-			for ($b = 0; $b < fnRowCount('br_name'); $b++) {
-				if (trim($_REQUEST['br_name'][$b]) == '') {
-					continue;
-				}
-				$stmt->execute(array(
-					':supp_id'               => $update_id,
-					':branch_name'           => $_REQUEST['br_name'][$b],
-					':prefix'                => $_REQUEST['br_prefix'][$b],
-					':branch_contact_person' => $_REQUEST['br_contact_person'][$b],
-					':branch_contact_no'     => $_REQUEST['br_contact_no'][$b],
-					':branch_add1'           => $_REQUEST['br_add1'][$b],
-					':branch_add2'           => $_REQUEST['br_add2'][$b],
-					':state_id'              => $_REQUEST['br_state_id'][$b],
-					':district_id'           => $_REQUEST['br_district_id'][$b],
-					':city_id'               => $_REQUEST['br_city_id'][$b],
-					':branch_pincode'        => $_REQUEST['br_pincode'][$b]
-				));
-			}
-		}
+		fnCustomerBranches($conn, $update_id);	// 2026-12-25 a branch keeps its number
 		$_SESSION['_msg'] = "Customer succesfully Updated..!";
 		db_commit($conn);
 	} catch (Exception $e) {
-		db_rollback($conn);
-		fnLogError($e);
-		$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-		echo $_SESSION['_msg_err'] = $str;
+		fnSaveFail($conn, $e, 'mst_customer_new.php?supp_id=' . $update_id);
 	}
 	header("location:lst_customers.php");
 	die();
@@ -276,7 +219,7 @@ $supp_id = $dbconn->GetSingleReconrd("mst_supplier_new", "max(supp_id)", "1", "1
 $prefix = "Mr.";
 
 if (isset($_REQUEST['supp_id'])) {
-	$get_val = $conn->query("SELECT * FROM mst_supplier_new WHERE supp_status = '1' AND supp_id = " . $_REQUEST['supp_id']);
+	$get_val = $conn->query("SELECT * FROM mst_supplier_new WHERE supp_status = '1' AND supp_id = " . (int)$_REQUEST['supp_id']);
 	if ($get_val->rowCount() > 0) {
 		$obj = $get_val->fetch(PDO::FETCH_OBJ);
 		$supp_id = $obj->supp_id;
@@ -612,6 +555,7 @@ if (isset($_REQUEST['supp_id'])) {
 				"district_id": $("#branch_district_id").val(),
 				"city_id": $("#branch_city_id").val(),
 				"branch_pincode": $("#branch_pincode").val(),
+				"branch_id": $("#branchTable tbody tr.br-editing .br_id").val() || 0,
 				"mode": "row",
 				"sno": $("#branchTable tbody tr").length + 1
 			};
@@ -626,6 +570,9 @@ if (isset($_REQUEST['supp_id'])) {
 				}
 			});
 
+			if (dup && row.branch_id == 0) {
+				row.branch_id = dup.find(".br_id").val();
+			}
 			$.ajax({
 				type: "POST",
 				url: "inc/cis_ajax/jquery_cutomer_branch_details.php",
@@ -829,9 +776,10 @@ if (isset($_REQUEST['supp_id'])) {
 					<div class="col-md-12">
 						<!-- This Form UI Starts here --->
 						<form name='thisForm' class="form-horizontal" method='POST' action="" onSubmit="return fnValidate();">
-							<?php csrf_fields('mst_customer_new'); ?>
-							<input type="hidden" name="ledger_id" value="<?php echo $obj->ledger_id; ?>">
-							<input type="hidden" name="supp_type" value="<?php echo $obj->supp_type; ?>">
+							<?php csrf_fields('mst_customer_new');
+								fnEditStampField($conn, 'CUSTOMER', isset($_REQUEST['supp_id']) ? (int)$_REQUEST['supp_id'] : 0); ?>
+							<input type="hidden" name="ledger_id" value="<?php echo fnV($obj->ledger_id); ?>">
+							<input type="hidden" name="supp_type" value="<?php echo fnV($obj->supp_type); ?>">
 							<input type="hidden" name="supp_id" id="supp_id" value="">
 							<input type="hidden" name="branch_details" id="branch_details" value="-1">
 							<input type="hidden" name="session_id_no" id="session_id_no" value="<?php echo $_SESSION['session_id']; ?>">
@@ -851,18 +799,18 @@ if (isset($_REQUEST['supp_id'])) {
 											<label class="col-lg-2  col-form-label">Business Name <span class="text-mandatory"> *</span></label>
 											<!-- text-capitalize -->
 											<div class="col-lg-4">
-												<input type="text" name="supp_name" id="supp_name" class="form-control" maxlength="75" value="<?php echo $supp_name; ?>" placeholder="Business Name">
+												<input type="text" name="supp_name" id="supp_name" class="form-control" maxlength="75" value="<?php echo fnV($supp_name); ?>" placeholder="Business Name">
 											</div>
 										</div>
 									</div>
 									<div class="form-group row">
 										<label class="col-lg-2 col-form-label">Contact Person1 <span class="text-mandatory"> *</span></label>
 										<div class="col-lg-4">
-											<input type="text" name="supp_contact_person1" id="supp_contact_person1" class="form-control" maxlength="75" value="<?php echo $supp_contact_person1; ?>" placeholder="Contact Person">
+											<input type="text" name="supp_contact_person1" id="supp_contact_person1" class="form-control" maxlength="75" value="<?php echo fnV($supp_contact_person1); ?>" placeholder="Contact Person">
 										</div>
 										<label class="col-lg-2 col-form-label">Contact Person2</label>
 										<div class="col-lg-4">
-											<input type="text" name="supp_contact_person2" id="supp_contact_person2" class="form-control" maxlength="75" value="<?php echo $supp_contact_person2; ?>" placeholder="Contact Person">
+											<input type="text" name="supp_contact_person2" id="supp_contact_person2" class="form-control" maxlength="75" value="<?php echo fnV($supp_contact_person2); ?>" placeholder="Contact Person">
 										</div>
 									</div>
 
@@ -873,7 +821,7 @@ if (isset($_REQUEST['supp_id'])) {
 												<span class="input-group-prepend">
 													<span class="input-group-text">+91</span>
 												</span>
-												<input type="tel" name="supp_mobile1" id="supp_mobile1" class="form-control" data-mask="9999999999" maxlength="10" value="<?php echo $supp_mobile1; ?>" />
+												<input type="tel" name="supp_mobile1" id="supp_mobile1" class="form-control" data-mask="9999999999" maxlength="10" value="<?php echo fnV($supp_mobile1); ?>" />
 											</div>
 										</div>
 										<label class="col-lg-2 col-form-label">Mobile No. 2</label>
@@ -882,7 +830,7 @@ if (isset($_REQUEST['supp_id'])) {
 												<span class="input-group-prepend">
 													<span class="input-group-text">+91</span>
 												</span>
-												<input type="tel" name="supp_mobile2" id="supp_mobile2" class="form-control" maxlength="10" value="<?php echo $supp_mobile2; ?>" />
+												<input type="tel" name="supp_mobile2" id="supp_mobile2" class="form-control" maxlength="10" value="<?php echo fnV($supp_mobile2); ?>" />
 											</div>
 										</div>
 									</div>
@@ -890,17 +838,17 @@ if (isset($_REQUEST['supp_id'])) {
 									<div class="form-group row">
 										<label class="col-lg-2 col-form-label">Landline No. 1</label>
 										<div class="col-lg-4">
-											<input type="text" name="supp_landline1" id="supp_landline1" class="form-control" maxlength="20" value="<?php echo $supp_landline1; ?>" placeholder="Landline No. 1">
+											<input type="text" name="supp_landline1" id="supp_landline1" class="form-control" maxlength="20" value="<?php echo fnV($supp_landline1); ?>" placeholder="Landline No. 1">
 										</div>
 										<label class="col-lg-2 col-form-label">Landline No. 2</label>
 										<div class="col-lg-4">
-											<input type="text" name="supp_landline2" id="supp_landline2" class="form-control" maxlength="20" value="<?php echo $supp_landline2; ?>" placeholder="Landline No. 2">
+											<input type="text" name="supp_landline2" id="supp_landline2" class="form-control" maxlength="20" value="<?php echo fnV($supp_landline2); ?>" placeholder="Landline No. 2">
 										</div>
 									</div>
 									<div class="form-group row">
 										<label class="col-lg-2 col-form-label">Email</label>
 										<div class="col-lg-4">
-											<input type="text" class="form-control email_only" name="supp_email" id="supp_email" maxlength="250" placeholder="Email" value="<?php echo $supp_email; ?>">
+											<input type="text" class="form-control email_only" name="supp_email" id="supp_email" maxlength="250" placeholder="Email" value="<?php echo fnV($supp_email); ?>">
 										</div>
 										<label class="col-lg-2 col-form-label">Website </label>
 										<div class="col-lg-4">
@@ -908,18 +856,18 @@ if (isset($_REQUEST['supp_id'])) {
 												<span class="input-group-prepend">
 													<span class="input-group-text">www.</span>
 												</span>
-												<input type="text" name="supp_website" class="form-control" id="supp_website" maxlength="50" value="<?php echo $obj->supp_website; ?>">
+												<input type="text" name="supp_website" class="form-control" id="supp_website" maxlength="50" value="<?php echo fnV($obj->supp_website); ?>">
 											</div>
 										</div>
 									</div>
 									<div class="form-group row">
 										<label class="col-lg-2 col-form-label">GST No.<span class="text-mandatory"> (*)</span> &nbsp;&nbsp;&nbsp;<input type="checkbox" class="styled" name="urp_check" id="urp_check" value="1" <?php echo $checked; ?> >&nbsp;&nbsp; <b>URP</b> </span></label>
 										<div class="col-lg-4">
-											<input type="text" class="form-control alpha_numeric text-uppercase" name="supp_gst" id="supp_gst" maxlength="15" data-mask="99aaaaa9999a9a*" <?php echo $readonly; ?> value="<?php echo $obj->supp_gst; ?>">
+											<input type="text" class="form-control alpha_numeric text-uppercase" name="supp_gst" id="supp_gst" maxlength="15" data-mask="99aaaaa9999a9a*" <?php echo $readonly; ?> value="<?php echo fnV($obj->supp_gst); ?>">
 										</div>
 										<label class="col-lg-2 col-form-label">PAN No. <span class="text-mandatory"> (*)</span></label>
 										<div class="col-lg-4">
-											<input type="text" name="supp_pan" id="supp_pan" class="form-control alpha_numeric text-uppercase" maxlength="15" data-mask="aaaaa9999a" <?php echo $readonly; ?> value="<?php echo $obj->supp_pan; ?>">
+											<input type="text" name="supp_pan" id="supp_pan" class="form-control alpha_numeric text-uppercase" maxlength="15" data-mask="aaaaa9999a" <?php echo $readonly; ?> value="<?php echo fnV($obj->supp_pan); ?>">
 										</div>
 									</div>
 
@@ -934,11 +882,11 @@ if (isset($_REQUEST['supp_id'])) {
 									<div class="form-group row pt-2">
 										<label class="col-lg-2 col-form-label">Address Line1<span class="text-mandatory"> *</span></label>
 										<div class="col-lg-4">
-											<input type="text" name="supp_add1" id="supp_add1" class="form-control" maxlength="150" value="<?php echo $supp_add1; ?>">
+											<input type="text" name="supp_add1" id="supp_add1" class="form-control" maxlength="150" value="<?php echo fnV($supp_add1); ?>">
 										</div>
 										<label class="col-lg-2 col-form-label">Address Line2</label>
 										<div class="col-lg-4">
-											<input type="text" name="supp_add2" id="supp_add2" class="form-control" maxlength="150" value="<?php echo $supp_add2; ?>">
+											<input type="text" name="supp_add2" id="supp_add2" class="form-control" maxlength="150" value="<?php echo fnV($supp_add2); ?>">
 										</div>
 									</div>
 									<div class="form-group row">
@@ -952,7 +900,7 @@ if (isset($_REQUEST['supp_id'])) {
 												?>
 											</select>
 											<script>
-												document.thisForm.state_id.value = "<?php echo $obj->state_id; ?>";
+												document.thisForm.state_id.value = "<?php echo fnV($obj->state_id); ?>";
 											</script>
 										</div>
 										<label class="col-lg-2 col-form-label">District<span class="text-mandatory"> *</span></label>
@@ -966,7 +914,7 @@ if (isset($_REQUEST['supp_id'])) {
 												} ?>
 											</select>
 											<script>
-												document.thisForm.district_id.value = "<?php echo $obj->district_id; ?>";
+												document.thisForm.district_id.value = "<?php echo fnV($obj->district_id); ?>";
 											</script>
 										</div>
 									</div>
@@ -983,12 +931,12 @@ if (isset($_REQUEST['supp_id'])) {
 												} ?>
 											</select>
 											<script>
-												document.thisForm.city_id.value = "<?php echo $obj->city_id; ?>";
+												document.thisForm.city_id.value = "<?php echo fnV($obj->city_id); ?>";
 											</script>
 										</div>
 										<label class="col-lg-2 col-form-label">Pincode<span class="text-mandatory"> *</span></label>
 										<div class="col-lg-4">
-											<input type="text" name="supp_pincode" id="supp_pincode" class="form-control" maxlength="6" data-mask="999999" placeholder="Pincode" value="<?php echo $supp_pincode; ?>">
+											<input type="text" name="supp_pincode" id="supp_pincode" class="form-control" maxlength="6" data-mask="999999" placeholder="Pincode" value="<?php echo fnV($supp_pincode); ?>">
 										</div>
 									</div>
 									<div class="row ml-0 mr-0 pt-1 pb-1" style="background-color:#f9f6f6;">
@@ -1115,6 +1063,7 @@ if (isset($_REQUEST['supp_id'])) {
 													$br_sno = 1;
 													while ($br = $br_res->fetch(PDO::FETCH_ASSOC)) {
 														echo fnBranchRow($dbconn, array(
+															'branch_id'             => $br['branch_id'],
 															'branch_name'           => $br['branch_name'],
 															'prefix'                => $br['prefix'],
 															'branch_contact_person' => $br['branch_contact_person'],
@@ -1157,11 +1106,11 @@ if (isset($_REQUEST['supp_id'])) {
 									<div class="form-group row pt-2">
 										<label class="col-lg-2 col-form-label">Address Line1<span class="text-mandatory"> *</span></label>
 										<div class="col-lg-4">
-											<input type="text" name="delivery_add1" id="delivery_add1" class="form-control" maxlength="250" value="<?php echo $obj->delivery_add1; ?>">
+											<input type="text" name="delivery_add1" id="delivery_add1" class="form-control" maxlength="250" value="<?php echo fnV($obj->delivery_add1); ?>">
 										</div>
 										<label class="col-lg-2 col-form-label">Address Line2</label>
 										<div class="col-lg-4">
-											<input type="text" name="delivery_add2" id="delivery_add2" class="form-control" maxlength="250" value="<?php echo $obj->delivery_add2; ?>">
+											<input type="text" name="delivery_add2" id="delivery_add2" class="form-control" maxlength="250" value="<?php echo fnV($obj->delivery_add2); ?>">
 										</div>
 									</div>
 
@@ -1176,7 +1125,7 @@ if (isset($_REQUEST['supp_id'])) {
 												?>
 											</select>
 											<script>
-												document.thisForm.delivery_state_id.value = "<?php echo $obj->delivery_state_id; ?>";
+												document.thisForm.delivery_state_id.value = "<?php echo fnV($obj->delivery_state_id); ?>";
 											</script>
 										</div>
 										<label class="col-lg-2 col-form-label">District<span class="text-mandatory"> *</span></label>
@@ -1190,7 +1139,7 @@ if (isset($_REQUEST['supp_id'])) {
 												} ?>
 											</select>
 											<script>
-												document.thisForm.delivery_district_id.value = "<?php echo $obj->delivery_district_id; ?>";
+												document.thisForm.delivery_district_id.value = "<?php echo fnV($obj->delivery_district_id); ?>";
 											</script>
 										</div>
 									</div>
@@ -1208,23 +1157,23 @@ if (isset($_REQUEST['supp_id'])) {
 												} ?>
 											</select>
 											<script>
-												document.thisForm.delivery_city_id.value = "<?php echo $obj->delivery_city_id; ?>";
+												document.thisForm.delivery_city_id.value = "<?php echo fnV($obj->delivery_city_id); ?>";
 											</script>
 										</div>
 										<label class="col-lg-2 col-form-label">Pincode<span class="text-mandatory"> *</span></label>
 										<div class="col-lg-4">
-											<input type="text" name="delivery_pincode" id="delivery_pincode" class="form-control" maxlength="6" data-mask="999999" placeholder="Pincode" value="<?php echo $obj->delivery_pincode; ?>">
+											<input type="text" name="delivery_pincode" id="delivery_pincode" class="form-control" maxlength="6" data-mask="999999" placeholder="Pincode" value="<?php echo fnV($obj->delivery_pincode); ?>">
 										</div>
 									</div>
 									<div class="form-group row">
 										<label class="col-lg-2 col-form-label">GST No.<span class="text-mandatory"> (*)</span></label>
 										<div class="col-lg-4">
-											<input type="text" class="form-control" name="delivery_gst" id="delivery_gst" maxlength="15" data-mask="99aaaaa9999a9a*" <?php echo $readonly; ?> value="<?php echo $obj->delivery_gst; ?>" placeholder="GST Number">
+											<input type="text" class="form-control" name="delivery_gst" id="delivery_gst" maxlength="15" data-mask="99aaaaa9999a9a*" <?php echo $readonly; ?> value="<?php echo fnV($obj->delivery_gst); ?>" placeholder="GST Number">
 										</div>
 										<label class="col-lg-2 col-form-label">PAN No. <span class="text-mandatory"> (*)</span></label>
 										<div class="col-lg-4">
-											<!-- <input type="text" name="delivery_pan" id="delivery_pan" class="form-control" maxlength="10" data-mask="aaaaa9999a" value="<?php echo $obj->delivery_pan; ?>" placeholder="PAN Number"> -->
-											<input type="text" name="delivery_pan" id="delivery_pan" class="form-control alpha_numeric text-uppercase" maxlength="15" data-mask="aaaaa9999a" <?php echo $readonly; ?> value="<?php echo $obj->delivery_pan; ?>">
+											<!-- <input type="text" name="delivery_pan" id="delivery_pan" class="form-control" maxlength="10" data-mask="aaaaa9999a" value="<?php echo fnV($obj->delivery_pan); ?>" placeholder="PAN Number"> -->
+											<input type="text" name="delivery_pan" id="delivery_pan" class="form-control alpha_numeric text-uppercase" maxlength="15" data-mask="aaaaa9999a" <?php echo $readonly; ?> value="<?php echo fnV($obj->delivery_pan); ?>">
 										</div>
 									</div>
 
@@ -1238,11 +1187,11 @@ if (isset($_REQUEST['supp_id'])) {
 									<div class="form-group row pt-2">
 										<label class="col-lg-2 col-form-label">Bank Name</label>
 										<div class="col-lg-4">
-											<input type="text" class="form-control name_only text-capitalize" name="supp_bank_name" id="supp_bank_name" maxlength="250" placeholder="Bank Name" value="<?php echo $obj->supp_bank_name; ?>">
+											<input type="text" class="form-control name_only text-capitalize" name="supp_bank_name" id="supp_bank_name" maxlength="250" placeholder="Bank Name" value="<?php echo fnV($obj->supp_bank_name); ?>">
 										</div>
 										<label class="col-lg-2 col-form-label">Acc. Holder Name</label>
 										<div class="col-lg-4">
-											<input type="text" class="form-control name_only text-capitalize" name="supp_account_holder_name" id="supp_account_holder_name" maxlength="100" placeholder="Account Holder Name" value="<?php echo $supp_account_holder_name; ?>">
+											<input type="text" class="form-control name_only text-capitalize" name="supp_account_holder_name" id="supp_account_holder_name" maxlength="100" placeholder="Account Holder Name" value="<?php echo fnV($supp_account_holder_name); ?>">
 										</div>
 									</div>
 									<div class="form-group row pt-2">
@@ -1259,18 +1208,18 @@ if (isset($_REQUEST['supp_id'])) {
 										</div>
 										<label class="col-lg-2 col-form-label">Account No.</label>
 										<div class="col-lg-4">
-											<input type="text" name="supp_account_no" id="supp_account_no" class="form-control" maxlength="100" onkeypress="return isNumberKey(event)" placeholder="Account No." value="<?php echo $supp_account_no; ?>">
+											<input type="text" name="supp_account_no" id="supp_account_no" class="form-control" maxlength="100" onkeypress="return isNumberKey(event)" placeholder="Account No." value="<?php echo fnV($supp_account_no); ?>">
 										</div>
 									</div>
 
 									<div class="form-group row">
 										<label class="col-lg-2 col-form-label">IFSC Code</label>
 										<div class="col-lg-4">
-											<input type="text" name="supp_ifsc_code" id="supp_ifsc_code" class="form-control alpha_numeric" maxlength="100" placeholder="IFSC Code" value="<?php echo $supp_ifsc_code; ?>">
+											<input type="text" name="supp_ifsc_code" id="supp_ifsc_code" class="form-control alpha_numeric" maxlength="100" placeholder="IFSC Code" value="<?php echo fnV($supp_ifsc_code); ?>">
 										</div>
 										<label class="col-lg-2 col-form-label">Branch Name</label>
 										<div class="col-lg-4">
-											<input type="text" class="form-control name_only  text-capitalize" name="supp_bank_branch" id="supp_bank_branch" maxlength="100" placeholder="Branch Name" value="<?php echo $supp_bank_branch; ?>">
+											<input type="text" class="form-control name_only  text-capitalize" name="supp_bank_branch" id="supp_bank_branch" maxlength="100" placeholder="Branch Name" value="<?php echo fnV($supp_bank_branch); ?>">
 										</div>
 									</div>
 
@@ -1284,7 +1233,7 @@ if (isset($_REQUEST['supp_id'])) {
 									<div class="form-group row pt-2">
 										<label class="col-lg-2 col-form-label">Ledger Name <span class="text-mandatory"> *</span></label>
 										<div class="col-lg-4">
-											<input type="text" name="ledger_name" id="ledger_name" class="form-control alpha_numeric text-capitalize" maxlength="100" placeholder="Ledger Name" value="<?php echo $ledger_name; ?>">
+											<input type="text" name="ledger_name" id="ledger_name" class="form-control alpha_numeric text-capitalize" maxlength="100" placeholder="Ledger Name" value="<?php echo fnV($ledger_name); ?>">
 										</div>
 										<label class="col-lg-2 col-form-label">Under Group <span class="text-mandatory"> *</span></label>
 										<div class="col-lg-4">
@@ -1313,7 +1262,7 @@ if (isset($_REQUEST['supp_id'])) {
 											</script>
 										</div>
 										<div class="col-lg-2">
-											<input type="text" class="form-control" name="open_bal" id="open_bal" onkeypress="return isNumberKey_With_Dot(event)" placeholder="Opening Balance" maxlength="9" value="<?php echo $open_bal; ?>" />
+											<input type="text" class="form-control" name="open_bal" id="open_bal" onkeypress="return isNumberKey_With_Dot(event)" placeholder="Opening Balance" maxlength="9" value="<?php echo fnV($open_bal); ?>" />
 										</div>
 									</div>
 								</div>
@@ -1321,7 +1270,7 @@ if (isset($_REQUEST['supp_id'])) {
 									<?php if($_REQUEST["supp_id"]!='') { ?>
 										<INPUT class="btn btn-info" type="submit" name="UPDATE" value="UPDATE">
 										<INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
-										<input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['supp_id'];?>">
+										<input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['supp_id']); ?>">
 										<?php }else{ ?>
 										<INPUT class="btn btn-info" type="submit" name="SAVE" value="SAVE">
 										<INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">

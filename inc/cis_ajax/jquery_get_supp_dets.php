@@ -10,12 +10,12 @@ $conn = new dbconnect();
 $dbconn= new dbhandler();
 
 /*ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
 */
 
 
-	$supp_id = $_POST['supp_id'];
+	$supp_id = (int)$_POST['supp_id'];	// 2026-12-25
 
 	$SQL = "SELECT supp_id, supp_name, supp_add2,supp_email,supp_mobile1 FROM mst_supplier_new
 	WHERE  supp_id=".$supp_id;

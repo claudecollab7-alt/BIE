@@ -10,7 +10,7 @@ $conn = new dbconnect();
 $dbconn= new dbhandler();
 
 $emp_id = $_POST["id"];
-$emp_ctc = $_POST["ctc"];
+$emp_ctc = (float)$_POST["ctc"];	// 2026-12-25 empty stopped it
 $sal_id = $_POST['sal_id'];
 
 $result_sal = "SELECT * FROM mst_salary_setting WHERE sal_id  = '".$sal_id."'";

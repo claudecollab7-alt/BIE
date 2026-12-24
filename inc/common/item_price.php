@@ -209,3 +209,74 @@ function fnPriceBulk($conn, $bid, $item_ids, $what, $value)
 	}
 	return $count;
 }
+
+// 2026-12-25 save of the Item Price screen (mst_itemprice_history.php): prices, discount limits, MSQ / MAQ / MOQ of one branch, and the
+// item's HSN and main unit. Head Office prices also go to the item master copy. Returns the message; runs inside the caller's transaction
+function fnPriceSaveForm($conn, $item_id, $bid, $p)
+{
+	$branches = fnPriceBranches($conn);
+	if (!isset($branches[$bid])) {
+		throw new SaveRefused('Please select the branch..!');
+	}
+	$old = fnPriceCurrent($conn, $item_id, $bid);
+	if (!$old) {
+		throw new SaveRefused('This item is not there any more..!');
+	}
+	$new = $old;
+	foreach (array('price' => array('branch_new_price', 'Item Price'), 'discount' => array('branch_new_discount', 'Discount'), 'selling_price' => array('branch_new_selling_price', 'Selling Price'),
+		'min_discount' => array('branch_new_min_discount', 'Min Discount'), 'max_discount' => array('branch_new_max_discount', 'Max Discount'),
+		'msq' => array('branch_new_msq', 'MSQ'), 'maq' => array('branch_new_maq', 'MAQ'), 'moq' => array('branch_new_moq', 'MOQ')) as $k => $f) {
+		$v = isset($p[$f[0]]) ? trim($p[$f[0]]) : '';
+		if ($v === '' && ($k == 'price' || $k == 'selling_price')) {
+			throw new SaveRefused($f[1] . ' is needed..!');
+		}
+		if ($v !== '' && (!is_numeric($v) || $v < 0 || (strpos($k, 'discount') !== false && $v > 100))) {
+			throw new SaveRefused($f[1] . ' - ' . (strpos($k, 'discount') !== false ? '0 to 100' : '0 or more, numbers') . ' only..!');
+		}
+		$new[$k] = round((float)$v, 2);
+	}
+	if ($new['min_discount'] > $new['max_discount']) {
+		throw new SaveRefused('Min Discount cannot be more than Max Discount..!');
+	}
+	$new['cost_price'] = fnPriceCost($new['price'], $new['discount']);
+	$new['margin'] = fnPriceMargin($new['selling_price'], $new['cost_price']);
+
+	// 2026-11-13 the main unit is kept once the item has stock or stock movements: changing it turned stock in the old unit into the
+	// new one with no conversion (PUT-B-12-8-B: 1,222 MTR became 1,222 NOS)
+	$note = '';
+	if (!empty($p['new_item_uom'])) {	// not posted when locked
+		$new['uom'] = (int)$p['new_item_uom'];
+	}
+	if ($new['uom'] != $old['uom'] && fnItemUnitLocked($conn, $item_id)) {
+		$new['uom'] = $old['uom'];
+		$note = ' The unit was not changed - the item already has stock or stock movements.';
+	}
+	if (!empty($p['new_item_hsn'])) {
+		$new['hsn'] = (int)$p['new_item_hsn'];
+	}
+	$same = true;
+	foreach ($new as $k => $v) {
+		$same = $same && abs((float)$old[$k] - (float)$v) < 0.005;
+	}
+	if ($same) {
+		return 'Nothing was changed.' . $note;
+	}
+	fnPriceHistory($conn, $item_id, $bid, $old, $new);
+	$b = $branches[$bid];
+	$set = array();
+	$vals = array();
+	foreach (array('price' => $b->branch_item_price, 'discount' => $b->branch_item_discount, 'min_discount' => $b->branch_item_min_discount, 'max_discount' => $b->branch_item_max_discount,
+		'cost_price' => $b->branch_item_cost_price, 'selling_price' => $b->branch_item_selling_price, 'margin' => $b->branch_item_margin, 'msq' => $b->branch_item_msq,
+		'maq' => $b->branch_item_maq, 'moq' => $b->branch_item_moq) as $k => $col) {
+		$set[] = $col . ' = ?';
+		$vals[] = $new[$k];
+	}
+	$vals[] = $item_id;
+	$conn->prepare("UPDATE tbl_item_stock SET " . implode(', ', $set) . " WHERE item_id = ?")->execute($vals);
+	$conn->prepare("UPDATE tbl_item_details SET item_uom = ?, item_hsn = ? WHERE item_id = ?")->execute(array($new['uom'], $new['hsn'], $item_id));
+	if ($bid == 1) {
+		$conn->prepare("UPDATE tbl_item_details SET item_price = ?, item_discount = ?, item_cost_price = ?, item_selling_price = ?, margin_percent = ? WHERE item_id = ?")
+			->execute(array($new['price'], $new['discount'], $new['cost_price'], $new['selling_price'], $new['margin'], $item_id));
+	}
+	return 'Item Price History successfully saved..!' . $note;
+}

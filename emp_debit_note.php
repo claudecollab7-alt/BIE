@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/hr_pay.php");
 require_once("inc/common/css-js.php");
 
 // 2026-10-01 csrf + form token guard, transaction rollback, errors logged
@@ -19,108 +20,26 @@ $dbconn = new dbhandler();
 
 if (isset($_POST['SAVE'])){
 	if (!csrf_check('emp_debit_note')) {
-		csrf_fail('employee_Debit_note.php');
+		csrf_fail('employee_debit_note.php');
 	}
   		
-	$update_id = $_REQUEST['txtHid'];
-	//print_r($_REQUEST);exit;
-	try
-	{
+	$update_id = (int)$_REQUEST['txtHid'];
+	try {
 		db_begin($conn);
-		/* $stmt = null;				
-		$stmt = $conn->prepare("UPDATE  tbl_emp_debit_note SET is_current = :is_current
-				WHERE emp_id = :emp_id");		
-		$data = array(				
-			':emp_id' => $update_id,
-			':is_current' => 0
-		);
-		$stmt->execute($data);*/
-		
-		$debit_amount = $dbconn->GetSingleReconrd("tbl_emp_debit_note","SUM(debit_amount)","is_current=1 AND debit_status != 3 AND emp_id",$update_id);
-		$return_amount = $dbconn->GetSingleReconrd("tbl_emp_debit_note","SUM(return_amount)","is_current=1 AND debit_status != 3 AND emp_id",$update_id);
-		if($debit_amount==0 || $debit_amount == ''){
-		$debit_amount = $_REQUEST['debit_amount'];
-		}
-		if($return_amount==0 || $return_amount == ''){
-		$return_amount = 0;
-		}
-		$balance_amount = $debit_amount - $return_amount;
-		
-		
-	$_REQUEST['pay_finyr'] = $dbconn->GetSingleReconrd("mst_finyear","finyr","finyr_active",1);
-	$_REQUEST['debit_slno'] = $dbconn->GetMaxValue('tbl_emp_debit_note','debit_slno','pay_finyr',$_REQUEST['pay_finyr'])+1;
-
-	if($_REQUEST['pay_type'] == 'Q')
-	{
-		$chq_passed = "NO";
-	}
-	else
-	{
-		$chq_passed = "";
-	}
-		$stmt2 = null;
-		$stmt2 = $conn->prepare("INSERT INTO tbl_emp_debit_note (emp_id,debit_slno, debit_date, debit_amount, balance_amount, pay_finyr,ledger_id,pay_type,pay_cardno,pay_refno,pay_chq_no,pay_chq_dt,chq_passed,debit_remarks, is_current, debit_status, update_by, update_dtm) VALUES 
-											(:emp_id,:debit_slno, :debit_date, :debit_amount, :balance_amount,:pay_finyr,:ledger_id,:pay_type,:pay_cardno,:pay_refno,:pay_chq_no,:pay_chq_dt,:chq_passed, :debit_remarks, :is_current, :debit_status, :update_by, :update_dtm)");		
-		$data2 = array(
-			':emp_id' => $update_id,
-			':debit_slno' => $_REQUEST['debit_slno'],
-			':debit_date' => date('Y-m-d',strtotime($_REQUEST['debit_date'])),
-			':debit_amount' => $_REQUEST['debit_amount'],
-			':balance_amount' => $_REQUEST['debit_amount'],
-			':pay_finyr' => $_REQUEST['pay_finyr'],
-			':ledger_id' => $_REQUEST['ledger_id'],	
-			':pay_type' => $_REQUEST['pay_type'],
-			':pay_cardno' => $_REQUEST['pay_cardno'],
-			':pay_refno' => strtoupper($_REQUEST['pay_refno']),
-			':pay_chq_no' => $_REQUEST['pay_chq_no'],
-			':pay_chq_dt' => $_REQUEST['pay_chq_dt'],
-			':chq_passed' => $chq_passed,
-			':debit_remarks' => $_REQUEST['debit_remarks'],
-			':is_current' => 1,
-			':debit_status' => 1,
-			':update_by' => $_SESSION['_user_id'],
-			':update_dtm' => date('Y-m-d H:i:s')
-		);
-        // print_r($data2);die();
-		$stmt2->execute($data2);
-		$last_id = $conn->lastInsertId();
-		
-		/* Account update */
-		$emp_ledger_id = $dbconn->GetSingleReconrd("mst_employee","ledger_id","emp_id",$update_id);
-		$acc_main_entry = $conn->prepare("INSERT INTO tbl_accounts (acc_date, emp_id, voucher_type, record_type, debit_id, acc_tran_value, dr_ledger_id, cr_ledger_id) VALUES (:acc_date, :emp_id, :voucher_type, :record_type, :debit_id, :acc_tran_value, :dr_ledger_id, :cr_ledger_id)");		
-		
-		$acc_main_data = array(				
-			':acc_date' => date('Y-m-d'),		
-			':emp_id' => $update_id,
-			':voucher_type' => "Employee Debit Note",
-			':record_type' => "M",
-			':debit_id' => $last_id,
-			':acc_tran_value' => $_REQUEST['debit_amount'],
-			':dr_ledger_id' => $emp_ledger_id,
-			':cr_ledger_id' => $_REQUEST['ledger_id']
-		);
-        // print_r($acc_main_data);die();
-		$acc_main_entry->execute($acc_main_data);		
-		/* Account update */		
-					
-		$_SESSION['_msg'] = "Employee Debit Note details has been succesfully Updated..!";
+		fnHrGive($conn, 'debit', $update_id);	// 2026-12-25 checked and saved in inc/common/hr_pay.php
 		db_commit($conn);
+	} catch (Exception $e) {
+		fnSaveFail($conn, $e, 'emp_debit_note.php?emp_id=' . $update_id);
 	}
-	catch (Exception $e)
-	{
-		db_rollback($conn);
-		fnLogError($e);		
-		$str= filter_var($e->getMessage(), FILTER_SANITIZE_STRING);			
-		$_SESSION['_msg_err'] = $str;			
-	}
-	header("location:employee_Debit_note.php");	
+	$_SESSION['_msg'] = "Employee Debit Note saved..!";
+	header("location:employee_debit_note.php");
 	die();
 }
 
 if ($_REQUEST['emp_id'] != '') {
     $is_allow_fh = '2';
-    // $result = $conn->query("SELECT * FROM mst_employee WHERE rec_del_status = '1' AND emp_id = " . $_REQUEST['emp_id']);
-    $result = $conn->query("SELECT * FROM mst_employee  WHERE emp_id = " . $_REQUEST['emp_id']);
+    // $result = $conn->query("SELECT * FROM mst_employee WHERE rec_del_status = '1' AND emp_id = " . (int)$_REQUEST['emp_id']);
+    $result = $conn->query("SELECT * FROM mst_employee  WHERE emp_id = " . (int)$_REQUEST['emp_id']);
     if ($result->rowCount() > 0) {
         $obj = $result->fetch(PDO::FETCH_OBJ);
 
@@ -132,6 +51,11 @@ if ($_REQUEST['emp_id'] != '') {
         $is_allow_fh = $obj->is_allow_fh;
     }
     $designation_name = $dbconn->GetSingleReconrd("mst_designation", "designation_name", "rec_del_status = 1  AND designation_id", $obj->designation_id);
+}
+if (empty($emp_id)) {	// 2026-12-25 opened without an employee it stopped half way
+	$_SESSION['_msg_err'] = 'Please choose the employee from the list..!';
+	header("location:employee_debit_note.php");
+	die();
 }
 
 
@@ -243,7 +167,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                                 <div class="form-group row  pt-2">
                                                                     <label class="col-lg-5 col-form-label"><b>Debit <span class="text-mandatory">*</span></b></label>
                                                                     <div class="col-lg-7">
-                                                                        <input class=" form-control" type="text" name="debit_amount" id="debit_amount" onkeypress="return event.charCode >= 48 && event.charCode <= 57" maxlength="10" value="<?php echo $obj->debit_amount; ?>" />
+                                                                        <input class=" form-control" type="text" name="debit_amount" id="debit_amount" onkeypress="return event.charCode >= 48 && event.charCode <= 57" maxlength="10" value="<?php echo fnV($obj->debit_amount); ?>" />
                                                                     </div>
                                                                 </div>
                                                                 <div class="form-group row  pt-2">
@@ -282,20 +206,20 @@ if ($_REQUEST['emp_id'] != '') {
                                                                 <div class="form-group row  pt-2" id="pay_chq_no_div">
                                                                     <label class="col-lg-5 col-form-label"><b>Cheque No. <span class="text-mandatory">*</span></b></label>
                                                                     <div class="col-lg-7">
-                                                                        <input class=" form-control" type="text" name="pay_chq_no" id="pay_chq_no" placeholder="Cheque No." value="<?php echo $obj->debit_amount; ?>" />
+                                                                        <input class=" form-control" type="text" name="pay_chq_no" id="pay_chq_no" placeholder="Cheque No." value="<?php echo fnV($obj->debit_amount); ?>" />
                                                                     </div>
                                                                 </div>
 
                                                                 <div class="form-group row  pt-2" id="pay_cardno_div">
                                                                     <label class="col-lg-5 col-form-label"><b>Card No. <span class="text-mandatory">*</span></b></label>
                                                                     <div class="col-lg-7">
-                                                                        <input class=" form-control" type="text" name="pay_cardno" id="pay_cardno" onkeypress="return event.charCode >= 48 && event.charCode <= 57" maxlength="15" placeholder="Card No." value="<?php echo $obj->debit_amount; ?>" />
+                                                                        <input class=" form-control" type="text" name="pay_cardno" id="pay_cardno" onkeypress="return event.charCode >= 48 && event.charCode <= 57" maxlength="15" placeholder="Card No." value="<?php echo fnV($obj->debit_amount); ?>" />
                                                                     </div>
                                                                 </div>
                                                                 <div class="form-group row  pt-2" id="pay_refno_div">
                                                                     <label class="col-lg-5 col-form-label"><b>Ref No. <span class="text-mandatory">*</span></b></label>
                                                                     <div class="col-lg-7">
-                                                                        <input class=" form-control" type="text" name="pay_refno" id="pay_refno" placeholder="Ref No." value="<?php echo $obj->debit_amount; ?>" />
+                                                                        <input class=" form-control" type="text" name="pay_refno" id="pay_refno" placeholder="Ref No." value="<?php echo fnV($obj->debit_amount); ?>" />
                                                                     </div>
                                                                 </div>
 
@@ -311,7 +235,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                             <?php if ($_REQUEST["emp_id"] != '' && $obj->rec_del_status == 1) { ?>
                                                                 <INPUT class="btn btn-info" type="submit" name="SAVE" id="submit" value="Save">
                                                                 <INPUT class="btn btn-light" type="button" name="Cancel" value="Cancel" onClick="javascript:history.go(-1);">
-                                                                <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['emp_id']; ?>">
+                                                                <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['emp_id']); ?>">
                                                             <?php } ?>
                                                         </div>
                                                     </div>
@@ -380,6 +304,12 @@ if ($_REQUEST['emp_id'] != '') {
 </body>
 
 <script language="javascript" type="text/javascript">
+<?php	// 2026-12-25 a refused save comes back to this form with its reason
+if (isset($_SESSION['_msg_err']) && $_SESSION['_msg_err'] != "") {
+	echo "$.jGrowl('" . $_SESSION['_msg_err'] . "', { sticky: false, theme: 'alert-styled-left alert-arrow-left alert-danger', position: 'top-right', shutdown:'3000', header: 'Error!' });";
+	$_SESSION['_msg_err'] = "";
+}
+?>
 
 function fnValidate(){	
 
@@ -412,8 +342,7 @@ if (document.thisForm.pay_type.value =="Q")
     if(isNull(document.thisForm.pay_refno,"Reference No. ..!")){ return false; }
 }
 
-document.thisForm.submit();
-
+        return true;
 }
 
 

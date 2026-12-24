@@ -119,7 +119,7 @@ if (isset($_REQUEST['inv_id'])) {
                         <form name='thisForm' id="validate" class="form-horizontal" method='post' action="quo_invoice.php" onSubmit="return fnValidate();" enctype="multipart/form-data">
                         	<?php csrf_fields('quo_invoice'); ?>
                         	<?php fnEditStampField($conn, 'INVOICE', isset($_REQUEST['inv_id']) ? $_REQUEST['inv_id'] : 0); ?>
-                            <input type="hidden" name="quo_id" id="quo_id" value="<?php echo $_REQUEST['quo_id']; ?>">
+                            <input type="hidden" name="quo_id" id="quo_id" value="<?php echo fnV($_REQUEST['quo_id']); ?>">
                             <fieldset>
                                 <div class="card">
                                     <div class="card-header bg-pgheader text-white header-elements-inline">
@@ -135,7 +135,7 @@ if (isset($_REQUEST['inv_id'])) {
                                     <div class="card-body">
                                         <div class="form-group">
                                             <div class="row">
-                                                <input type="hidden" name="inv_no" id="inv_no" class="form-control" value="<?php echo $inv_no; ?>" />
+                                                <input type="hidden" name="inv_no" id="inv_no" class="form-control" value="<?php echo fnV($inv_no); ?>" />
                                                 <label class="col-lg-1 col-form-label">Customer <span class="text-mandatory"> *</span></label>
                                                 <div class="col-lg-3">
                                                     <select name="supp_id" id="supp_id" data-placeholder="Choose a Customer.." class="form-control select-search">
@@ -183,7 +183,7 @@ if (isset($_REQUEST['inv_id'])) {
                                                 </div>
                                                 <label class="col-lg-1 col-form-label">Transport Charges <span class="text-mandatory"> *</span></label>
                                                 <div class="col-lg-3">
-                                                    <input type="text" name="inv_trans_charge" id="inv_trans_charge" class="form-control number_only_dot" maxlength="7" placeholder="Transport Charges" value="<?php echo $obj->inv_trans_charge; ?>" />
+                                                    <input type="text" name="inv_trans_charge" id="inv_trans_charge" class="form-control number_only_dot" maxlength="7" placeholder="Transport Charges" value="<?php echo fnV($obj->inv_trans_charge); ?>" />
                                                 </div>
                                             </div>
                                             
@@ -636,7 +636,7 @@ if (isset($_REQUEST['inv_id'])) {
                                             <?php } ?>
 
                                     <?php }else{?>
-                                        <input type="hidden" name="txtHid" value="<?php echo $_REQUEST['inv_id']; ?>" >
+                                        <input type="hidden" name="txtHid" value="<?php echo fnV($_REQUEST['inv_id']); ?>" >
                                         <INPUT class="btn btn-custom mr-2" type="submit" name="UPDATE" value="Update" >
                                         <INPUT class="btn btn-success mr-2" type="submit" name="FINALIZE" value="Save Invoice">
                                         <INPUT class="btn btn-light mr-2" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);" >

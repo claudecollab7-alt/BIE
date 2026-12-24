@@ -356,7 +356,7 @@ if (isset($_REQUEST['supp_id']) && $_REQUEST['supp_id'] != "") {
                                 </div>
                                 <div class="card-footer text-center">
                                         <?php if($obj->supp_approve_status != 1){ ?>
-                                        <input type="hidden" name="supp_id" id="supp_id" value="<?php echo $_REQUEST['supp_id']; ?>" />
+                                        <input type="hidden" name="supp_id" id="supp_id" value="<?php echo fnV($_REQUEST['supp_id']); ?>" />
                                         <INPUT class="btn btn-custom" type="submit" id="APPROVE" name="APPROVE" value="Approve" onclick = "return fnValidate();">
                                         <INPUT class="btn btn-danger" type="submit" id="REJECT" name="REJECT" value="Reject" onclick = "return fnValidate1();">
                                         <?php } ?>

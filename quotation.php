@@ -170,7 +170,7 @@ if (isset($_REQUEST['quo_id'])) {
 										<div class="form-group row">
 											<label class="col-lg-2 col-form-label">Quotation No <span class="text-mandatory"></span></label>
 											<div class="col-lg-4">
-												<input type="text" class="form-control" readonly id="quo_no" name="quo_no" tabindex="-1" style="font-size: 16px; color: blue; font-weight: bold;" value="<?php echo $quo_no; ?>" />
+												<input type="text" class="form-control" readonly id="quo_no" name="quo_no" tabindex="-1" style="font-size: 16px; color: blue; font-weight: bold;" value="<?php echo fnV($quo_no); ?>" />
 											</div>
 											<label class="col-lg-2 col-form-label">Quotation Date <span class="text-mandatory"> *</span></label>
 											<div class="col-lg-4">
@@ -195,7 +195,7 @@ if (isset($_REQUEST['quo_id'])) {
 
 											<label class="col-lg-2 col-form-label">Reference </label>
 											<div class="col-lg-4">
-												<input type="text" class="form-control" onKeyPress="return isNumberKey(event)" id="ref_phone_no" name="ref_phone_no" readonly maxlength="15" tabindex="-1" value="<?php echo $ref_phone_no; ?>" />
+												<input type="text" class="form-control" onKeyPress="return isNumberKey(event)" id="ref_phone_no" name="ref_phone_no" readonly maxlength="15" tabindex="-1" value="<?php echo fnV($ref_phone_no); ?>" />
 											</div>
 										</div>
 
@@ -692,14 +692,14 @@ if (isset($_REQUEST['quo_id'])) {
 								<INPUT class="btn btn-custom mr-2" type="submit" name="SAVE" value="Save">
 								<INPUT class="btn btn-warning mr-2" type="submit" name="FINALIZE" value="Send for Approval">
 								<INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
-								<input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['quo_id']; ?>">
-								<input type="hidden" name="prev_quo_id" id="prev_quo_id" value="<?php echo $_REQUEST['quo_id']; ?>">
-								<input type="hidden" name="status" value="<?php echo $_REQUEST['status']; ?>">
+								<input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['quo_id']); ?>">
+								<input type="hidden" name="prev_quo_id" id="prev_quo_id" value="<?php echo fnV($_REQUEST['quo_id']); ?>">
+								<input type="hidden" name="status" value="<?php echo fnV($_REQUEST['status']); ?>">
 							<?php } elseif (isset($_REQUEST["quo_id"])) { ?>
 								<INPUT class="btn btn-custom mr-2" type="submit" name="UPDATE" value="Update">
 								<INPUT class="btn btn-warning mr-2" type="submit" name="FINALIZE" value="Send for Approval">
 								<INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
-								<input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['quo_id']; ?>">
+								<input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['quo_id']); ?>">
 
 							<?php } else { ?>
 								<INPUT class="btn btn-custom mr-2" type="submit" name="SAVE" value="Save">

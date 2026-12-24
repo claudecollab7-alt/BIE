@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/master.php");	// 2026-12-25 must fields and same name / code checked on the server
 isAdmin();
 
 $conn = new dbconnect();
@@ -22,20 +23,16 @@ if (isset($_POST['SAVE'])) {
 		csrf_fail('mst_district.php');
 	}
 
-    $mst_exist = $dbconn->GetSingleReconrd("mst_district", "district_id", "district_status = 1 AND district_name='" . $_REQUEST['district_name'] . "' AND state_id", $_REQUEST['state_name']);
-
-    if ($mst_exist != "") {
-        $_SESSION['_msg_err'] = "District Already Exist..!";
-        header("location:mst_district.php");
-        die();
-    }
-
+		$bad = fnMasterError($conn, 'mst_district', 'district_id', 'district_status', 0, array('district_name' => array('District Name', $_REQUEST['district_name'])), array('state_id' => $_REQUEST['state_name']));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_district.php');
+		}
     try {
     	db_begin($conn);
         $stmt = null;
         $stmt = $conn->prepare("INSERT INTO mst_district (district_name, state_id, country_id) VALUES (:district_name, :state_id, :country_id)");
         $data = array(
-            ':district_name' => ucwords($_REQUEST['district_name']),
+            ':district_name' => ucwords(trim($_REQUEST['district_name'])),
             ':state_id' => $_REQUEST['state_name'],
             ':country_id' => '1'
         );
@@ -58,15 +55,12 @@ if (isset($_POST['UPDATE'])) {
 		csrf_fail('mst_district.php');
 	}
     $dbconn = new dbhandler();
-    $update_id = $_REQUEST['txtHid'];
+    $update_id = (int)$_REQUEST['txtHid'];
 
-    $mst_exist = $dbconn->GetSingleReconrd("mst_district", "district_id", "district_status = 1 AND district_name='" . $_REQUEST['district_name'] . "' AND state_id", $_REQUEST['state_name']);
-    if ($mst_exist != "") {
-        $_SESSION['_msg_err'] = "District Already Exist..!";
-        header("location:mst_district.php");
-        die();
-    }
-
+		$bad = fnMasterError($conn, 'mst_district', 'district_id', 'district_status', $update_id, array('district_name' => array('District Name', $_REQUEST['district_name'])), array('state_id' => $_REQUEST['state_name']));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_district.php');
+		}
     try {
     	db_begin($conn);
         $stmt = null;
@@ -74,7 +68,7 @@ if (isset($_POST['UPDATE'])) {
 					WHERE district_id = :district_id");
         $data = array(
             ':district_id' => $update_id,
-            ':district_name' => ucwords($_REQUEST['district_name']),
+            ':district_name' => ucwords(trim($_REQUEST['district_name'])),
             ':state_id' => $_REQUEST['state_name'],
             ':country_id' => '1'
         );
@@ -357,7 +351,7 @@ if (isset($_REQUEST['district_id'])) {
                                                 <div class="form-group row">
                                                     <label class="col-lg-3 col-form-label">District Name <span class="text-mandatory">*</span></label>
                                                     <div class="col-lg-9">
-                                                        <input type="text" class="form-control" placeholder="District Name" maxlength="50" name="district_name" id="district_name" value="<?php echo $district_name ?>" onkeypress="return (event.charCode > 64 && event.charCode < 91) || (event.charCode > 96 && event.charCode < 123) || (event.charCode == 32)" />
+                                                        <input type="text" class="form-control" placeholder="District Name" maxlength="50" name="district_name" id="district_name" value="<?php echo fnV($district_name); ?>" onkeypress="return (event.charCode > 64 && event.charCode < 91) || (event.charCode > 96 && event.charCode < 123) || (event.charCode == 32)" />
                                                     </div>
                                                 </div>
                                             </fieldset>
@@ -368,7 +362,7 @@ if (isset($_REQUEST['district_id'])) {
                                     <?php if (isset($_REQUEST["district_id"])) { ?>
                                         <INPUT class="btn btn-custom mr-2" type="submit" name="UPDATE" value="UPDATE">
                                         <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:window.location.href='mst_district.php'">
-                                        <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['district_id']; ?>">
+                                        <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['district_id']); ?>">
                                     <?php } else { ?>
                                         <INPUT class="btn btn-custom mr-2" type="submit" name="SAVE" value="SAVE">
                                         <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="$('#state_name').val('');javascript:history.go(0);" data-toggle="collapse" data-target="#form_div">

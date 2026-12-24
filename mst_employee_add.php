@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/hr_pay.php");
 require_once("inc/common/css-js.php");
 
 
@@ -20,6 +21,9 @@ $dbconn = new dbhandler();
 // error_reporting(E_ALL);
 
 $_REQUEST['created_dtm'] = date('Y-m-d H:i:s');
+if (isset($_REQUEST['emp_id'])) {
+	$_REQUEST['emp_id'] = (int)$_REQUEST['emp_id'] > 0 ? (int)$_REQUEST['emp_id'] : '';	// 2026-12-25
+}
 
 
 if (isset($_POST['SAVE'])) {
@@ -29,6 +33,7 @@ if (isset($_POST['SAVE'])) {
 
     try {
     	db_begin($conn);
+        fnHrEmployeeCheck($conn, 0);	// 2026-12-25
 
         $file_pre = str_replace('/', '', $_REQUEST['emp_code']);
 
@@ -208,11 +213,12 @@ if ($_REQUEST['emp_type'] == 1) {
         $stmt = null;
         $stmt = $conn->prepare("INSERT INTO mst_employee_certificate (emp_id, emp_cert_name, emp_cert_copy) VALUES (:emp_id, :emp_cert_name,:emp_cert_copy)");
 
-        if(isset($_REQUEST['emp_certname']) && $_REQUEST['emp_certcopy'] !=''){
+        if(isset($_REQUEST['emp_certname'])){	// 2026-12-25 the certificates of a new employee were never saved
             $row_count = fnRowCount('emp_certname');
 
             for ($n = 0; $n < $row_count; $n++) {
 
+                $_REQUEST['emp_certcopy'] = '';
                 if ($_FILES['emp_certcopy']['name'][$n] != "") {
                     $ext = pathinfo($_FILES['emp_certcopy']['name'][$n], PATHINFO_EXTENSION);
                     $customfilename = $file_pre . '_employee_Certificate.' . $ext;
@@ -278,11 +284,7 @@ if ($_REQUEST['emp_type'] == 1) {
         }
         die();
     } catch (Exception $e) {
-    	db_rollback($conn);
-    	fnLogError($e);
-        $str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-        $_SESSION['_msg_err'] = $str;
-        header("location:lst_employee.php");	
+        fnSaveFail($conn, $e, 'mst_employee_add.php');
 	}
 
    
@@ -294,6 +296,8 @@ if (isset($_POST['UPDATE'])) {
 	}
     try {
     	db_begin($conn);
+    $_REQUEST['txtHid'] = (int)$_REQUEST['txtHid'];
+    fnHrEmployeeCheck($conn, $_REQUEST['txtHid']);	// 2026-12-25
 
     $file_pre = str_replace('/', '', $_REQUEST['emp_code']);
 
@@ -580,17 +584,12 @@ if(isset($_REQUEST['hidd_asset_id'])){
 
 }
     $usr_emp_id = $dbconn->GetSingleReconrd("tbl_user", "usr_id", "emp_id", $update_id);
+    $usr_group = $_REQUEST['branch_code'] == "H" ? "H" : "B";	// 2026-12-25 was not set for a login given later
 
 
     if ($usr_emp_id != '' && $_REQUEST['login_access'] == 1) {
 
-        if ($_REQUEST['branch_code'] == "H") {
-            $usr_group = "H";
-        } else {
-            $usr_group = "B";
-        }
-
-        $login_detail = $conn->prepare("UPDATE  tbl_user SET usr_group = :usr_group, usr_name = :usr_name,  usr_email = :usr_email, usr_mobile = :usr_mobile, usr_logname = :usr_logname, usr_logpwd = :usr_logpwd, usr_type = :usr_type,usr_access = :usr_access, pw_hint = :pw_hint, branch_id = :branch_id WHERE emp_id = :emp_id");
+        $login_detail = $conn->prepare("UPDATE  tbl_user SET usr_group = :usr_group, usr_name = :usr_name,  usr_email = :usr_email, usr_mobile = :usr_mobile, usr_logname = :usr_logname, usr_logpwd = :usr_logpwd, usr_type = :usr_type,usr_access = :usr_access, usr_status = 1, pw_hint = :pw_hint, branch_id = :branch_id WHERE emp_id = :emp_id");
         $login = array(
             ':emp_id' => $update_id,
             ':usr_group' => $usr_group,
@@ -615,9 +614,10 @@ if(isset($_REQUEST['hidd_asset_id'])){
         );
         $login_detail->execute($login);
     } elseif ($usr_emp_id == '' && $_REQUEST['login_access'] == 1) {
-        $login_detail =  $conn->prepare("INSERT INTO tbl_user(usr_group,usr_name, usr_email, usr_mobile, usr_logname, usr_logpwd, usr_type, usr_access, pw_hint, branch_id, usr_status) VALUES(:usr_group, :usr_name, :usr_email, :usr_mobile, :usr_logname, :usr_logpwd, :usr_type, :usr_access, :pw_hint, :branch_id, :usr_status)");
+        $login_detail =  $conn->prepare("INSERT INTO tbl_user(emp_id, usr_group,usr_name, usr_email, usr_mobile, usr_logname, usr_logpwd, usr_type, usr_access, pw_hint, branch_id, usr_status) VALUES(:emp_id, :usr_group, :usr_name, :usr_email, :usr_mobile, :usr_logname, :usr_logpwd, :usr_type, :usr_access, :pw_hint, :branch_id, :usr_status)");
 
         $login = array(
+            ':emp_id' => $update_id,	// 2026-12-25 the login was not linked to the employee
             ':usr_group' => $usr_group,
             ':usr_name' => $_REQUEST['emp_name'],
             ':usr_email' => $_REQUEST['emp_email'],
@@ -649,12 +649,7 @@ if(isset($_REQUEST['hidd_asset_id'])){
 	}
     die();
 } catch (Exception $e) {
-	fnLogError($e);
-	db_rollback($conn);
-    $str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-    $_SESSION['_msg_err'] = $str;
-    header("location:lst_employee.php");	
-
+    fnSaveFail($conn, $e, 'mst_employee_add.php?emp_id=' . (int)$_REQUEST['txtHid']);
 }
 
 
@@ -787,13 +782,13 @@ if ($_REQUEST['emp_id'] != '') {
                         	<?php csrf_fields('mst_employee_add'); ?>
                             <input type="hidden" name="emp_slno" id="emp_slno" value="<?php echo $emp_slno; ?>">
                             <input type="hidden" name="branch_code" id="branch_code" value="<?php echo $usr_group; ?>">
-                            <input type="hidden" name="hide_emp_agreement_order" value="<?php echo $obj->emp_agreement_order; ?>">
+                            <input type="hidden" name="hide_emp_agreement_order" value="<?php echo fnV($obj->emp_agreement_order); ?>">
 
-                            <input type="hidden" name="hide_emp_photo" value="<?php echo $obj->emp_photo; ?>">
-                            <input type="hidden" name="hide_emp_aadhar_copy" value="<?php echo $obj->emp_aadhar_copy; ?>">
-                            <input type="hidden" name="hide_emp_add_proof_copy" value="<?php echo $obj->emp_add_proof_copy; ?>">
-                            <input type="hidden" name="hide_emp_pan_copy" value="<?php echo $obj->emp_pan_copy; ?>">
-                            <input type="hidden" name="hide_emp_appointment_order" value="<?php echo $obj->emp_appointment_order; ?>">
+                            <input type="hidden" name="hide_emp_photo" value="<?php echo fnV($obj->emp_photo); ?>">
+                            <input type="hidden" name="hide_emp_aadhar_copy" value="<?php echo fnV($obj->emp_aadhar_copy); ?>">
+                            <input type="hidden" name="hide_emp_add_proof_copy" value="<?php echo fnV($obj->emp_add_proof_copy); ?>">
+                            <input type="hidden" name="hide_emp_pan_copy" value="<?php echo fnV($obj->emp_pan_copy); ?>">
+                            <input type="hidden" name="hide_emp_appointment_order" value="<?php echo fnV($obj->emp_appointment_order); ?>">
                             <input type="hidden" name="branch_hidd" id='branch_hidd' value="<?php echo $_SESSION['_user_branch']; ?>">
                             <fieldset>
                                 <div class="card">
@@ -860,7 +855,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                                     // ?>
                                                                 </select>
                                                                 <script>
-                                                                    document.thisForm.branch_id.value = "<?php echo $obj->branch_id; ?>";
+                                                                    document.thisForm.branch_id.value = "<?php echo fnV($obj->branch_id); ?>";
                                                                 </script>
                                                             </div>
                                                         </div>
@@ -881,12 +876,12 @@ if ($_REQUEST['emp_id'] != '') {
                                                                         document.thisForm.prefix.value = "<?php echo $prefix; ?>";
                                                                     </script>
                                                                 </span>
-                                                                <input type="text" name="emp_name" id="emp_name" class="form-control" autocomplete="off" onkeypress="return event.charCode == 46 || event.charCode > 64 && event.charCode < 91 || event.charCode > 96 && event.charCode < 123 " maxlength="75"  value="<?php echo $emp_name; ?>" />
+                                                                <input type="text" name="emp_name" id="emp_name" class="form-control" autocomplete="off" onkeypress="return event.charCode == 46 || event.charCode > 64 && event.charCode < 91 || event.charCode > 96 && event.charCode < 123 " maxlength="75"  value="<?php echo fnV($emp_name); ?>" />
                                                             </div>
                                                         </div>
                                                         <label class="col-lg-2 col-form-label">Father / Husband Name </label>
                                                         <div class="col-lg-4">
-                                                            <input type="text" name="emp_fat_hus_name" id="emp_fat_hus_name" class="form-control" maxlength="75" value="<?php echo $emp_fat_hus_name; ?>" placeholder="">
+                                                            <input type="text" name="emp_fat_hus_name" id="emp_fat_hus_name" class="form-control" maxlength="75" value="<?php echo fnV($emp_fat_hus_name); ?>" placeholder="">
                                                         </div>
                                                     </div>
                                                     <div class="form-group row pt-2">
@@ -894,7 +889,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                         <div class="col-lg-4">
                                                             <div class="input-group">
                                                                 <span class="input-group-prepend">
-                                                                    <input class=" col-lg-12 input-group-text" name="emp_code" id="emp_code" readonly maxlength="" value="<?php echo $emp_code; ?>"></input>
+                                                                    <input class=" col-lg-12 input-group-text" name="emp_code" id="emp_code" readonly maxlength="" value="<?php echo fnV($emp_code); ?>"></input>
                                                                 </span>
                                                                 <input type="" name="bio_id" id="bio_id" class="form-control" maxlength="10" value="<?php echo $bio_id ?> " />
                                                             </div>
@@ -917,7 +912,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                                     <option value="3">Others</option>
                                                                 </select>
                                                                 <script>
-                                                                    document.thisForm.emp_type.value = "<?php echo $obj->emp_type; ?>";
+                                                                    document.thisForm.emp_type.value = "<?php echo fnV($obj->emp_type); ?>";
                                                                 </script>
                                                             </div>
                                                         </div>
@@ -932,7 +927,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                                             <option value="2">Permanent</option>
                                                                         </select>
                                                                         <script>
-                                                                            document.thisForm.labour_status.value = "<?php echo $obj->labour_status; ?>";
+                                                                            document.thisForm.labour_status.value = "<?php echo fnV($obj->labour_status); ?>";
                                                                         </script>
                                                                     </div>
                                                                 </div>
@@ -949,7 +944,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                                             <option value="2">Permanent</option>
                                                                         </select>
                                                                         <script>
-                                                                            document.thisForm.staff_status.value = "<?php echo $obj->staff_status; ?>";
+                                                                            document.thisForm.staff_status.value = "<?php echo fnV($obj->staff_status); ?>";
                                                                         </script>
                                                                     </div>
                                                                 </div>
@@ -966,7 +961,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                                     <option value="2">Yes</option>
                                                                 </select>
                                                                 <script>
-                                                                    document.thisForm.emp_pf.value = "<?php echo $obj->emp_pf; ?>";
+                                                                    document.thisForm.emp_pf.value = "<?php echo fnV($obj->emp_pf); ?>";
                                                                 </script>
                                                             </div>
                                                         </div>
@@ -979,7 +974,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                                     echo $dbconn->fnFillComboFromTable_Where("labour_id", "labour_name", "mst_labour", "labour_id", " WHERE rec_del_status = 1") ?>
                                                                 </select>
                                                                 <script>
-                                                                    document.thisForm.labour_id.value = "<?php echo $obj->labour_id; ?>";
+                                                                    document.thisForm.labour_id.value = "<?php echo fnV($obj->labour_id); ?>";
                                                                 </script>
                                                             </div>
                                                         </div>
@@ -994,7 +989,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                                     echo $dbconn->fnFillComboFromTable_Where("department_id", "department_name", "mst_department", "department_id", " WHERE rec_del_status = 1 ") ?>
                                                                 </select>
                                                                 <script>
-                                                                    document.thisForm.department_id.value = "<?php echo $obj->department_id; ?>";
+                                                                    document.thisForm.department_id.value = "<?php echo fnV($obj->department_id); ?>";
                                                                 </script>
                                                             </div>
                                                         </div>
@@ -1009,7 +1004,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                                     } ?>
                                                                 </select>
                                                                 <script>
-                                                                    document.thisForm.designation_id.value = "<?php echo $obj->designation_id; ?>";
+                                                                    document.thisForm.designation_id.value = "<?php echo fnV($obj->designation_id); ?>";
                                                                 </script>
                                                             </div>
                                                         </div>
@@ -1021,7 +1016,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                                 <span class="input-group-prepend">
                                                                     <span class="input-group-text">+91</span>
                                                                 </span>
-                                                                <input onkeypress="return event.charCode >= 48 && event.charCode <= 57" type="tel" name="emp_mobile1" id="emp_mobile1" class="form-control" maxlength="10" value="<?php echo $obj->emp_mobile; ?>" />
+                                                                <input onkeypress="return event.charCode >= 48 && event.charCode <= 57" type="tel" name="emp_mobile1" id="emp_mobile1" class="form-control" maxlength="10" value="<?php echo fnV($obj->emp_mobile); ?>" />
                                                             </div>
                                                         </div>
                                                         <label class="col-lg-2 col-form-label">Mobile No. 2</label>
@@ -1030,7 +1025,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                                 <span class="input-group-prepend">
                                                                     <span class="input-group-text">+91</span>
                                                                 </span>
-                                                                <input onkeypress="return event.charCode >= 48 && event.charCode <= 57" type="tel" name="emp_mobile2" id="emp_mobile2" class="form-control" maxlength="10" value="<?php echo $obj->emp_phone; ?>" />
+                                                                <input onkeypress="return event.charCode >= 48 && event.charCode <= 57" type="tel" name="emp_mobile2" id="emp_mobile2" class="form-control" maxlength="10" value="<?php echo fnV($obj->emp_phone); ?>" />
                                                             </div>
                                                         </div>
                                                     </div>
@@ -1038,7 +1033,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                         <label class="col-lg-2 col-form-label">Email ID</label>
                                                         <div class="col-lg-4">
                                                             <div class="input-group">
-                                                                <input type="text" name="emp_email" id="emp_email" class="form-control text-lowercase" maxlength="100" autocomplete="off" value="<?php echo $obj->emp_email; ?>" />
+                                                                <input type="text" name="emp_email" id="emp_email" class="form-control text-lowercase" maxlength="100" autocomplete="off" value="<?php echo fnV($obj->emp_email); ?>" />
                                                             </div>
                                                         </div>
                                                         <label class="col-lg-2 col-form-label">Blood Group</label>
@@ -1056,7 +1051,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                                     <option value="AB-">AB-</option>
                                                                 </select>
                                                                 <script>
-                                                                    document.thisForm.emp_blood.value = "<?php echo $obj->emp_blood; ?>";
+                                                                    document.thisForm.emp_blood.value = "<?php echo fnV($obj->emp_blood); ?>";
                                                                 </script>
                                                             </div>
                                                         </div>
@@ -1068,7 +1063,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                                 echo '<a href="javascript:void(0)" onClick="window.open(\'project_img/emp_photo/' . $obj->emp_photo . '\',\'' . $obj->emp_photo . '\',\'width=700,height=505,menubar=no,status=no,scrollbars=no\')" class=\'sub\' title=\'' . $obj->emp_name . '\' >' . $obj->emp_photo . '</a>';
                                                             } ?>
                                                             <input type="file" id="emp_photo" name="emp_photo" accept="image/gif, image/jpeg, image/png" class="form" value="">
-                                                            <input type="hidden" name="hide_emp_photo" value="<?php echo $obj->emp_photo; ?>">
+                                                            <input type="hidden" name="hide_emp_photo" value="<?php echo fnV($obj->emp_photo); ?>">
                                                         </div>
                                                     </div>
                                                 </div>
@@ -1082,11 +1077,11 @@ if ($_REQUEST['emp_id'] != '') {
                                                     <div class="form-group row  pt-2">
                                                         <label class="col-lg-2 col-form-label">Address Line 1 <span class="text-mandatory"> *</span></label>
                                                         <div class="col-lg-4">
-                                                            <input type="tel" name="emp_cr_add1" id="emp_cr_add1" class="form-control" maxlength="100" value="<?php echo $obj->emp_cr_add1; ?>" />
+                                                            <input type="tel" name="emp_cr_add1" id="emp_cr_add1" class="form-control" maxlength="100" value="<?php echo fnV($obj->emp_cr_add1); ?>" />
                                                         </div>
                                                         <label class="col-lg-2 col-form-label">Address Line 2</label>
                                                         <div class="col-lg-4">
-                                                            <input type="tel" name="emp_cr_add2" id="emp_cr_add2" class="form-control" maxlength="100" value="<?php echo $obj->emp_cr_add2; ?>" />
+                                                            <input type="tel" name="emp_cr_add2" id="emp_cr_add2" class="form-control" maxlength="100" value="<?php echo fnV($obj->emp_cr_add2); ?>" />
                                                         </div>
                                                     </div>
                                                     <div class="form-group row  pt-2">
@@ -1132,7 +1127,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                         </div>
                                                         <label class="col-lg-2 col-form-label">Pincode <span class="text-mandatory"> *</span></label>
                                                         <div class="col-lg-4">
-                                                            <input onkeypress="return event.charCode >= 48 && event.charCode <= 57" type="text" name="cr_pincode" id="cr_pincode" class="form-control" maxlength="6" value="<?php echo $obj->cr_pincode; ?>" />
+                                                            <input onkeypress="return event.charCode >= 48 && event.charCode <= 57" type="text" name="cr_pincode" id="cr_pincode" class="form-control" maxlength="6" value="<?php echo fnV($obj->cr_pincode); ?>" />
                                                         </div>
                                                     </div>
                                                     <div class="row ml-0 mr-0 pt-1 pb-1" style="background-color:#f9f6f6;">
@@ -1143,11 +1138,11 @@ if ($_REQUEST['emp_id'] != '') {
                                                     <div class="form-group row  pt-2" id="pr_emp_add">
                                                         <label class="col-lg-2 col-form-label">Address Line 1 <span class="text-mandatory"> *</span></label>
                                                         <div class="col-lg-4">
-                                                            <input type="tel" name="emp_pr_add1" id="emp_pr_add1" class="form-control" maxlength="100" value="<?php echo $obj->emp_pr_add1; ?>" />
+                                                            <input type="tel" name="emp_pr_add1" id="emp_pr_add1" class="form-control" maxlength="100" value="<?php echo fnV($obj->emp_pr_add1); ?>" />
                                                         </div>
                                                         <label class="col-lg-2 col-form-label">Address Line 2</label>
                                                         <div class="col-lg-4">
-                                                            <input type="tel" name="emp_pr_add2" id="emp_pr_add2" class="form-control" maxlength="100" value="<?php echo $obj->emp_pr_add2; ?>" />
+                                                            <input type="tel" name="emp_pr_add2" id="emp_pr_add2" class="form-control" maxlength="100" value="<?php echo fnV($obj->emp_pr_add2); ?>" />
                                                         </div>
                                                     </div>
                                                     <div class="form-group row  pt-2" id="pr_emp_sd">
@@ -1190,7 +1185,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                         </div>
                                                         <label class="col-lg-2 col-form-label">Pincode <span class="text-mandatory"> *</span></label>
                                                         <div class="col-lg-4">
-                                                            <input onkeypress="return event.charCode >= 48 && event.charCode <= 57" type="tel" name="pr_pincode" id="pr_pincode" class="form-control" maxlength="6" value="<?php echo $obj->pr_pincode; ?>"" />
+                                                            <input onkeypress="return event.charCode >= 48 && event.charCode <= 57" type="tel" name="pr_pincode" id="pr_pincode" class="form-control" maxlength="6" value="<?php echo fnV($obj->pr_pincode); ?>"" />
                                                         </div>
                                                     </div>
                                                 </div>
@@ -1198,31 +1193,31 @@ if ($_REQUEST['emp_id'] != '') {
                                                             <div class="form-group row  pt-2">
                                                                 <label class="col-lg-2 col-form-label">Bank Account No. </label>
                                                                 <div class="col-lg-4">
-                                                                    <input type="text" onkeypress="return event.charCode >= 48 && event.charCode <= 57" name="bank_acc_no" id="bank_acc_no" class="form-control" maxlength="20" value="<?php echo $obj->bank_acc_no; ?>" />
+                                                                    <input type="text" onkeypress="return event.charCode >= 48 && event.charCode <= 57" name="bank_acc_no" id="bank_acc_no" class="form-control" maxlength="20" value="<?php echo fnV($obj->bank_acc_no); ?>" />
                                                                 </div>
                                                                 <label class="col-lg-2 col-form-label">Account Name</label>
                                                                 <div class="col-lg-4">
-                                                                    <input type="text" name="bank_acc_name" id="bank_acc_name" class="form-control" maxlength="100" value="<?php echo $obj->bank_acc_name; ?>" />
+                                                                    <input type="text" name="bank_acc_name" id="bank_acc_name" class="form-control" maxlength="100" value="<?php echo fnV($obj->bank_acc_name); ?>" />
                                                                 </div>
                                                             </div>
                                                             <div class="form-group row  pt-2">
                                                                 <label class="col-lg-2 col-form-label">Bank Name </label>
                                                                 <div class="col-lg-4">
-                                                                    <input type="text" name="bank_name" id="bank_name" class="form-control" maxlength="100" value="<?php echo $obj->bank_name; ?>" />
+                                                                    <input type="text" name="bank_name" id="bank_name" class="form-control" maxlength="100" value="<?php echo fnV($obj->bank_name); ?>" />
                                                                 </div>
                                                                 <label class="col-lg-2 col-form-label">Bank Branch</label>
                                                                 <div class="col-lg-4">
-                                                                    <input type="text" name="bank_branch" id="bank_branch" class="form-control" maxlength="100" value="<?php echo $obj->bank_branch; ?>" />
+                                                                    <input type="text" name="bank_branch" id="bank_branch" class="form-control" maxlength="100" value="<?php echo fnV($obj->bank_branch); ?>" />
                                                                 </div>
                                                             </div>
                                                             <div class="form-group row  pt-2">
                                                                 <label class="col-lg-2 col-form-label">IFSC Code </label>
                                                                 <div class="col-lg-4">
-                                                                    <input type="text" name="ifsc_code" id="ifsc_code" class="form-control" maxlength="15" value="<?php echo $obj->ifsc_code; ?>" />
+                                                                    <input type="text" name="ifsc_code" id="ifsc_code" class="form-control" maxlength="15" value="<?php echo fnV($obj->ifsc_code); ?>" />
                                                                 </div>
                                                                 <label class="col-lg-2 col-form-label">Branch Pincode</label>
                                                                 <div class="col-lg-4">
-                                                                    <input onkeypress="return event.charCode >= 48 && event.charCode <= 57" type="text" name="branch_pincode" id="branch_pincode" class="form-control" maxlength="6" value="<?php echo $obj->branch_pincode; ?>" />
+                                                                    <input onkeypress="return event.charCode >= 48 && event.charCode <= 57" type="text" name="branch_pincode" id="branch_pincode" class="form-control" maxlength="6" value="<?php echo fnV($obj->branch_pincode); ?>" />
                                                                 </div>
                                                             </div>
                                                         </div>
@@ -1230,7 +1225,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                             <div class="form-group row  pt-2">
                                                                 <label class="col-lg-2 col-form-label">PAN Number </label>
                                                                 <div class="col-lg-4">
-                                                                    <input type="text" name="emp_pan_no" id="emp_pan_no" class="form-control" maxlength="10" value="<?php echo $obj->emp_pan_no; ?>" />
+                                                                    <input type="text" name="emp_pan_no" id="emp_pan_no" class="form-control" maxlength="10" value="<?php echo fnV($obj->emp_pan_no); ?>" />
                                                                 </div>
                                                                 <label class="col-lg-2 col-form-label">PAN Copy </label>
                                                                 <div class="col-lg-4">
@@ -1244,7 +1239,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                                 <label class="col-lg-2 col-form-label">Aadhar No. </label>
                                                                 <div class="col-lg-4">
 
-                                                                    <input type="text" name="emp_aadhar_no" id="emp_aadhar_no" onkeypress="return event.charCode >= 48 && event.charCode <= 57" class="form-control" maxlength="12" value="<?php echo $obj->emp_aadhar_no; ?>" />
+                                                                    <input type="text" name="emp_aadhar_no" id="emp_aadhar_no" onkeypress="return event.charCode >= 48 && event.charCode <= 57" class="form-control" maxlength="12" value="<?php echo fnV($obj->emp_aadhar_no); ?>" />
                                                                 </div>
                                                                 <label class="col-lg-2 col-form-label">Aadhar Copy </label>
                                                                 <div class="col-lg-4">
@@ -1258,7 +1253,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                                 <label class="col-lg-2 col-form-label">Address Proof</label>
                                                                 <div class="col-lg-4">
 
-                                                                    <input type="text" name="emp_add_proof" id="emp_add_proof" class="form-control" maxlength="100" value="<?php echo $obj->emp_add_proof; ?>" />
+                                                                    <input type="text" name="emp_add_proof" id="emp_add_proof" class="form-control" maxlength="100" value="<?php echo fnV($obj->emp_add_proof); ?>" />
                                                                 </div>
                                                                 <label class="col-lg-2 col-form-label">Address Proof Copy</label>
                                                                 <div class="col-lg-4">
@@ -1334,17 +1329,17 @@ if ($_REQUEST['emp_id'] != '') {
                                                             <div class="form-group row  pt-2" id="sup_ch_hide">
                                                                 <label class="col-lg-2 col-form-label">Spouse Name </label>
                                                                 <div class="col-lg-4">
-                                                                    <input type="text" name="spouse_name" id="spouse_name" class="form-control" maxlength="" value="<?php echo $obj->spouse_name; ?>" />
+                                                                    <input type="text" name="spouse_name" id="spouse_name" class="form-control" maxlength="" value="<?php echo fnV($obj->spouse_name); ?>" />
                                                                 </div>
                                                                 <label class="col-lg-2 col-form-label">No of children's</label>
                                                                 <div class="col-lg-4">
-                                                                    <input type="text" onkeypress="return event.charCode >= 48 && event.charCode <= 57" name="children_no" id="children_no" class="form-control" maxlength="1" value="<?php echo $obj->children_no; ?>" />
+                                                                    <input type="text" onkeypress="return event.charCode >= 48 && event.charCode <= 57" name="children_no" id="children_no" class="form-control" maxlength="1" value="<?php echo fnV($obj->children_no); ?>" />
                                                                 </div>
                                                             </div>
                                                             <div class="form-group row  pt-2" id="sup_dob_hide">
                                                                 <label class="col-lg-2 col-form-label">Spouse Contact No.</label>
                                                                 <div class="col-lg-4">
-                                                                    <input type="text" onkeypress="return event.charCode >= 48 && event.charCode <= 57" name="spouse_cont_no" id="spouse_cont_no" class="form-control" maxlength="10" value="<?php echo $obj->spouse_cont_no; ?>" />
+                                                                    <input type="text" onkeypress="return event.charCode >= 48 && event.charCode <= 57" name="spouse_cont_no" id="spouse_cont_no" class="form-control" maxlength="10" value="<?php echo fnV($obj->spouse_cont_no); ?>" />
                                                                 </div>
                                                                 <label class="col-lg-2 col-form-label">Spouse DOB</label>
                                                                 <div class="col-lg-4">
@@ -1356,7 +1351,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                             <div class="form-group row  pt-2">
                                                                 <label class="col-lg-2 col-form-label">Date of Joining <span class="text-mandatory"> *</span></label>
                                                                 <div class="col-lg-4">
-                                                                    <input type="date" name="emp_date_join" id="emp_date_join" class="form-control " maxlength="" value="<?php echo $obj->emp_date_join; ?>" />
+                                                                    <input type="date" name="emp_date_join" id="emp_date_join" class="form-control " maxlength="" value="<?php echo fnV($obj->emp_date_join); ?>" />
                                                                 </div>
                                                                 <label class="col-lg-2 col-form-label">Login Access</label>
                                                                 <div class="col-lg-4">
@@ -1372,21 +1367,21 @@ if ($_REQUEST['emp_id'] != '') {
                                                             <div class="form-group row  pt-2" id="emp_usr_pass">
                                                                 <label class="col-lg-2 col-form-label">User Name<span class="text-mandatory"> *</span></label>
                                                                 <div class="col-lg-4">
-                                                                    <input type="text" name="emp_login_name" id="emp_login_name" class="form-control" maxlength="" value="<?php echo $obj->emp_login_name; ?>" />
+                                                                    <input type="text" name="emp_login_name" id="emp_login_name" class="form-control" maxlength="" value="<?php echo fnV($obj->emp_login_name); ?>" />
                                                                 </div>
                                                                 <label class="col-lg-2 col-form-label">Password<span class="text-mandatory"> *</span></label>
                                                                 <div class="col-lg-4">
-                                                                    <input type="password" name="emp_login_password" id="emp_login_password" class="form-control" maxlength="25" value="<?php echo $obj->emp_login_password; ?>" />
+                                                                    <input type="password" name="emp_login_password" id="emp_login_password" class="form-control" maxlength="25" value="<?php echo fnV($obj->emp_login_password); ?>" />
                                                                 </div>
                                                             </div>
                                                             <div class="form-group row  pt-2 " id="epf_no">
                                                                 <label class="col-lg-2 col-form-label">EPF No.</label>
                                                                 <div class="col-lg-4">
-                                                                    <input type="text" onkeypress="return event.charCode >= 48 && event.charCode <= 57" name="emp_epf_no" id="emp_epf_no" class="form-control" maxlength="100" value="<?php echo $obj->emp_epf_no; ?>" />
+                                                                    <input type="text" onkeypress="return event.charCode >= 48 && event.charCode <= 57" name="emp_epf_no" id="emp_epf_no" class="form-control" maxlength="100" value="<?php echo fnV($obj->emp_epf_no); ?>" />
                                                                 </div>
                                                                 <label class="col-lg-2 col-form-label">UAN No.</label>
                                                                 <div class="col-lg-4">
-                                                                    <input type="text" onkeypress="return event.charCode >= 48 && event.charCode <= 57" name="emp_uan_no" id="emp_uan_no" class="form-control" maxlength="20" value="<?php echo $obj->emp_uan_no; ?>" />
+                                                                    <input type="text" onkeypress="return event.charCode >= 48 && event.charCode <= 57" name="emp_uan_no" id="emp_uan_no" class="form-control" maxlength="20" value="<?php echo fnV($obj->emp_uan_no); ?>" />
                                                                 </div>
                                                             </div>
                                                             <div class="form-group row  pt-2">
@@ -1404,7 +1399,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                                             <?php if ($obj->emp_appointment_order != "") {
                                                                                 echo '<a href="javascript:void(0)" onClick="window.open(\'project_img/emp_appointment_order/' . $obj->emp_appointment_order . '\',\'' . $obj->emp_appointment_order . '\',\'width=700,height=505,menubar=no,status=no,scrollbars=no\')" class=\'sub\' title=\'' . $obj->emp_name . '\' >' . $obj->emp_appointment_order . '</a>';
                                                                             } ?>
-                                                                            <input type="hidden" name="hide_emp_appointment_order" value="<?php echo $obj->emp_appointment_order; ?>">
+                                                                            <input type="hidden" name="hide_emp_appointment_order" value="<?php echo fnV($obj->emp_appointment_order); ?>">
                                                                             <input type="file" accept="application/pdf,.doc,.docx" name="emp_appointment_order" id="emp_appointment_order" class="form" value="" />
                                                                         </div>
                                                                     </div>
@@ -1413,17 +1408,17 @@ if ($_REQUEST['emp_id'] != '') {
                                                             <div class="form-group row  pt-2">
                                                                 <label class="col-lg-2 col-form-label">Nominee </label>
                                                                 <div class="col-lg-4">
-                                                                    <input type="text" name="emp_nominee" id="emp_nominee" class="form-control" maxlength="100" value="<?php echo $obj->emp_nominee; ?>" />
+                                                                    <input type="text" name="emp_nominee" id="emp_nominee" class="form-control" maxlength="100" value="<?php echo fnV($obj->emp_nominee); ?>" />
                                                                 </div>
                                                                 <label class="col-lg-2 col-form-label">Relation</label>
                                                                 <div class="col-lg-4">
-                                                                    <input type="text" name="emp_nominee_relation" id="emp_nominee_relation" class="form-control" maxlength="20" value="<?php echo $obj->emp_nominee_relation; ?>" />
+                                                                    <input type="text" name="emp_nominee_relation" id="emp_nominee_relation" class="form-control" maxlength="20" value="<?php echo fnV($obj->emp_nominee_relation); ?>" />
                                                                 </div>
                                                             </div>
                                                             <div class="form-group row  pt-2">
                                                                 <label class="col-lg-2 col-form-label">Advance Balance </label>
                                                                 <div class="col-lg-4">
-                                                                    <input type="text" name="emp_advance_bal" id="emp_advance_bal" class="form-control" maxlength="100" value="<?php echo $obj->emp_advance_bal; ?>" />
+                                                                    <input type="text" name="emp_advance_bal" id="emp_advance_bal" class="form-control" maxlength="100" value="<?php echo fnV($obj->emp_advance_bal); ?>" />
                                                                 </div>
                                                             </div>
                                                         </div>
@@ -1437,7 +1432,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                                         echo $dbconn->fnFillComboFromTable_Where("asset_id", "asset_name", "mst_company_asset", "asset_id", " WHERE asset_status = 1") ?>
                                                                     </select>
                                                                     <script>
-                                                                        document.thisForm.asset_id.value = "<?php echo $obj->asset_id; ?>";
+                                                                        document.thisForm.asset_id.value = "<?php echo fnV($obj->asset_id); ?>";
                                                                     </script>
                                                                 </div>
                                                                 <label class="col-lg-2 col-form-label">Issue Date<span class="text-mandatory"> *</span></label>
@@ -1448,11 +1443,11 @@ if ($_REQUEST['emp_id'] != '') {
                                                             <div class="form-group row  pt-2">
                                                                 <label class="col-lg-2 col-form-label">Quantity<span class="text-mandatory"> *</span></label>
                                                                 <div class="col-lg-4">
-                                                                    <input type="text" onkeypress="return event.charCode >= 48 && event.charCode <= 57" name="asset_qty" id="asset_qty" class="form-control" maxlength="10" value="<?php echo $obj->asset_qty; ?>" />
+                                                                    <input type="text" onkeypress="return event.charCode >= 48 && event.charCode <= 57" name="asset_qty" id="asset_qty" class="form-control" maxlength="10" value="<?php echo fnV($obj->asset_qty); ?>" />
                                                                 </div>
                                                                 <label class="col-lg-2 col-form-label">Value <span class="text-mandatory"> *</span></label>
                                                                 <div class="col-lg-4">
-                                                                    <input type="text" onkeypress="return event.charCode >= 48 && event.charCode <= 57" name="asset_value" id="asset_value" class="form-control" maxlength="10" value="<?php echo $obj->asset_qty; ?>" />
+                                                                    <input type="text" onkeypress="return event.charCode >= 48 && event.charCode <= 57" name="asset_value" id="asset_value" class="form-control" maxlength="10" value="<?php echo fnV($obj->asset_qty); ?>" />
                                                                 </div>
                                                             </div>
                                                             <div class="form-group row  pt-2" id="sim_mobile">
@@ -1515,7 +1510,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                             <div class="form-group row  pt-2">
                                                                 <label class="col-lg-2 col-form-label">Ledger Name </label>
                                                                 <div class="col-lg-4">
-                                                                    <input type="text" name="ledger_name" id="ledger_name" placeholder="Ledger Name" class="form-control" maxlength="100" value="<?php echo $ledger_name; ?>" />
+                                                                    <input type="text" name="ledger_name" id="ledger_name" placeholder="Ledger Name" class="form-control" maxlength="100" value="<?php echo fnV($ledger_name); ?>" />
                                                                 </div>
                                                                 <label class="col-lg-2 col-form-label">Under Group</label>
                                                                 <div class="col-lg-4">
@@ -1532,7 +1527,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                             <div class="form-group row  pt-2">
                                                                 <label class="col-lg-2 col-form-label">Credit Days </label>
                                                                 <div class="col-lg-4">
-                                                                    <input type="text" onkeypress="return event.charCode >= 48 && event.charCode <= 57" maxlength="4" name="emp_credit_days" id="emp_credit_days" class="form-control" maxlength="3" value="<?php echo $obj->emp_credit_days; ?>" />
+                                                                    <input type="text" onkeypress="return event.charCode >= 48 && event.charCode <= 57" maxlength="4" name="emp_credit_days" id="emp_credit_days" class="form-control" maxlength="3" value="<?php echo fnV($obj->emp_credit_days); ?>" />
                                                                 </div>
                                                                 <label class="col-lg-2 col-form-label">Pay Mode</label>
                                                                 <div class="col-lg-4">
@@ -1544,7 +1539,7 @@ if ($_REQUEST['emp_id'] != '') {
                                                                         <option value="IMPS">IMPS</option>
                                                                     </select>
                                                                     <script>
-                                                                        document.thisForm.emp_pay_mode.value = "<?php echo $obj->emp_pay_mode; ?>";
+                                                                        document.thisForm.emp_pay_mode.value = "<?php echo fnV($obj->emp_pay_mode); ?>";
                                                                     </script>
                                                                 </div>
                                                             </div>
@@ -1576,9 +1571,9 @@ if ($_REQUEST['emp_id'] != '') {
                                                         <?php if ($_REQUEST["emp_id"] != '') { ?>
                                                             <INPUT class="btn btn-info" onclick="return fnValidate();"  type="submit" name="UPDATE" id="UPDATE" value="UPDATE">
                                                             <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onclick="javascript:history.go(-1);">
-                                                            <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['emp_id']; ?>">
-                                                            <input type="hidden" name="labourhid" id="labourhid" value="<?php echo $obj->emp_type;?>">
-                                                            <input type="hidden" name="staffhid" id="staffhid" value="<?php echo $obj->emp_type;?>">
+                                                            <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['emp_id']); ?>">
+                                                            <input type="hidden" name="labourhid" id="labourhid" value="<?php echo fnV($obj->emp_type); ?>">
+                                                            <input type="hidden" name="staffhid" id="staffhid" value="<?php echo fnV($obj->emp_type); ?>">
                                                         <?php } else { ?>
                                                             <INPUT class="btn btn-custom " type="submit" id="SAVE" name="SAVE" value="Save">
                                                             <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel"  onclick="window.location ='lst_employee.php';" >

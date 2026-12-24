@@ -16,8 +16,8 @@ $dbconn = new dbhandler();
 // 2026-10-07 posted row counts via fnRowCount() - count() on a single value is fatal on php 8; package picker renamed so it cannot override the rows
 
 /* ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL); */
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL); */
 
 // 2026-12-24 Draft, Update and Save Invoice go through fnInvoiceSave() (inc/common/invoice.php): items, prices and customer come from the
 // DC and its sales order, own branch, edit lock once saved, same-time edit warning, one save at a time, amounts worked out on the server
@@ -120,7 +120,7 @@ if (isset($_REQUEST['inv_id'])) {
                         <form name='thisForm' id="validate" class="form-horizontal" method='post' action="dc_invoice.php" onSubmit="return fnValidate();" enctype="multipart/form-data">
                         	<?php csrf_fields('dc_invoice'); ?>
                         	<?php fnEditStampField($conn, 'INVOICE', isset($_REQUEST['inv_id']) ? $_REQUEST['inv_id'] : 0); ?>
-                            <input type="hidden" name="dc_id" id="dc_id" value="<?php echo $_REQUEST['dc_id']; ?>">
+                            <input type="hidden" name="dc_id" id="dc_id" value="<?php echo fnV($_REQUEST['dc_id']); ?>">
                             <input type="hidden" name="so_id" id="so_id" value="<?php echo $so_id; ?>">
                             <fieldset>
                                 <div class="card">
@@ -137,7 +137,7 @@ if (isset($_REQUEST['inv_id'])) {
                                     <div class="card-body">
                                         <div class="form-group">
                                             <div class="row">
-                                                <input type="hidden" name="inv_no" id="inv_no" class="form-control" value="<?php echo $inv_no; ?>" />
+                                                <input type="hidden" name="inv_no" id="inv_no" class="form-control" value="<?php echo fnV($inv_no); ?>" />
                                                 <label class="col-lg-1 col-form-label">Customer <span class="text-mandatory"> *</span></label>
                                                 <div class="col-lg-3">
                                                     <select name="supp_id" id="supp_id" data-placeholder="Choose a Customer.." class="form-control select-search">
@@ -185,7 +185,7 @@ if (isset($_REQUEST['inv_id'])) {
                                                 </div>
                                                 <label class="col-lg-1 col-form-label">Transport Charges <span class="text-mandatory"> *</span></label>
                                                 <div class="col-lg-3">
-                                                    <input type="text" name="inv_trans_charge" id="inv_trans_charge" class="form-control number_only_dot" maxlength="7" placeholder="Transport Charges" value="<?php echo $obj->inv_trans_charge; ?>" />
+                                                    <input type="text" name="inv_trans_charge" id="inv_trans_charge" class="form-control number_only_dot" maxlength="7" placeholder="Transport Charges" value="<?php echo fnV($obj->inv_trans_charge); ?>" />
                                                 </div>
                                             </div>
                                             
@@ -547,7 +547,7 @@ if (isset($_REQUEST['inv_id'])) {
                                         <INPUT class="btn btn-custom mr-2" type="submit" name="SAVE" value="Draft">
                                         <INPUT class="btn btn-light mr-2" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
                                     <?php }else{?>
-                                        <input type="hidden" name="txtHid" value="<?php echo $_REQUEST['inv_id']; ?>">
+                                        <input type="hidden" name="txtHid" value="<?php echo fnV($_REQUEST['inv_id']); ?>">
                                         <INPUT class="btn btn-custom mr-2" type="submit" name="UPDATE" value="Update">
                                         <INPUT class="btn btn-success mr-2" type="submit" name="FINALIZE" value="Save Invoice">
                                         <INPUT class="btn btn-light mr-2" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">

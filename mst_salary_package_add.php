@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/hr_pay.php");
 require_once("inc/common/css-js.php");
 
 // 2026-10-01 csrf + form token guard, transaction rollback, errors logged
@@ -31,16 +32,10 @@ if (isset($_POST['SAVE'])) {
 		csrf_fail('lst_salary_package.php');
 	}
 
-     $mst_exist = $dbconn->GetSingleReconrd("mst_salary_setting","sal_package_name","rec_del_status = 1 AND sal_period = $_REQUEST[sal_period]  AND sal_package_name",$_REQUEST['sal_package_name']);
-			
-    if($mst_exist != ""){
-        $_SESSION['_msg_err'] = "Salary Package Name Already Exist..!";
-        header("location:lst_salary_package.php");
-        die();
-    }
 
     try {
     	db_begin($conn);
+        fnHrPackageCheck($conn, 0);	// 2026-12-25
         $stmt = null;
         $stmt = $conn->prepare("INSERT INTO mst_salary_setting (sal_package_name, sal_type, sal_period, sal_basic, sal_da, sal_hra,sal_convey, sal_pf, sal_cca, created_by,created_dtm) VALUES (:sal_package_name, :sal_type, :sal_period, :sal_basic, :sal_da, :sal_hra, :sal_convey,:sal_pf, :sal_cca, :created_by,:created_dtm)");
 
@@ -62,10 +57,7 @@ if (isset($_POST['SAVE'])) {
         $_SESSION['_msg'] = "Salary Package succesfully saved..!";
     	db_commit($conn);
     } catch (Exception $e) {
-    	db_rollback($conn);
-    	fnLogError($e);
-        $str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-        $_SESSION['_msg_err'] = $str;
+        fnSaveFail($conn, $e, 'lst_salary_package.php');
     }
 
     header("location:lst_salary_package.php");
@@ -76,18 +68,12 @@ if (isset($_POST['UPDATE'])) {
 	if (!csrf_check('mst_salary_package_add')) {
 		csrf_fail('lst_salary_package.php');
 	}
-    $update_id = $_REQUEST['txtHid'];
+    $update_id = (int)$_REQUEST['txtHid'];
 
-     $mst_exist = $dbconn->GetSingleReconrd("mst_salary_setting", "sal_id", "sal_id <> " . $update_id . " AND rec_del_status = 1  AND sal_period = $_REQUEST[sal_period] AND sal_package_name",$_REQUEST['sal_package_name']);
-
-    if ($mst_exist != "") {
-        $_SESSION['_msg_err'] = "Salary Package Name Already Exist..!";
-        header("location:lst_salary_package.php");
-        die();
-    }
 
     try {
     	db_begin($conn);
+        fnHrPackageCheck($conn, $update_id);	// 2026-12-25
         $stmt = null;
 
         $stmt = $conn->prepare("UPDATE  mst_salary_setting SET sal_package_name = :sal_package_name, sal_type= :sal_type, sal_period=:sal_period, sal_basic= :sal_basic, sal_da=:sal_da, sal_hra=:sal_hra, sal_convey = :sal_convey, sal_pf= :sal_pf, modify_by = :modify_by, modify_dtm = :modify_dtm
@@ -113,10 +99,7 @@ if (isset($_POST['UPDATE'])) {
         $_SESSION['_msg'] = "Salary Package succesfully Updated..!";
     	db_commit($conn);
     } catch (Exception $e) {
-    	db_rollback($conn);
-    	fnLogError($e);
-        $str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-        $_SESSION['_msg_err'] = $str;
+        fnSaveFail($conn, $e, 'lst_salary_package.php');
     }
 
     header("location:lst_salary_package.php");
@@ -210,7 +193,7 @@ if (isset($_REQUEST['sal_id'])) {
                                         <div class="form-group row p-2">
                                             <label class="col-lg-2 col-form-label"><b>Salary Package <span class="text-mandatory">*</span></b></label>
                                             <div class="col-lg-4">
-                                                <input type="text" class="form-control" name="sal_package_name" id="sal_package_name" onkeypress='return event.charCode >= 48 && event.charCode <= 57' maxlength="10" value="<?php echo $obj->sal_package_name; ?>" />
+                                                <input type="text" class="form-control" name="sal_package_name" id="sal_package_name" onkeypress='return event.charCode >= 48 && event.charCode <= 57' maxlength="10" value="<?php echo fnV($obj->sal_package_name); ?>" />
                                             </div>
                                             <label class="col-lg-2 col-form-label"><b>CTC Per Day / Month<span class="text-mandatory"> *</span></b></label>
                                             <div class="col-lg-4">
@@ -220,7 +203,7 @@ if (isset($_REQUEST['sal_id'])) {
                                                     <option value="2">Per Month</option>
                                                 </select>
                                                 <script>
-                                                    document.thisform.sal_period.value = "<?php echo $obj->sal_period; ?>";
+                                                    document.thisform.sal_period.value = "<?php echo fnV($obj->sal_period); ?>";
                                                 </script>
                                             </div>
                                         </div>
@@ -280,7 +263,7 @@ if (isset($_REQUEST['sal_id'])) {
                                         <?php if ($_REQUEST["sal_id"] != '') { ?>
                                             <INPUT class="btn btn-info" type="submit" name="UPDATE" id="submit" value="Update">
                                             <INPUT class="btn btn-light" type="button" name="Cancel" onclick="javascript:history.go(-1);" value="Cancel" >
-                                            <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['sal_id']; ?>">
+                                            <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['sal_id']); ?>">
                                         <?php } else { ?>
                                             <INPUT class="btn btn-custom" type="submit" name="SAVE" id="submit" value="Save">
                                             <INPUT class="btn btn-light" type="button" onclick="window.location='lst_salary_package.php';" name="Cancel" value="Cancel" >

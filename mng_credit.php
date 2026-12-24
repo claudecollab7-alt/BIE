@@ -414,8 +414,8 @@ if ($get->inv_dc_date != "0000-00-00" && $get->inv_dc_date != "") {
                                         <legend class="font-weight-semibold pb-0 mb-2"><span class="po_title" id="po_title"><?php echo $inv_refno; ?></span></legend>
                                         <div class="form-group">
                                             <div class="row">
-                                                <input type="hidden" name="inv_no" id="inv_no" class="form-control" value="<?php echo $inv_no; ?>" />
-                                                <input type="hidden" name="invo_id" id="invo_id" class="form-control" value="<?php echo $_REQUEST['inv_id']; ?>" />
+                                                <input type="hidden" name="inv_no" id="inv_no" class="form-control" value="<?php echo fnV($inv_no); ?>" />
+                                                <input type="hidden" name="invo_id" id="invo_id" class="form-control" value="<?php echo fnV($_REQUEST['inv_id']); ?>" />
                                                 <div class="col-md-6">
                                                     <p> <b> Customer : </b><?php echo $dbconn->GetSingleReconrd("mst_supplier_new", "supp_name", "supp_id", $get->supp_id); ?></p>
                                                     <p><b> Customer Branch / Delivery Address : </b> <?php echo $dbconn->GetSingleReconrd("mst_supplier_new", "delivery_add1", "supp_id", $get->supp_id); ?></p>
@@ -432,7 +432,7 @@ if ($get->inv_dc_date != "0000-00-00" && $get->inv_dc_date != "") {
                                                 </div>
                                             </div>
                                             <div class="row" style="background-color: aliceblue;font-size: 16px;  text-align: center;">
-                                                <input type="hidden" name="inv_no" id="inv_no" class="" value="<?php echo $inv_no; ?>" />
+                                                <input type="hidden" name="inv_no" id="inv_no" class="" value="<?php echo fnV($inv_no); ?>" />
                                                 <div class="col-md-4">
                                                     <p> <b> Net Amount : &#8377; <span style="color:blue"><?php echo $get->inv_tot_value; ?></span></b></p>
                                                 </div>
@@ -642,7 +642,7 @@ if ($get->inv_dc_date != "0000-00-00" && $get->inv_dc_date != "") {
                                             <INPUT class="btn btn-primary mr-2" type="submit" name="UPDATE" value="SAVE" onclick="return fnValidate2();">
 
                                             <INPUT class="btn btn-light" type="button" name="Cancel" value="Cancel" onClick="javascript:window.location.href='invoice_list.php'">
-                                            <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['inv_id']; ?>">
+                                            <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['inv_id']); ?>">
                                         <?php }  ?>
                                     <?php
 

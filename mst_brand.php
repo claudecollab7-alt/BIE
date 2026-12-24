@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/master.php");	// 2026-12-25 must fields and same name / code checked on the server
 
 isAdmin();
 
@@ -13,9 +14,9 @@ $dbconn= new dbhandler();
 // 2026-10-01 csrf + form token guard, transaction rollback, errors logged
 // 2026-10-23 Items column (items mapped); delete only when no item uses it
 
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
 
 
 if (isset($_POST['SAVE']))
@@ -27,13 +28,9 @@ if (isset($_POST['SAVE']))
 	try
 	{
 		db_begin($conn);
-		$is_exist = $dbconn->GetSingleReconrd("mst_brand","brand_id",
-					"(brand_name = '".$_REQUEST['brand_name']."' OR brand_code = '".$_REQUEST['brand_code']."') AND brand_status ",1);
-				
-		if($is_exist != ""){
-			$_SESSION['_msg_err'] = "brand Name / Code  already exist..!";
-			header("location:mst_brand.php");	
-			die();
+		$bad = fnMasterError($conn, 'mst_brand', 'brand_id', 'brand_status', 0, array('brand_name' => array('Brand Name', $_REQUEST['brand_name']), 'brand_code' => array('Brand Code', $_REQUEST['brand_code'])));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_brand.php');
 		}
 	
 	
@@ -41,8 +38,8 @@ if (isset($_POST['SAVE']))
 		$stmt = $conn->prepare("INSERT INTO mst_brand (brand_name, brand_code, brand_status, created_by, created_dtm) VALUES 
 											(:brand_name, :brand_code, '1', :created_by, :created_dtm)");		
 		$data = array(				
-			':brand_name' => ucwords($_REQUEST['brand_name']),
-			':brand_code' => strtoupper($_REQUEST['brand_code']),
+			':brand_name' => ucwords(trim($_REQUEST['brand_name'])),
+			':brand_code' => strtoupper(trim($_REQUEST['brand_code'])),
 			':created_by' => $_SESSION['_user_id'],
 			':created_dtm' => date('Y-m-d H:i:s')
 		);
@@ -69,18 +66,14 @@ if (isset($_POST['UPDATE']))
 		csrf_fail('mst_brand.php');
 	}
 	
-	$update_id = $_REQUEST['txtHid'];		
+	$update_id = (int)$_REQUEST['txtHid'];		
 	
 	try
 	{
 		db_begin($conn);
-		$mst_exist = $dbconn->GetSingleReconrd("mst_brand","brand_id","brand_id <> ".$update_id." AND 
-					 brand_name ='".$_REQUEST['brand_name']."' AND brand_status", 1);
-	
-		if($mst_exist != ""){
-			$_SESSION['_msg_err'] = "Brand Already Exist..!";
-			header("location:mst_brand.php");	
-			die();
+		$bad = fnMasterError($conn, 'mst_brand', 'brand_id', 'brand_status', $update_id, array('brand_name' => array('Brand Name', $_REQUEST['brand_name']), 'brand_code' => array('Brand Code', $_REQUEST['brand_code'])));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_brand.php');
 		}
 	
 		$stmt = null;				
@@ -90,14 +83,13 @@ if (isset($_POST['UPDATE']))
 				WHERE brand_id = :brand_id");		
 		$data = array(				
 			':brand_id' => $update_id,
-			':brand_name' => ucwords($_REQUEST['brand_name']),
-			':brand_code' => strtoupper($_REQUEST['brand_code']),
+			':brand_name' => ucwords(trim($_REQUEST['brand_name'])),
+			':brand_code' => strtoupper(trim($_REQUEST['brand_code'])),
 			':modify_by' => $_SESSION['_user_id'],
 			':modify_dtm' => date('Y-m-d H:i:s')			
 		);
 		
 		$stmt->execute($data);
-		echo $stmt->fullQuery;
 		
 		$_SESSION['_msg'] = "Brand succesfully Updated..!";
 		db_commit($conn);
@@ -300,14 +292,14 @@ if (isset($_REQUEST['brand_id']) && $_REQUEST['brand_id'] != "")
 													<label class="col-lg-3 col-form-label">Brand Name <span class="text-mandatory">*</span></label>
 													<div class="col-lg-9">
 														<input type="text" class="form-control text-capitalize alpha_only" id="brand_name" name="brand_name" maxlength="75"  
-														value="<?php echo $brand_name; ?>">
+														value="<?php echo fnV($brand_name); ?>">
 													</div>
 												</div>
 												<div class="form-group row">
 													<label class="col-lg-3 col-form-label">Brand Code <span class="text-mandatory">*</span></label>
 													<div class="col-lg-9">
 														<input type="text" class="form-control text-uppercase" id="brand_code" name="brand_code" maxlength="4"
-														value="<?php echo $brand_code; ?>">
+														value="<?php echo fnV($brand_code); ?>">
 													</div>
 												</div>														
 											</fieldset>
@@ -318,7 +310,7 @@ if (isset($_REQUEST['brand_id']) && $_REQUEST['brand_id'] != "")
 									<?php if(isset($_REQUEST["id"]) && $_REQUEST["brand_id"]!='')  { ?>
 										  <INPUT class="btn btn-custom" type="submit" name="UPDATE" value="Update">
 										  <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
-										  <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['brand_id'];?>">
+										  <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['brand_id']); ?>">
 									<?php }else{ ?>
 										  <INPUT class="btn btn-custom" type="submit" name="SAVE" value="Save">
 										  <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">

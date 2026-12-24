@@ -323,7 +323,7 @@ $dbconn = new dbhandler();
                                             echo $dbconn->fnFillComboFromTable_Where("brand_id", "brand_name", "mst_brand", "brand_id", " WHERE brand_status = '1'") ?>
                                         </select>
                                         <script>
-                                            document.getElementById('searchByBrand').value = "<?php echo $_REQUEST['searchByBrand']; ?>";
+                                            document.getElementById('searchByBrand').value = "<?php echo fnV($_REQUEST['searchByBrand']); ?>";
                                         </script>
                                     </div>
                                     <div class="col-md-4">

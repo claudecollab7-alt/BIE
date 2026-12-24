@@ -19,7 +19,7 @@ $state_name =$_POST['state_name'];
 
 $state_name = $_POST["state_name"];
 		$stmt = null;
-		$stmt = $conn->prepare("SELECT * FROM mst_district WHERE district_status = '1' AND state_id = ".$state_name." ORDER BY district_name");
+		$stmt = $conn->prepare("SELECT * FROM mst_district WHERE district_status = '1' AND state_id = ".(int)$state_name." ORDER BY district_name");
 		$stmt->execute();
 		$string = "";
 		$string .= "" . "~" . "--Select District--" . "#";

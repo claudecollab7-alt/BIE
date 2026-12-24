@@ -162,7 +162,7 @@ else
 
                                             <div class="form-group col-md-2">
                                                 <label>Search</label>
-                                                <input type="text" class="form-control" placeholder="Ref No. / Customer Name" name='keyword' id='keyword' autocomplete="off" value="<?php echo $_REQUEST['keyword']; ?>">
+                                                <input type="text" class="form-control" placeholder="Ref No. / Customer Name" name='keyword' id='keyword' autocomplete="off" value="<?php echo fnV($_REQUEST['keyword']); ?>">
                                             </div>
 
                                             <div class="form-group col-md-2">
@@ -187,7 +187,7 @@ else
 
                                                 </select>
                                                 <script>
-                                                    document.thisForm.sch_by.value = "<?php echo $_REQUEST['sch_by']; ?>";
+                                                    document.thisForm.sch_by.value = "<?php echo fnV($_REQUEST['sch_by']); ?>";
                                                 </script>
                                             </div>
 
@@ -203,13 +203,13 @@ else
                                     if (isset($_REQUEST['Report'])) {
 
                                         if ($_REQUEST['keyword'] != '')
-                                            $keyword = " | " . $_REQUEST['keyword'];
+                                            $keyword = " | " . fnV($_REQUEST['keyword']);
                                         else
                                             $keyword = '';
 
 
                                         if ($_REQUEST['keyword1'] != '')
-                                            $keyword1 = " | " . $_REQUEST['keyword1'];
+                                            $keyword1 = " | " . fnV($_REQUEST['keyword1']);
                                         else
                                             $keyword1 = '';
 
@@ -351,6 +351,8 @@ else
                                                 else{
                                                     $status = '';
                                                 }
+                                                // 2026-12-25 the filter asks the same as the status shown (some were under Pending and Partial, or under the wrong one)
+                                                $stage = $so_qty == $dc_qty && $count_dc_ids == $count_inv_ids ? 2 : ($dc_ids == '' || $inv_ids == '' ? 1 : 4);
                                                 if ($_REQUEST['sch_by'] != "" && $_REQUEST['sch_by'] == 2) {
                                                     //echo '~~' . $inv_stat;
                                                     if($so_qty == $dc_qty && $count_dc_ids == $count_inv_ids){
@@ -437,7 +439,7 @@ else
                                                 
                                                 else if ($_REQUEST['sch_by'] != "" && $_REQUEST['sch_by'] == 4) {
                                                     //echo '~~' . $inv_stat;
-                                                    if($so_qty != $dc_qty || $count_dc_ids != $count_inv_ids){
+                                                    if($stage == 4){
                                                     //if ($inv_stat != 1) {
                                                         $dc_nos = "";
                                                         $dc_ids = $dbconn->MapValue($m_dc_nos, $obj->so_id, null);
@@ -451,7 +453,7 @@ else
                                                                 $dc_nos .=  '<a target="_blank" href="dc_print.php?dc_id=' . $ind_dc_dets[0] . '"><b>' . $ind_dc_dets[1] .  "</b></a> (".$dc_date."),<br>";
                                                             }
                                                         }
-                                                        if($dc_nos != ''){
+                                                        {
 
 
                                                             $item_total = $dbconn->MapValue($m_item_total, $obj->so_id_new, null);
@@ -524,7 +526,7 @@ else
                                                     $status = '<span class="badge bg-warning"> Pending</span>';
 
                                                     //echo '~~' . $inv_stat;
-                                                    if($so_qty != $dc_qty || $count_dc_ids != $count_inv_ids){
+                                                    if($stage == 1){
                                                         
                                                     //if ($inv_stat != 1) {
                                                         $dc_nos = "";
@@ -540,7 +542,7 @@ else
                                                                 $dc_nos .=  '<a target="_blank" href="dc_print.php?dc_id=' . $ind_dc_dets[0] . '"><b>' . $ind_dc_dets[1] .  "</b></a> (".$dc_date."),<br>";
                                                             }
                                                         }
-                                                        if($dc_nos == '' || $inv_dets == ''){
+                                                        {
 
 
                                                             $item_total = $dbconn->MapValue($m_item_total, $obj->so_id_new, null);

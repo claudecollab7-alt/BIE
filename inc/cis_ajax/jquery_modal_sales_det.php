@@ -41,7 +41,7 @@ $sales .= '<div class=" pb-2 pt-2" style="">
 <div class=" row" id="">
 		<label class="col-lg-7" style="text-align: left;"><h6><b>Customer : </b><b style="color:blue;">' . $supplier . '</b></h6></label>
 
-		<label class="col-lg-5" style="text-align:right;"><h6><b>SO Amt :</b><b style="color:red;" >'.(number_format($inv_netamt, 2)) .'</b></h6></label>
+		<label class="col-lg-5" style="text-align:right;"><h6><b>SO Amt :</b><b style="color:red;" >'.(number_format((float)$inv_netamt, 2)) .'</b></h6></label>
 	</div>									
 		
 			<div class=" pb-3 pt-2">

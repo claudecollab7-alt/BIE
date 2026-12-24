@@ -15,6 +15,13 @@
 		?>
 
 
+		// 2026-12-25 a refused delete says why (some pages only loaded again)
+		$(document).ajaxError(function(e, x, s) {
+			if (s.url && s.url.indexOf('jquery_delete_records') >= 0 && !s.error && x.responseText) {
+				alert(x.responseText);
+			}
+		});
+
 		$(document).ready(function() {
 			$('#branch_id_login').change(function() {
 				var selectedBranch = $(this).val();

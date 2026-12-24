@@ -537,7 +537,7 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 										<legend class="font-weight-semibold pb-0 mb-2"><span class="po_title">PO<?php echo $po_no; ?></span></legend>
 										<div class="form-group">
 											<div class="row">
-												<input type="hidden" name="po_no" id="po_no" class="form-control" value="<?php echo $po_no; ?>" />
+												<input type="hidden" name="po_no" id="po_no" class="form-control" value="<?php echo fnV($po_no); ?>" />
 												<label class="col-lg-1 col-form-label">Supplier <span class="text-mandatory"> *</span></label>
 												<div class="col-lg-3">
 													
@@ -830,7 +830,7 @@ if (isset($_REQUEST['po_id']) && $_REQUEST['po_id'] != "") {
 													<INPUT class="btn btn-success mr-2" type="submit" name="FINALIZE" value="Send for Approval" onclick="return fnValidate();">
 
 													<INPUT class="btn btn-light" type="button" name="Cancel" value="Cancel" onClick="javascript:window.location.href='lst_direct_po.php'">
-													<input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['po_id']; ?>">
+													<input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['po_id']); ?>">
 												<?php } else { ?>
 													<INPUT class="btn btn-primary mr-2" type="submit" name="Draft" id="Draft" value="Draft" onclick="return fnValidate2();">
 													<INPUT class="btn btn-success mr-2" type="submit" name="FINALIZE" value="Send for Approval" onclick="return fnValidate();">

@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/save_guard.php");
 require_once("inc/common/css-js.php");
 
 
@@ -17,9 +18,9 @@ $dbconn = new dbhandler();
 // 2026-10-01 csrf + form token guard, transaction rollback, errors logged
 // 2026-10-06 punch check read on $conn - it saw rows already deleted above, so a re-import dropped them for good
 
-    ini_set('display_errors', '1');
-    ini_set('display_startup_errors', '1');
-    error_reporting(E_ALL);
+    // ini_set('display_errors', '1');
+    // ini_set('display_startup_errors', '1');
+    // error_reporting(E_ALL);
 
 if (isset($_POST['IMPORT'])) {
 	if (!csrf_check('import_attendance')) {
@@ -35,6 +36,9 @@ if (isset($_POST['IMPORT'])) {
         if ($_FILES['imp_att_file']['name'] != "") {
             $ext = pathinfo($_FILES['imp_att_file']['name'], PATHINFO_EXTENSION);
             $customfilename = ($file_pre . '_attendance_sheet.') . $ext;
+            if (strtolower($ext) != 'xls') {	// 2026-12-25 anything else was taken and nothing imported, without a word
+                throw new SaveRefused('Please choose the .xls file of the attendance machine..!');
+            }
             $_REQUEST['imp_att_file'] = post_img($customfilename, $_FILES['imp_att_file']['tmp_name'], "project_img/import_atten/");
         }
 
@@ -43,6 +47,7 @@ if (isset($_POST['IMPORT'])) {
         $data = new Spreadsheet_Excel_Reader();
         $data->read($fileName);
 		$cnt = 0;
+		$skipped = 0;
 
         for ($i = 2; $i <= $data->sheets[0]['numRows']; $i++) {
 
@@ -471,13 +476,11 @@ if (isset($_POST['IMPORT'])) {
                 $update_attn->execute($check_data);
             }
         }
-        $_SESSION['_msg'] = "Attendance imported successfully";
+        // 2026-12-25 says how many lines came in
+        $_SESSION['_msg'] = "Attendance imported successfully, " . $cnt . " lines" . ($skipped > 0 ? " (" . $skipped . " lines without a number or a time were left out)" : "");
     	db_commit($conn);
     } catch (Exception $e) {
-    	db_rollback($conn);
-    	fnLogError($e);
-        echo $str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-        $_SESSION['_msg_err'] = $str;
+        fnSaveFail($conn, $e, 'import_attendance.php');
     }
     header("location:attendance_new.php");
     die();

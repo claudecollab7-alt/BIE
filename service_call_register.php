@@ -48,7 +48,14 @@ function fnScPostedCall($conn)
 	$f['enq_gst'] = strtoupper($f['enq_gst']);
 	$f['enq_pan'] = strtoupper($f['enq_pan']);
 	$f['customer_address'] = trim($f['enq_add1'] . ' ' . $f['enq_add2']);
-	$f['sc_date'] = date('Y-m-d', strtotime($r['sc_date']));
+	$t = strtotime($r['sc_date']);
+	$f['sc_date'] = $t ? date('Y-m-d', $t) : '';
+	if ($f['sc_date'] < '2020-01-01' || $f['sc_date'] > date('Y-m-d')) {	// 2026-12-25
+		throw new Exception("Please enter the Date of the call, not after today..!");
+	}
+	if (strlen(preg_replace('/\D/', '', $f['mobile_no'])) < 10) {
+		throw new Exception("Mobile No. must have at least 10 digits..!");
+	}
 	$f['supp_id'] = $supp_id;
 	$f['service_charge_type'] = $charge;
 	$f['received_amount'] = $amount === '' ? 0 : (float)$amount;
@@ -69,6 +76,7 @@ if (isset($_POST['SAVE']) || isset($_POST['UPDATE'])) {
 		csrf_fail($back);
 	}
 	try {
+		fnSaveLock($conn, 'service_call');	// 2026-12-25 one save at a time (call no., new customer), same-time edit warning
 		db_begin($conn);
 		$f = fnScPostedCall($conn);
 		$complaints = fnScPostedComplaints($conn, $update_id);
@@ -80,6 +88,7 @@ if (isset($_POST['SAVE']) || isset($_POST['UPDATE'])) {
 			if ($saved->sc_verify_status == 1) {
 				throw new Exception("The call is sent for approval - it can't be changed..!");
 			}
+			fnEditStampCheck($conn, 'SC', $update_id);
 			// the number is kept; a change of state gives the next number of the new state
 			$f['sc_no'] = ($saved->state_id == $f['state_id'] && $saved->sc_no != '') ? $saved->sc_no : fnScNextNo($conn, $f['state_id'], $finyr);
 			$f['branch_id'] = $saved->branch_id;
@@ -117,13 +126,7 @@ if (isset($_POST['SAVE']) || isset($_POST['UPDATE'])) {
 		db_commit($conn);
 		$_SESSION['_msg'] = "Service Call " . $f['sc_no'] . " saved..!";
 	} catch (Exception $e) {
-		db_rollback($conn);
-		if (strpos($e->getMessage(), 'SQLSTATE') !== false) {
-			fnLogError($e);
-		}
-		$_SESSION['_msg_err'] = str_replace("'", "", $e->getMessage());
-		header("location:" . $back);
-		die();
+		fnSaveFail($conn, $e, $back);
 	}
 	header("location:service_call_list.php");
 	die();
@@ -340,6 +343,7 @@ function h($v)
 				<form name="thisForm" id="thisForm" method="post" action="service_call_register.php<?php echo $get->sc_id ? '?sc_id=' . (int)$get->sc_id : ''; ?>" onsubmit="return fnValidate();">
 					<?php csrf_fields('service_call_register'); ?>
 					<input type="hidden" name="txtHid" value="<?php echo (int)$get->sc_id; ?>">
+					<?php fnEditStampField($conn, 'SC', $get->sc_id); ?>
 					<div class="card">
 						<div class="card-header bg-pgheader text-white header-elements-inline">
 							<h6 class="card-title">Service Call Register
@@ -361,7 +365,7 @@ function h($v)
 								<label class="col-lg-1 col-form-label">Call No.</label>
 								<div class="col-lg-2"><input type="text" id="sc_no_display" class="form-control" readonly value="<?php echo h($get->sc_no != '' ? $get->sc_no : ''); ?>" placeholder="given on save"></div>
 								<label class="col-lg-1 col-form-label">Date <span class="text-danger">*</span></label>
-								<div class="col-lg-2"><input type="date" name="sc_date" id="sc_date" class="form-control" value="<?php echo h($get->sc_date); ?>"></div>
+								<div class="col-lg-2"><input type="date" name="sc_date" id="sc_date" class="form-control" max="<?php echo date('Y-m-d'); ?>" value="<?php echo h($get->sc_date); ?>"></div>
 								<label class="col-lg-1 col-form-label">Call Reg. No.</label>
 								<div class="col-lg-1"><input type="text" name="sc_ref_no" class="form-control" maxlength="50" value="<?php echo h($get->sc_ref_no); ?>"></div>
 							</div>

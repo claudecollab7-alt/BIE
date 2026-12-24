@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/attendance.php");
 require_once("inc/common/css-js.php");
 
 
@@ -11,6 +12,7 @@ isAdmin();
 
 $conn = new dbconnect();
 $dbconn = new dbhandler();
+fnAttnMonth($conn, true);	// 2026-12-25
 
 // 2026-10-13 salary issue button for approvers in Task Settings (SALARY A) - was admin
 // 2026-10-13 issue button checked against the employee's branch - a branch-only salary approver never saw it
@@ -144,7 +146,7 @@ if ($_REQUEST['month_id'] == '') {
 
                                                         </div>
                                                         <script>
-                                                            document.thisform.month_id.value = "<?php echo $_REQUEST['month_id']; ?>";
+                                                            document.thisform.month_id.value = "<?php echo fnV($_REQUEST['month_id']); ?>";
                                                         </script>
 
                                                         <div class="col-lg-2">
@@ -430,8 +432,8 @@ if ($_REQUEST['month_id'] == '') {
                                                                 $net_amount =($earned_salary-$payment_amount-$debit_payment_amount);
                                                                 $return_payment_link = '';
                                                                 $debit_payment_link = '';
-                                                                $return_payment = 0;
-                                                                $denit_return_payment = 0;
+                                                                $return_payment = (float)$payment_amount;	// 2026-12-25 was not filled: the salary was saved with deduction 0 while the net had it taken off
+                                                                $denit_return_payment = (float)$debit_payment_amount;
                                                                 $issued_salary = 0;
 
                                                                 if($balance_amount > 0){
@@ -547,7 +549,7 @@ if ($_REQUEST['month_id'] == '') {
                                                                         <td class="text-center">Action</td>
                                                                     </tr>
                                                                     <tr>
-                                                                        <input type="hidden" class="employee_id" name="employee_id" value="<?php echo $obj->emp_id; ?>" />
+                                                                        <input type="hidden" class="employee_id" name="employee_id" value="<?php echo fnV($obj->emp_id); ?>" />
                                                                         <input type="hidden" class="salary_for" name="salary_for" value="<?php echo $_REQUEST['atten_year'].'-'.$_REQUEST['month_id']; ?>" />
                                                                         <input type="hidden" class="total_working_days" name="total_working_days" value="<?php echo $total_working_days; ?>" />
                                                                         <input type="hidden" class="paid_days" name="paid_days" value="<?php echo $paid_days_save; ?>" />

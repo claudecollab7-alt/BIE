@@ -22,46 +22,43 @@ if (isset($_POST['SAVE'])) {
         csrf_fail('stock_adjustment.php');
     }
 
-    $item_id    = isset($_REQUEST['item_id']) ? (int)$_REQUEST['item_id'] : 0;
-    $adj_type   = (isset($_REQUEST['adj_type']) && $_REQUEST['adj_type'] == 'D') ? 'D' : 'I';
-    $adj_qty    = isset($_REQUEST['adj_qty']) ? (float)$_REQUEST['adj_qty'] : 0;
-    $adj_reason = isset($_REQUEST['adj_reason']) ? trim($_REQUEST['adj_reason']) : '';
-    $adj_date   = isset($_REQUEST['adj_date']) && $_REQUEST['adj_date'] != ''
-                ? date('Y-m-d', strtotime($_REQUEST['adj_date']))
-                : date('Y-m-d');
-
-    // validated again here, browser checks are not trusted
-    if ($item_id <= 0) {
-        $_SESSION['_msg_err'] = "Please select an item..!";
-        header("location:stock_adjustment.php");
-        die();
-    }
-    if ($adj_qty <= 0) {
-        $_SESSION['_msg_err'] = "Adjustment quantity must be greater than zero..!";
-        header("location:stock_adjustment.php");
-        die();
-    }
-    if ($adj_reason == '') {
-        $_SESSION['_msg_err'] = "Reason is mandatory for a stock adjustment..!";
-        header("location:stock_adjustment.php");
-        die();
-    }
+    // 2026-12-25 all checks here, one save at a time; a qty that is no number or a date after today is refused, not corrected silently
+    $item_id    = isset($_POST['item_id']) ? (int)$_POST['item_id'] : 0;
+    $adj_type   = isset($_POST['adj_type']) ? $_POST['adj_type'] : '';
+    $adj_qty    = fnTypedQty(isset($_POST['adj_qty']) ? $_POST['adj_qty'] : '');
+    $adj_reason = isset($_POST['adj_reason']) ? trim($_POST['adj_reason']) : '';
+    $adj_time   = strtotime(isset($_POST['adj_date']) ? $_POST['adj_date'] : '');
+    $adj_date   = $adj_time ? date('Y-m-d', $adj_time) : '';
 
     try {
+        if ($adj_type != 'I' && $adj_type != 'D') {
+            throw new SaveRefused("Please select Increase or Decrease..!");
+        }
+        if ($adj_qty <= 0 || $adj_qty > 999999) {
+            throw new SaveRefused("Adjustment quantity must be a number greater than zero..!");
+        }
+        if ($adj_reason == '') {
+            throw new SaveRefused("Reason is mandatory for a stock adjustment..!");
+        }
+        if ($adj_date == '' || $adj_date > date('Y-m-d')) {
+            throw new SaveRefused("Please enter the date of the adjustment, not after today..!");
+        }
+        if (db_value($conn, "SELECT COUNT(*) FROM tbl_item_details WHERE item_id = ? AND item_status = 1", array($item_id)) == 0) {
+            throw new SaveRefused("Please select an item..!");
+        }
+        fnSaveLock($conn, 'stock_adjustment');
+
         $branch_id   = (int)$_SESSION['_user_branch'];
         $stock_field = fnGetBranchStockField($conn, $branch_id);
 
         db_begin($conn);
 
+        $conn->query("SELECT stock_id FROM tbl_item_stock WHERE item_id = " . $item_id . " FOR UPDATE")->fetchAll();	// no invoice or GRN in between
         $before_qty = fnGetItemBranchStock($conn, $item_id, $stock_field);
 
         // decrease cannot take the branch below zero
         if ($adj_type == 'D' && $adj_qty > $before_qty) {
-            db_rollback($conn);
-            $_SESSION['_msg_err'] = "Cannot decrease by " . $adj_qty
-                                  . " - only " . $before_qty . " in stock at this branch..!";
-            header("location:stock_adjustment.php");
-            die();
+            throw new SaveRefused("Cannot decrease by " . $adj_qty . " - only " . $before_qty . " in stock at this branch..!");
         }
 
         $adj_finyr = $dbconn->GetSingleReconrd("mst_finyear", "finyr", "finyr_active", 1);
@@ -121,10 +118,7 @@ if (isset($_POST['SAVE'])) {
                           . " (" . $before_qty . " &rarr; " . $after_qty . ")";
 
     } catch (Exception $e) {
-    	fnLogError($e);
-        db_rollback($conn);
-        $str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-        $_SESSION['_msg_err'] = $str;
+        fnSaveFail($conn, $e, 'stock_adjustment.php');
     }
 
     header("location:stock_adjustment.php");
@@ -136,7 +130,7 @@ try {
     $branch_stock_field = fnGetBranchStockField($conn, $_SESSION['_user_branch']);
 } catch (Exception $e) {
 	fnLogError($e);
-    $_SESSION['_msg_err'] = $e->getMessage();
+    $_SESSION['_msg_err'] = fnMsgText($e->getMessage());
 }
 ?>
 <!DOCTYPE html>
@@ -387,6 +381,9 @@ try {
                     'item_id': item_id
                 }
             }).done(function(res) {
+                if (res && res.ok && res.item_id != $('#item_id').val()) {	// answer of an item picked before
+                    return;
+                }
                 if (res && res.ok) {
                     currStock = parseFloat(res.curr_stock);
                     $('#curr_stock').val(trimQty(currStock));
@@ -406,6 +403,13 @@ try {
                     header: 'Error!'
                 });
             });
+        });
+
+        // 2026-12-25 Clear empties the item and the stock boxes too
+        $('#adjForm').on('reset', function() {
+            setTimeout(function() {
+                $('#item_id').trigger('change');
+            }, 0);
         });
 
         $('#adj_qty, #adj_type').on('keyup change', function() {

@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/master.php");	// 2026-12-25 must fields and same name / code checked on the server
 
 isAdmin();
 
@@ -13,9 +14,9 @@ $dbconn= new dbhandler();
 // 2026-10-01 csrf + form token guard, transaction rollback, errors logged
 // 2026-10-23 Items column (items mapped); delete only when no item uses it
 
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
 
 
 if (isset($_POST['SAVE']))
@@ -27,20 +28,16 @@ if (isset($_POST['SAVE']))
 	try
 	{ 
 		db_begin($conn);
-	    $is_exist = $dbconn->GetSingleReconrd("mst_principal","principal_id",
-					"(principal_name = '".$_REQUEST['principal_name']."' OR principal_code = '".$_REQUEST['principal_code']."') AND principal_status ", 1);
-				
-		if($is_exist != ""){
-			$_SESSION['_msg_err'] = "Principal Name / Code  already exist..!";
-			header("location:mst_principal.php");	
-			die();
+		$bad = fnMasterError($conn, 'mst_principal', 'principal_id', 'principal_status', 0, array('principal_name' => array('Principal Name', $_REQUEST['principal_name']), 'principal_code' => array('Principal Code', $_REQUEST['principal_code'])));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_principal.php');
 		}
 		$stmt = null;				
 		$stmt = $conn->prepare("INSERT INTO mst_principal (principal_name, principal_code, principal_status ,created_by, created_dtm) VALUES 
 											(:principal_name, :principal_code, '1', :created_by, :created_dtm)");		
 		$data = array(				
-			':principal_name' => ucwords($_REQUEST['principal_name']),
-			':principal_code' => strtoupper($_REQUEST['principal_code']),
+			':principal_name' => ucwords(trim($_REQUEST['principal_name'])),
+			':principal_code' => strtoupper(trim($_REQUEST['principal_code'])),
 			':created_by' => $_SESSION['_user_id'],
 			':created_dtm' => date('Y-m-d H:i:s')
 		);
@@ -67,18 +64,14 @@ if (isset($_POST['UPDATE']))
 		csrf_fail('mst_principal.php');
 	}
 	
-	$update_id = $_REQUEST['txtHid'];		
+	$update_id = (int)$_REQUEST['txtHid'];		
 	
 	try
 	{
 		db_begin($conn);
-		$mst_exist = $dbconn->GetSingleReconrd("mst_principal","principal_id","principal_id <> ".$update_id." AND 
-					 principal_name ='".$_REQUEST['principal_name']."' AND principal_status", 1);
-	
-		if($mst_exist != ""){
-			$_SESSION['_msg_err'] = "Principal Name Already Exist..!";
-			header("location:mst_principal.php");	
-			die();
+		$bad = fnMasterError($conn, 'mst_principal', 'principal_id', 'principal_status', $update_id, array('principal_name' => array('Principal Name', $_REQUEST['principal_name']), 'principal_code' => array('Principal Code', $_REQUEST['principal_code'])));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_principal.php');
 		}
 		$stmt = null;				
 		$stmt = $conn->prepare("UPDATE mst_principal SET 
@@ -87,14 +80,13 @@ if (isset($_POST['UPDATE']))
 		        WHERE principal_id = :principal_id");		
 		$data = array(				
 			':principal_id' => $update_id,
-			':principal_name' => ucwords($_REQUEST['principal_name']),
-			':principal_code' => strtoupper($_REQUEST['principal_code']),
+			':principal_name' => ucwords(trim($_REQUEST['principal_name'])),
+			':principal_code' => strtoupper(trim($_REQUEST['principal_code'])),
 			':modify_by' => $_SESSION['_user_id'],
 			':modify_dtm' => date('Y-m-d H:i:s')
 		);
 		
 		$stmt->execute($data);
-		echo $stmt->fullQuery;
 		
 		$_SESSION['_msg'] = "Principal succesfully Updated..!";
 		db_commit($conn);
@@ -298,14 +290,14 @@ if (isset($_REQUEST['principal_id']) && $_REQUEST['principal_id'] != "")
 													<label class="col-lg-3 col-form-label">Principal Name <span class="text-mandatory">*</span></label>
 													<div class="col-lg-9">
 														<input type="text" class="form-control text-capitalize alpha_only" id="principal_name" name="principal_name" maxlength="75"  
-														value="<?php echo $principal_name; ?>">
+														value="<?php echo fnV($principal_name); ?>">
 													</div>
 												</div>
 												<div class="form-group row">
 													<label class="col-lg-3 col-form-label">Principal Code <span class="text-mandatory">*</span></label>
 													<div class="col-lg-9">
 														<input type="text" class="form-control text-uppercase" id="principal_code" name="principal_code" maxlength="10"
-														value="<?php echo $principal_code; ?>">
+														value="<?php echo fnV($principal_code); ?>">
 													</div>
 												</div>														
 											</fieldset>
@@ -316,7 +308,7 @@ if (isset($_REQUEST['principal_id']) && $_REQUEST['principal_id'] != "")
 									<?php if(isset($_REQUEST["id"]) && $_REQUEST["principal_id"]!='')  { ?>
 										  <INPUT class="btn btn-custom" type="submit" name="UPDATE" value="Update">
 										  <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
-										  <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['principal_id'];?>">
+										  <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['principal_id']); ?>">
 									<?php }else{ ?>
 										  <INPUT class="btn btn-custom" type="submit" name="SAVE" value="Save">
 										  <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">

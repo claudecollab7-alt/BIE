@@ -13,9 +13,9 @@ $dbconn = new dbhandler();
 // 2026-10-27 Max Discount shown when set - it checked the min value, so it showed '-' whenever min was 0
 // 2026-10-26 rows shown 100 a page with search (js/report_rows.js) - all rows drawn at once took seconds; Excel / PDF / Print still take every row
 
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
 ?>
 
 <!DOCTYPE html>

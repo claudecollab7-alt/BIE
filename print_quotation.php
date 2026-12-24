@@ -912,7 +912,7 @@ if ($obj->quo_id > 0) {
                                         if (fnTaskCan('QUOTATION', 'A', $obj->bie_branch_id)) {
                                 ?>
                                         <div class="card-footer text-center">
-                                            <input type="hidden" name="quo_id" id="quo_id" value="<?php echo $_REQUEST['quo_id']; ?>" />
+                                            <input type="hidden" name="quo_id" id="quo_id" value="<?php echo fnV($_REQUEST['quo_id']); ?>" />
                                             <INPUT class="btn btn-custom" type="button" id="APPROVE" name="APPROVE" value="Approve">
                                             <INPUT class="btn btn-danger" type="button" id="REJECT" name="REJECT" value="Reject">
                                         </div>

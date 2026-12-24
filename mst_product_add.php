@@ -12,9 +12,9 @@ $dbconn= new dbhandler();
 // 2026-10-01 csrf + form token guard, transaction rollback, errors logged
 
 /*
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);*/
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);*/
 
 if(isset($_POST['SAVE']))
 {
@@ -303,7 +303,7 @@ $sales_rate_per = $dbconn->GetSingleReconrd("mst_product_settings","value","auto
 													   echo $dbconn->fnFillComboFromTable_Where("prod_generic_id","prod_generic_name","mst_product_generic","prod_generic_name"," WHERE prod_generic_status = 1");
 													?>
 												</select> 
-												<script>document.prodForm.prod_generic_id.value="<?php echo $obj->prod_generic_id; ?>";</script>
+												<script>document.prodForm.prod_generic_id.value="<?php echo fnV($obj->prod_generic_id); ?>";</script>
 												<div  id="wrp_prdgeneric" style="display: none;">
 													<a class="col-form-label" data-toggle="modal" style="color:#0e4571" 
 													data-target="#modal_new_prdgeneric" href="" data-popup="tooltip" title="New Generic"> <i class="icon-plus-circle2 text-warning"></i> New Generic</a>
@@ -313,12 +313,12 @@ $sales_rate_per = $dbconn->GetSingleReconrd("mst_product_settings","value","auto
 										<div class="form-group row">
 											<label class="col-lg-2 col-form-label">Product Name <span class="text-mandatory">*</span></label>
 											<div class="col-lg-4">
-												<input type="text" name="prod_name" id="prod_name" class="form-control text-uppercase" maxlength="150" value="<?php echo $obj->prod_name; ?>">
+												<input type="text" name="prod_name" id="prod_name" class="form-control text-uppercase" maxlength="150" value="<?php echo fnV($obj->prod_name); ?>">
 											</div>
 											
 											<label class="col-lg-2 col-form-label">Product Code <span class="text-mandatory">*</span></label>
 											<div class="col-lg-4">
-												<input type="text" name="prod_code" id="prod_code" class="form-control text-uppercase alpha_numeric" maxlength="15" value="<?php echo $obj->prod_code; ?>">
+												<input type="text" name="prod_code" id="prod_code" class="form-control text-uppercase alpha_numeric" maxlength="15" value="<?php echo fnV($obj->prod_code); ?>">
 											</div>
 										</div>
 										
@@ -332,7 +332,7 @@ $sales_rate_per = $dbconn->GetSingleReconrd("mst_product_settings","value","auto
 													   echo $dbconn->fnFillComboFromTable_Where("prod_group_id","prod_group_name","mst_product_group","prod_group_name"," WHERE prod_group_status = 1");
 													?>
 												</select> 
-												<script>document.prodForm.prod_group_id.value="<?php echo $obj->prod_group_id; ?>";</script>
+												<script>document.prodForm.prod_group_id.value="<?php echo fnV($obj->prod_group_id); ?>";</script>
 												<div  id="wrp_group" style="display: none;">
 													<a class="col-form-label" data-toggle="modal" style="color:#0e4571" 
 													data-target="#modal_new_prdGrp" href="" data-popup="tooltip" title="New Product Group"> <i class="icon-plus-circle2 text-warning"></i> New Product Group</a>
@@ -348,7 +348,7 @@ $sales_rate_per = $dbconn->GetSingleReconrd("mst_product_settings","value","auto
 														   echo $dbconn->fnFillComboFromTable_Where("gst_id","CONCAT(gst_code,' - ',gst,'%')","mst_gst","gst_code"," WHERE 1 = 1");
 													?>
 													</select> 
-													<script>document.prodForm.prod_gst.value="<?php echo $obj->prod_gst; ?>";</script>
+													<script>document.prodForm.prod_gst.value="<?php echo fnV($obj->prod_gst); ?>";</script>
 												<div  id="wrp_hsn" style="display: none;">
 												<a class="col-form-label" data-toggle="modal"  style="color:#0e4571" 
 												data-target="#modal_new_hsn" href="" data-popup="tooltip" title="New HSN"> 
@@ -367,7 +367,7 @@ $sales_rate_per = $dbconn->GetSingleReconrd("mst_product_settings","value","auto
 											<div class="col-lg-4">
 													<input type="file" id="prod_img" name="prod_img" class="file-input image_only" data-size="300" data-submit='1' data-show-preview="false" data-fouc data-fouc >
 													<div id="prod_img_error" class="cis-feedback help-block form-text text-muted">Accepted formats: jpeg, png, jpg. </div>
-													<input type="hidden" name="hide_prod_img" value="<?php echo $obj->prod_img; ?>">
+													<input type="hidden" name="hide_prod_img" value="<?php echo fnV($obj->prod_img); ?>">
 											</div>
 										</div>
 									
@@ -385,7 +385,7 @@ $sales_rate_per = $dbconn->GetSingleReconrd("mst_product_settings","value","auto
 													   echo $dbconn->fnFillComboFromTable_Where("uom_id","CONCAT(uom_code,' - ',uom_name)","mst_uom","uom_name"," WHERE 1 = 1");
 												?>
 												</select> 
-												<script>document.prodForm.prod_uom.value="<?php echo $obj->prod_uom; ?>";</script>
+												<script>document.prodForm.prod_uom.value="<?php echo fnV($obj->prod_uom); ?>";</script>
 																								
 												<div  id="wrp_uom" style="display: none;">
 												<a class="col-form-label" data-toggle="modal"  style="color:#0e4571" 
@@ -410,7 +410,7 @@ $sales_rate_per = $dbconn->GetSingleReconrd("mst_product_settings","value","auto
 											<label class="col-lg-2 col-form-label">Product Packing</label>
 											<div class="col-lg-4">
 												<input type="text" name="prod_packing" id="prod_packing" class="form-control number_only" maxlength="3" 
-												value="<?php echo $obj->prod_packing; ?>">
+												value="<?php echo fnV($obj->prod_packing); ?>">
 											</div>
 											<label class="col-lg-2 col-form-label">Never Diminishing</label>
 											<div class="col-lg-4">													
@@ -433,7 +433,7 @@ $sales_rate_per = $dbconn->GetSingleReconrd("mst_product_settings","value","auto
 													<span class="input-group-prepend">
 														<span class="input-group-text">Rs.</span>
 													</span>
-													<input type="text" name="prod_purchase_price" id="prod_purchase_price" class="form-control number_only_dot" maxlength="8" value="<?php echo $obj->prod_purchase_price; ?>">
+													<input type="text" name="prod_purchase_price" id="prod_purchase_price" class="form-control number_only_dot" maxlength="8" value="<?php echo fnV($obj->prod_purchase_price); ?>">
 													
 													<input type="hidden" name="sales_rate_per" id="sales_rate_per" class="form-control number_only_dot"  value="<?php echo $sales_rate_per; ?>">
 													
@@ -442,7 +442,7 @@ $sales_rate_per = $dbconn->GetSingleReconrd("mst_product_settings","value","auto
 											</div>	
 											<label class="col-lg-2 col-form-label">Product Min.Stock Alert</label>
 											<div class="col-lg-4">
-												<input type="text" name="prod_min_stock_alert" id="prod_min_stock_alert" class="form-control number_only" maxlength="3" value="<?php echo $obj->prod_min_stock_alert; ?>">
+												<input type="text" name="prod_min_stock_alert" id="prod_min_stock_alert" class="form-control number_only" maxlength="3" value="<?php echo fnV($obj->prod_min_stock_alert); ?>">
 											</div>
 										</div>
 										<div class="form-group row">											
@@ -453,7 +453,7 @@ $sales_rate_per = $dbconn->GetSingleReconrd("mst_product_settings","value","auto
 													<span class="input-group-prepend">
 														<span class="input-group-text">Rs.</span>
 													</span>
-													<input type="text" name="prod_sales_price" id="prod_sales_price" class="form-control number_only_dot" maxlength="8" value="<?php echo $obj->prod_sales_price; ?>">
+													<input type="text" name="prod_sales_price" id="prod_sales_price" class="form-control number_only_dot" maxlength="8" value="<?php echo fnV($obj->prod_sales_price); ?>">
 												</div>										
 											</div>	
 											<label class="col-lg-2 col-form-label">Max. Order Qty (PO)
@@ -464,7 +464,7 @@ $sales_rate_per = $dbconn->GetSingleReconrd("mst_product_settings","value","auto
 											</label>
 											<div class="col-lg-4">
 												<input type="text" name="prod_max_ord_qty" id="prod_max_ord_qty" class="form-control number_only" 
-												maxlength="3" value="<?php echo $obj->prod_max_ord_qty; ?>">
+												maxlength="3" value="<?php echo fnV($obj->prod_max_ord_qty); ?>">
 											</div>											
 										</div>
 										
@@ -472,18 +472,18 @@ $sales_rate_per = $dbconn->GetSingleReconrd("mst_product_settings","value","auto
 											
 											<label class="col-lg-2 col-form-label">MRP</label>
 											<div class="col-lg-4">
-												<input type="text" name="prod_mrp" id="prod_mrp" class="form-control number_only" maxlength="8" value="<?php echo $obj->prod_mrp; ?>">
+												<input type="text" name="prod_mrp" id="prod_mrp" class="form-control number_only" maxlength="8" value="<?php echo fnV($obj->prod_mrp); ?>">
 											</div>
 											<label class="col-lg-2 col-form-label">Reorder Qty </label>
 											<div class="col-lg-4">
-												<input type="text" name="prod_reord_qty" id="prod_reord_qty" class="form-control number_only" maxlength="3" value="<?php echo $obj->prod_reord_qty; ?>">
+												<input type="text" name="prod_reord_qty" id="prod_reord_qty" class="form-control number_only" maxlength="3" value="<?php echo fnV($obj->prod_reord_qty); ?>">
 											</div>
 										</div>
 										
 										<div class="form-group row">
 											<label class="col-lg-2 col-form-label">Scheme (%)</label>
 											<div class="col-lg-4">
-												<input type="text" name="prod_scheme" id="prod_scheme" class="form-control number_only" maxlength="3" value="<?php echo $obj->prod_scheme; ?>">
+												<input type="text" name="prod_scheme" id="prod_scheme" class="form-control number_only" maxlength="3" value="<?php echo fnV($obj->prod_scheme); ?>">
 											</div>
 										</div>										
 										
@@ -500,7 +500,7 @@ $sales_rate_per = $dbconn->GetSingleReconrd("mst_product_settings","value","auto
 													   echo $dbconn->fnFillComboFromTable_Where("manufac_id","CONCAT(manufac_code,' - ',manufac_name)","mst_manufacturer","manufac_name"," WHERE manufac_status = 1");
 												?>
 												</select> 
-												<script>document.prodForm.prod_manufac.value="<?php echo $obj->prod_manufac; ?>";</script>
+												<script>document.prodForm.prod_manufac.value="<?php echo fnV($obj->prod_manufac); ?>";</script>
 																								
 												<div  id="wrp_company" style="display: none;">
 													<a class="col-form-label" data-toggle="modal" style="color:#0e4571" 
@@ -512,7 +512,7 @@ $sales_rate_per = $dbconn->GetSingleReconrd("mst_product_settings","value","auto
 											</div>
 											<label class="col-lg-2 col-form-label">Salt</label>
 											<div class="col-lg-4">
-												<input type="text" name="prod_salt" id="prod_salt" class="form-control text-capitalize" maxlength="50" value="<?php echo $obj->prod_salt; ?>">
+												<input type="text" name="prod_salt" id="prod_salt" class="form-control text-capitalize" maxlength="50" value="<?php echo fnV($obj->prod_salt); ?>">
 											</div>
 										</div>
 										<div class="form-group row">
@@ -523,7 +523,7 @@ $sales_rate_per = $dbconn->GetSingleReconrd("mst_product_settings","value","auto
 											<label class="col-lg-2 col-form-label">Rack</label>
 											<div class="col-lg-4">
 												<input type="text" name="prod_rack" id="prod_rack" class="form-control number_only"
-												maxlength="2" value="<?php echo $obj->prod_rack; ?>">
+												maxlength="2" value="<?php echo fnV($obj->prod_rack); ?>">
 											</div>
 											
 										</div>
@@ -535,7 +535,7 @@ $sales_rate_per = $dbconn->GetSingleReconrd("mst_product_settings","value","auto
 							<?php if($_REQUEST["prod_id"]!='') { ?>
 								  <INPUT class="btn btn-custom" type="submit" name="UPDATE" value="Update">
 								  <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
-								  <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['prod_id'];?>">
+								  <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['prod_id']); ?>">
 								  <?php }else{ ?>
 								  <INPUT class="btn btn-custom" type="submit" name="SAVE" value="Save">
 								  <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">

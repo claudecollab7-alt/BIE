@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/master.php");	// 2026-12-25 must fields and same name / code checked on the server
 isAdmin();
 
 $conn = new dbconnect();
@@ -22,38 +23,18 @@ if (isset($_POST['SAVE'])) {
 		csrf_fail('mst_state.php');
 	}
 
-    $mst_exist = $dbconn->GetSingleReconrd("mst_state", "state_id", "state_status = 1 AND state_name", $_REQUEST['state_name']);
-    if ($mst_exist != "") {
-        $_SESSION['_msg_err'] = "State Already Exist..!";
-        header("location:mst_state.php");
-        die();
-    }
-
-    $mst_exist1 = $dbconn->GetSingleReconrd("mst_state", "state_id", "state_status = 1 AND state_shname", $_REQUEST['state_shname']);
-
-    if ($mst_exist1 != "") {
-        $_SESSION['_msg_err'] = "Short Name Already Exist..!";
-        header("location:mst_state.php");
-        die();
-    }
-
-    $mst_exist2 = $dbconn->GetSingleReconrd("mst_state", "state_id", "state_status = 1 AND state_code", $_REQUEST['state_code']);
-
-    if ($mst_exist2 != "") {
-        $_SESSION['_msg_err'] = "State Code Already Exist..!";
-        header("location:mst_state.php");
-        die();
-    }
-
-
+		$bad = fnMasterError($conn, 'mst_state', 'state_id', 'state_status', 0, array('state_name' => array('State Name', $_REQUEST['state_name']), 'state_shname' => array('Short Name', $_REQUEST['state_shname']), 'state_code' => array('State Code', $_REQUEST['state_code'])));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_state.php');
+		}
     try {
     	db_begin($conn);
         $stmt = null;
         $stmt = $conn->prepare("INSERT INTO mst_state (country_id, state_name, state_shname, state_code) VALUES (:country_id, :state_name, :state_shname, :state_code)");
         $data = array(
             ':country_id' => '1',
-            ':state_name' => ucwords($_REQUEST['state_name']),
-            ':state_shname' => strtoupper($_REQUEST['state_shname']),
+            ':state_name' => ucwords(trim($_REQUEST['state_name'])),
+            ':state_shname' => strtoupper(trim($_REQUEST['state_shname'])),
             ':state_code' => $_REQUEST['state_code']
         );
         $stmt->execute($data);
@@ -76,32 +57,12 @@ if (isset($_POST['UPDATE'])) {
 		csrf_fail('mst_state.php');
 	}
     $dbconn = new dbhandler();
-    $update_id = $_REQUEST['txtHid'];
+    $update_id = (int)$_REQUEST['txtHid'];
 
-    $mst_exist = $dbconn->GetSingleReconrd("mst_state", "state_id", "state_id <> " . $update_id . " AND state_status = 1 AND state_name", $_REQUEST['state_name']);
-
-    if ($mst_exist != "") {
-        $_SESSION['_msg_err'] = "State Already Exist..!";
-        header("location:mst_state.php");
-        die();
-    }
-
-    $mst_exist1 = $dbconn->GetSingleReconrd("mst_state", "state_id", "state_id <> " . $update_id . " AND state_status = 1 AND state_shname", $_REQUEST['state_shname']);
-
-    if ($mst_exist1 != "") {
-        $_SESSION['_msg_err'] = "Short Name Already Exist..!";
-        header("location:mst_state.php");
-        die();
-    }
-
-    $mst_exist2 = $dbconn->GetSingleReconrd("mst_state", "state_id", "state_id <> " . $update_id . " AND state_status = 1 AND state_code", $_REQUEST['state_code']);
-
-    if ($mst_exist2 != "") {
-        $_SESSION['_msg_err'] = "State Code Already Exist..!";
-        header("location:mst_state.php");
-        die();
-    }
-
+		$bad = fnMasterError($conn, 'mst_state', 'state_id', 'state_status', $update_id, array('state_name' => array('State Name', $_REQUEST['state_name']), 'state_shname' => array('Short Name', $_REQUEST['state_shname']), 'state_code' => array('State Code', $_REQUEST['state_code'])));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_state.php');
+		}
     try {
     	db_begin($conn);
         $stmt = null;
@@ -110,8 +71,8 @@ if (isset($_POST['UPDATE'])) {
         $data = array(
             ':state_id' => $update_id,
             ':country_id' => '1',
-            ':state_name' => ucwords($_REQUEST['state_name']),
-            ':state_shname' => strtoupper($_REQUEST['state_shname']),
+            ':state_name' => ucwords(trim($_REQUEST['state_name'])),
+            ':state_shname' => strtoupper(trim($_REQUEST['state_shname'])),
             ':state_code' => $_REQUEST['state_code']
         );
 
@@ -370,7 +331,7 @@ if (isset($_REQUEST['state_id'])) {
                                                 <div class="form-group row">
                                                     <label class="col-lg-3 col-form-label">State Name <span class="text-mandatory">*</span></label>
                                                     <div class="col-lg-9">
-                                                        <input type="text" class="form-control" placeholder="State Name" maxlength="50" name="state_name" id="state_name" value="<?php echo $state_name ?>" onkeypress="return (event.charCode > 64 && event.charCode < 91) || (event.charCode > 96 && event.charCode < 123) || (event.charCode == 32)" />
+                                                        <input type="text" class="form-control" placeholder="State Name" maxlength="50" name="state_name" id="state_name" value="<?php echo fnV($state_name); ?>" onkeypress="return (event.charCode > 64 && event.charCode < 91) || (event.charCode > 96 && event.charCode < 123) || (event.charCode == 32)" />
                                                     </div>
                                                 </div>
                                                 <div class="form-group row">
@@ -382,7 +343,7 @@ if (isset($_REQUEST['state_id'])) {
                                                 <div class="form-group row">
                                                     <label class="col-lg-3 col-form-label">State Code <span class="text-mandatory">*</span></label>
                                                     <div class="col-lg-9">
-                                                        <input type="text" class="form-control" placeholder="State Code" maxlength="8" name="state_code" id="state_code" onkeypress='return event.charCode >= 48 && event.charCode <= 57' value="<?php echo $state_code ?>" />
+                                                        <input type="text" class="form-control" placeholder="State Code" maxlength="8" name="state_code" id="state_code" onkeypress='return event.charCode >= 48 && event.charCode <= 57' value="<?php echo fnV($state_code); ?>" />
                                                     </div>
                                                 </div>
                                             </fieldset>
@@ -394,7 +355,7 @@ if (isset($_REQUEST['state_id'])) {
                                     <?php if (isset($_REQUEST["state_id"])) { ?>
                                         <INPUT class="btn btn-custom mr-2" type="submit" name="UPDATE" value="UPDATE">
                                         <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:window.location.href='mst_state.php'">
-                                        <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['state_id']; ?>">
+                                        <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['state_id']); ?>">
                                     <?php } else { ?>
                                         <INPUT class="btn btn-custom mr-2" type="submit" name="SAVE" value="SAVE">
                                         <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="$('#state_name').val('');javascript:history.go(0);" data-toggle="collapse" data-target="#form_div">

@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/master.php");
 
 isAdmin();
 
@@ -27,6 +28,14 @@ if (isset($_POST['SAVE'])) {
 
 	try {
 		db_begin($conn);
+		fnSaveLock($conn, 'item');
+		if (trim($_REQUEST['item_group_name']) == '' || !(fnRowCount('ig_item_id') > 0)) {
+			throw new SaveRefused('Group Name and at least one item are needed..!');
+		}
+		$err = fnMasterError($conn, 'tbl_item_group', 'item_group_id', 'status', 0, array('item_group_name' => array('Group Name', $_REQUEST['item_group_name'])));
+		if ($err != '') {
+			throw new SaveRefused($err);
+		}
 		$stmt = null;
 		$stmt = $conn->prepare("INSERT INTO tbl_item_group (item_group_slno, item_group_index,item_group_name, item_group_code, uom_id, item_group_remarks, company_id, created_dt, created_by) VALUES (:item_group_slno, :item_group_index,:item_group_name, :item_group_code, :uom_id, :item_group_remarks, :company_id, :created_dt, :created_by)");
 		$data = array(
@@ -68,10 +77,7 @@ if (isset($_POST['SAVE'])) {
 		$_SESSION['_msg'] = "Group succesfully saved..!";
 		db_commit($conn);
 	} catch (Exception $e) {
-		db_rollback($conn);
-		fnLogError($e);
-		$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-		$_SESSION['_msg_err'] = $str;
+		fnSaveFail($conn, $e, 'mst_item_grouping.php');
 	}
 
 	header("location:lst_item_grouping.php");
@@ -86,9 +92,18 @@ if (isset($_POST['UPDATE'])) {
 	$_REQUEST['modify_dt'] = date('Y-m-d H:i:s');
 	$_REQUEST['modify_by'] = $_SESSION['_user_id'];
 
-	$update_id = $_REQUEST['txtHid'];
+	$update_id = (int)$_REQUEST['txtHid'];
 	try {
 		db_begin($conn);
+		fnSaveLock($conn, 'item');
+		if (trim($_REQUEST['item_group_name']) == '' || !(fnRowCount('ig_item_id') > 0)) {
+			throw new SaveRefused('Group Name and at least one item are needed..!');
+		}
+		$err = fnMasterError($conn, 'tbl_item_group', 'item_group_id', 'status', $update_id, array('item_group_name' => array('Group Name', $_REQUEST['item_group_name'])));
+		if ($err != '') {
+			throw new SaveRefused($err);
+		}
+		fnEditStampCheck($conn, 'ITEM_GROUP', $update_id);
 		$stmt = null;
 		$stmt = $conn->prepare("UPDATE tbl_item_group SET item_group_index=:item_group_index,item_group_name = :item_group_name, item_group_code = :item_group_code, uom_id = :uom_id, item_group_remarks = :item_group_remarks, company_id = :company_id, modify_dt = :modify_dt, modify_by = :modify_by
 					WHERE item_group_id = :item_group_id");
@@ -129,10 +144,7 @@ if (isset($_POST['UPDATE'])) {
 		$_SESSION['_msg'] = "Group succesfully Updated..!";
 		db_commit($conn);
 	} catch (Exception $e) {
-		db_rollback($conn);
-		fnLogError($e);
-		$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-		$_SESSION['_msg_err'] = $str;
+		fnSaveFail($conn, $e, 'mst_item_grouping.php?group_id=' . $update_id);
 	}
 
 	header("location:lst_item_grouping.php");
@@ -143,7 +155,7 @@ if (isset($_POST['UPDATE'])) {
 $enq_date = date('d-m-Y');
 $prefix = "Mr.";
 if (isset($_REQUEST['group_id'])) {
-	$get_val = $conn->query("SELECT * FROM tbl_item_group WHERE status = '1' AND item_group_id = " . $_REQUEST['group_id']);
+	$get_val = $conn->query("SELECT * FROM tbl_item_group WHERE status = '1' AND item_group_id = " . (int)$_REQUEST['group_id']);
 	if ($get_val->rowCount() > 0) {
 		$get = $get_val->fetch(PDO::FETCH_OBJ);
 	}
@@ -448,7 +460,8 @@ if (isset($_REQUEST['group_id'])) {
 					<div class="col-md-12">
 						<!-- This Form UI Starts here --->
 						<form name='thisForm' class="form-horizontal" method='POST' action="" onSubmit="return fnValidate();" enctype="multipart/form-data">
-							<?php csrf_fields('mst_item_grouping'); ?>
+							<?php csrf_fields('mst_item_grouping');
+							fnEditStampField($conn, 'ITEM_GROUP', isset($_REQUEST['group_id']) ? (int)$_REQUEST['group_id'] : 0); ?>
 							<input type="hidden" name="trade_items" id="trade_items" value="0">
 							<div class="card">
 								<div class="card-header bg-pgheader text-white header-elements-inline">
@@ -464,11 +477,11 @@ if (isset($_REQUEST['group_id'])) {
 									<div class="form-group row pt-2">
 										<label class="col-lg-2 col-form-label">Group Name<span class="text-mandatory"> *</span></label>
 										<div class="col-lg-4">
-											<input type="text" name="item_group_name" id="item_group_name" class="form-control text-uppercase" maxlength="250" value="<?php echo $get->item_group_name; ?>">
+											<input type="text" name="item_group_name" id="item_group_name" class="form-control text-uppercase" maxlength="250" value="<?php echo fnV($get->item_group_name); ?>">
 										</div>
 										<label class="col-lg-2 col-form-label">Code<span class="text-mandatory"> *</span></label>
 										<div class="col-lg-4">
-											<input type="text" name="item_group_code" id="item_group_code" class="form-control text-uppercase" maxlength="75" value="<?php echo $get->item_group_code; ?>">
+											<input type="text" name="item_group_code" id="item_group_code" class="form-control text-uppercase" maxlength="75" value="<?php echo fnV($get->item_group_code); ?>">
 										</div>
 									</div>
 									<div class="form-group pt-2">
@@ -487,7 +500,7 @@ if (isset($_REQUEST['group_id'])) {
 											</div>
 											<label class="col-lg-2 col-form-label">Index <span class="text-mandatory"> *</span></label>
 											<div class="col-lg-4">
-												<input type="text" name="item_group_index" id="item_group_index" class="form-control number_only" maxlength="40" placeholder="Enter Index" value="<?php echo $get->item_group_index; ?>">
+												<input type="text" name="item_group_index" id="item_group_index" class="form-control number_only" maxlength="40" placeholder="Enter Index" value="<?php echo fnV($get->item_group_index); ?>">
 											</div>
 										</div>
 									</div>
@@ -605,7 +618,7 @@ if (isset($_REQUEST['group_id'])) {
 										<?php if($_REQUEST["group_id"]!='') { ?>
 											<INPUT class="btn btn-info" type="submit" name="UPDATE" value="UPDATE">
 											<INPUT class="btn" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
-											<input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['group_id'];?>">
+											<input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['group_id']); ?>">
 											<?php }else{ ?>
 											<INPUT class="btn btn-info" type="submit" name="SAVE" value="SAVE">
 											<INPUT class="btn" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">

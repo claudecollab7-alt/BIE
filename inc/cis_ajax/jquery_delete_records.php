@@ -73,10 +73,24 @@
 		fnAccessDenied(true);
 	}
 
-	// masters that items point to: table => array(item column, what it is)
+	// masters that other records point to: table => array(table, column, its status column, what it is, by whom)
+	// 2026-12-25 unit, HSN, category ... too: an item kept the deleted unit or HSN and showed it blank (18 items on live)
 	$in_use = array(
-		'mst_principal' => array('item_principal', 'principal'),
-		'mst_brand' => array('item_brand_make', 'brand'),
+		'mst_principal' => array('tbl_item_details', 'item_principal', 'item_status', 'principal', 'item'),
+		'mst_brand' => array('tbl_item_details', 'item_brand_make', 'item_status', 'brand', 'item'),
+		'mst_uom' => array('tbl_item_details', 'item_uom', 'item_status', 'unit', 'item'),
+		'mst_hsn' => array('tbl_item_details', 'item_hsn', 'item_status', 'HSN', 'item'),
+		'mst_category' => array('tbl_item_details', 'item_category', 'item_status', 'category', 'item'),
+		'mst_division' => array('tbl_item_details', 'item_division', 'item_status', 'division', 'item'),
+		'mst_color' => array('tbl_item_details', 'item_color', 'item_status', 'color', 'item'),
+		'mst_branch' => array('tbl_user', 'branch_id', 'usr_status', 'branch', 'user'),
+		'mst_state' => array('mst_supplier_new', 'state_id', 'supp_status', 'state', 'customer / supplier'),
+		'mst_district' => array('mst_supplier_new', 'district_id', 'supp_status', 'district', 'customer / supplier'),
+		'mst_city' => array('mst_supplier_new', 'city_id', 'supp_status', 'city', 'customer / supplier'),
+		'mst_department' => array('mst_employee', 'department_id', 'rec_del_status', 'department', 'employee'),
+		'mst_designation' => array('mst_employee', 'designation_id', 'rec_del_status', 'designation', 'employee'),
+		'mst_labour' => array('mst_employee', 'labour_id', 'rec_del_status', 'labour group', 'employee'),
+		'mst_salary_setting' => array('tbl_emp_salary', 'sal_id', 'em_current', 'salary package', 'employee'),
 	);
 
 	if ($delete_id !== '')
@@ -100,12 +114,12 @@
 				}
 			}
 			if (isset($in_use[$table])) {
-				$used = $conn->prepare("SELECT COUNT(*) FROM tbl_item_details WHERE item_status = 1 AND `" . $in_use[$table][0] . "` = :id");
+				$used = $conn->prepare("SELECT COUNT(*) FROM `" . $in_use[$table][0] . "` WHERE `" . $in_use[$table][2] . "` = 1 AND `" . $in_use[$table][1] . "` = :id");
 				$used->execute(array(':id' => $delete_id));
 				$n = (int)$used->fetchColumn();
 				if ($n > 0) {
 					http_response_code(409);
-					die("This " . $in_use[$table][1] . " is used by " . $n . " item(s) - it cannot be deleted..!");
+					die("This " . $in_use[$table][3] . " is used by " . $n . " " . $in_use[$table][4] . "(s) - it cannot be deleted..!");
 				}
 			}
 			if ($table == 'tbl_item_details') {
@@ -144,8 +158,12 @@
 					die("This item cannot be deleted - " . implode('; ', $why) . "..!");
 				}
 			}
-			$stmt = $conn->prepare("UPDATE `" . $table . "` SET `" . $status . "` = 0 WHERE `" . $where . "` = :id");
+			$who = defined('BIE_HR_DELETE') ? ", rec_del_by = " . (int)$_SESSION['_user_id'] . ", rec_del_dtm = '" . date('Y-m-d H:i:s') . "'" : '';
+			$stmt = $conn->prepare("UPDATE `" . $table . "` SET `" . $status . "` = 0" . $who . " WHERE `" . $where . "` = :id");
 			$stmt->execute(array(':id' => $delete_id));
+			if ($table == 'mst_employee') {	// 2026-12-25 the login of a deleted employee kept working
+				$conn->prepare("UPDATE tbl_user SET usr_status = 0 WHERE emp_id = :id AND usr_type <> 'A'")->execute(array(':id' => $delete_id));
+			}
 			echo 1;
 		}
 		catch(Exception $e)

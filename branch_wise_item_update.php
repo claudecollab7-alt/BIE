@@ -28,10 +28,10 @@ if (isset($_POST['UPDATE'])) {
 	if (!(fnTaskCan('ITEM', 'C') || fnTaskCan('ITEM', 'A'))) {
 		fnAccessDenied(false, 'lst_item_details.php');
 	}
-	$update_id = $_REQUEST['txtHid'];
+	$update_id = (int)$_REQUEST['txtHid'];
 	try {
 		db_begin($conn);
-		$result = $conn->query("SELECT * FROM tbl_item_details WHERE item_id = " . $_REQUEST['item_id']);
+		$result = $conn->query("SELECT * FROM tbl_item_details WHERE item_id = " . $update_id);
 		if ($result->rowCount() > 0) {
 			$obj = $result->fetch(PDO::FETCH_OBJ);
 		}
@@ -39,13 +39,16 @@ if (isset($_POST['UPDATE'])) {
 
 		if (isset($_REQUEST['branch_id'])) {
 			foreach ($_REQUEST['branch_id'] as $key => $value) {
-				$branch_ids = implode(',', $_REQUEST['branch_id']);
+				$branch_ids = implode(',', array_filter(array_map('intval', (array)$_REQUEST['branch_id'])));
 				// $branch_ids = '1,' . implode(',', $_REQUEST['branch_id']);
 			}
 		} else {
 			$branch_ids = '';
 		}
 
+		if ($branch_ids == '') {	// 2026-12-25 an item with no branch is seen by nobody
+			throw new SaveRefused('Please select at least one Branch..!');
+		}
 		$_REQUEST['updated_dtm'] = date('Y-m-d H:i:s');
 		$_REQUEST['updated_by'] = $_SESSION['_user_id'];
 
@@ -65,10 +68,7 @@ if (isset($_POST['UPDATE'])) {
 		$_SESSION['_msg'] = "Item Branches successfully updated..!";
 		db_commit($conn);
 	} catch (Exception $e) {
-		db_rollback($conn);
-		fnLogError($e);
-		$str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-		$_SESSION['_msg_err'] = $str;
+		fnSaveFail($conn, $e, 'branch_wise_item_update.php?item_id=' . $update_id);
 	}
 
 	header("location:lst_item_details.php");
@@ -77,7 +77,7 @@ if (isset($_POST['UPDATE'])) {
 
 if ($_REQUEST['item_id'] != "") {
 
-	$result = $conn->query("SELECT * FROM tbl_item_details WHERE item_id = " . $_REQUEST['item_id']);
+	$result = $conn->query("SELECT * FROM tbl_item_details WHERE item_id = " . (int)$_REQUEST['item_id']);
 	if ($result->rowCount() > 0) {
 		$obj = $result->fetch(PDO::FETCH_OBJ);
 		$item_id = $obj->item_id;
@@ -232,7 +232,7 @@ if ($_REQUEST['item_id'] != "") {
 						<!-- Basic datatable -->
 						<form name='thisForm' class="form-horizontal" method='POST' action="" onSubmit="return fnValidate();" enctype="multipart/form-data">
 							<?php csrf_fields('branch_wise_item_update'); ?>
-							<input type="hidden" name="item_id" id="item_id" value="<?php echo $_REQUEST['item_id']; ?>">
+							<input type="hidden" name="item_id" id="item_id" value="<?php echo fnV($_REQUEST['item_id']); ?>">
 
 							<div class="card" style="width:50%; margin: 0 auto;">
 								<div class="card-header bg-pgheader text-white header-elements-inline">
@@ -290,7 +290,7 @@ if ($_REQUEST['item_id'] != "") {
 									<?php if ($_REQUEST["item_id"] != '') { ?>
 										<INPUT class="btn btn-info" type="submit" name="UPDATE" value="UPDATE">
 										<INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:window.location.href='lst_item_details.php'">
-										<input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['item_id']; ?>">
+										<input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['item_id']); ?>">
 									<?php } else { ?>
 										<INPUT class="btn btn-info" type="submit" name="SAVE" value="SAVE">
 										<INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:window.location.href='lst_item_details.php'">

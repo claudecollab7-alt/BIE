@@ -12,20 +12,18 @@ $dbconn = new dbhandler();
 // 2026-11-11 Created by / on from created_by / created_dtm (modify_by is now the last change); no date shown when the row has none
 // 2026-11-24 item name / code / HSN read by id for a deleted item too - a document holding an item deleted later showed it blank
 
-if (isset($_REQUEST['sal_repair_id']) && $_REQUEST['sal_repair_id'] != '') {
-
-    $result = $conn->query("SELECT * FROM tbl_sales_repair WHERE sal_repair_id = " . $_REQUEST['sal_repair_id']);
-    if ($result->rowCount() > 0) {
-        $obj = $result->fetch(PDO::FETCH_OBJ);
-
-        $supp_name = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_name", "supp_status = 1 AND supp_id", $obj->supp_id);
-        $supp_code = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_code", "supp_status = 1 AND supp_id", $obj->supp_id);
-
-        if ($obj->sal_repair_date != "0000-00-00" && $obj->sal_repair_date != "") {
-            $sal_repair_date = date("d-m-Y", strtotime($obj->sal_repair_date));
-        }
-    }
-
+// 2026-12-25 opened without a valid repair indent it stopped with an error
+require_once("inc/common/repair.php");
+$obj = fnRepairGet($conn, isset($_REQUEST['sal_repair_id']) ? $_REQUEST['sal_repair_id'] : 0);
+if (!$obj) {
+    $_SESSION['_msg_err'] = "Repair indent not found..!";
+    header("location:repair_indent_list.php");
+    die();
+}
+$supp_name = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_name", "supp_id", $obj->supp_id);
+$sal_repair_date = date("d-m-Y", strtotime($obj->sal_repair_date));
+$add = '';
+{
     $get_add = $conn->query("SELECT * FROM mst_supplier_new WHERE supp_id = " . $obj->supp_id);
     if ($get_add->rowCount() > 0) {
         $obj1 = $get_add->fetch(PDO::FETCH_OBJ);
@@ -39,8 +37,6 @@ if (isset($_REQUEST['sal_repair_id']) && $_REQUEST['sal_repair_id'] != '') {
         $add .= ' - '     . $obj1->supp_pincode . '.';
     }
 
-    // $approve_dept = $dbconn->GetSingleReconrd("mst_task_setting", "approve_department_id", "task_id", 12);
-    // $created_dept = $dbconn->GetSingleReconrd("mst_task_setting", "department_id",         "task_id", 12);
 }
 ?>
 <!DOCTYPE html>
@@ -95,9 +91,6 @@ $(function() {
                 type: 'post',
                 url: 'inc/cis_ajax/jquery_sales_repair_status.php',
                 data: { "id": id, "mode": "verify" },
-                complete: function() {
-                    $.jGrowl('Sales Repair details has been verified..!', { sticky: false, theme: 'alert-styled-left alert-arrow-left alert-success', position: 'bottom-right', life: '2000', header: 'Success!' });
-                },
                 success: function(result) { location.reload(); }
             });
         }
@@ -111,9 +104,6 @@ $(function() {
                 type: 'post',
                 url: 'inc/cis_ajax/jquery_sales_repair_status.php',
                 data: { "id": id, "mode": "approve" },
-                complete: function() {
-                    $.jGrowl('Sales Repair details has been approved..!', { sticky: false, theme: 'alert-styled-left alert-arrow-left alert-success', position: 'bottom-right', life: '2000', header: 'Success!' });
-                },
                 success: function(result) { location.reload(); }
             });
         }
@@ -192,8 +182,8 @@ $(function() {
                                                     <td colspan="4" align="right"><b>Repair Date : </b><?php echo $sal_repair_date; ?></td>
                                                 </tr>
                                                 <tr>
-                                                    <td colspan="3" align="left"><b>Supplier : </b><?php echo $supp_name; ?></td>
-                                                    <td colspan="3" align="left"><b>Reference No : </b><?php echo $obj->indent_po_refno; ?></td>
+                                                    <td colspan="3" align="left"><b>Customer : </b><?php echo htmlspecialchars($supp_name); ?></td>
+                                                    <td colspan="3" align="left"><b>Reference No : </b><?php echo $obj->inv_id > 0 ? $dbconn->GetSingleReconrd("tbl_invoice", "inv_refno", "inv_id", $obj->inv_id) : ''; ?></td>
                                                     <td colspan="4" align="left"><b>Address : </b><?php echo $add; ?></td>
                                                 </tr>
                                                 <tr style="font-weight:bold; background-color:#bebebe;" class="align-center uppercase">
@@ -215,7 +205,7 @@ $(function() {
                                                 $posql = "SELECT * FROM tbl_sales_repair
                                                           LEFT JOIN tbl_sales_repair_details
                                                             ON tbl_sales_repair.sal_repair_id = tbl_sales_repair_details.sal_repair_id
-                                                          WHERE tbl_sales_repair.sal_repair_id = '" . $_REQUEST['sal_repair_id'] . "'";
+                                                          WHERE tbl_sales_repair.sal_repair_id = '" . (int)$obj->sal_repair_id . "'";
 
                                                 $result  = $conn->query($posql);
                                                 $iSno    = 1;

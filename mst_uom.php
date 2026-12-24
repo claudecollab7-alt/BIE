@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/master.php");	// 2026-12-25 must fields and same name / code checked on the server
 
 isAdmin();
 
@@ -12,9 +13,9 @@ $dbconn= new dbhandler();
 
 // 2026-10-01 csrf + form token guard, transaction rollback, errors logged
 
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
 
 
 if (isset($_POST['SAVE']))
@@ -26,13 +27,9 @@ if (isset($_POST['SAVE']))
 	try
 	{
 		db_begin($conn);
-		$is_exist = $dbconn->GetSingleReconrd("mst_uom","uom_id",
-					"(uom_name = '".$_REQUEST['uom_name']."' OR uom_code = '".$_REQUEST['uom_code']."') AND uom_status ",1);
-				
-		if($is_exist != ""){
-			$_SESSION['_msg_err'] = "UOM Name / Code  already exist..!";
-			header("location:mst_uom.php");	
-			die();
+		$bad = fnMasterError($conn, 'mst_uom', 'uom_id', 'uom_status', 0, array('uom_name' => array('Unit Name', $_REQUEST['uom_name']), 'uom_code' => array('Unit Code', $_REQUEST['uom_code'])));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_uom.php');
 		}
 	
 	
@@ -40,8 +37,8 @@ if (isset($_POST['SAVE']))
 		$stmt = $conn->prepare("INSERT INTO mst_uom (uom_name, uom_code, uom_status, created_by, created_dtm) VALUES 
 											(:uom_name, :uom_code, '1', :created_by, :created_dtm)");		
 		$data = array(				
-			':uom_name' => ucwords($_REQUEST['uom_name']),
-			':uom_code' => strtoupper($_REQUEST['uom_code']),
+			':uom_name' => ucwords(trim($_REQUEST['uom_name'])),
+			':uom_code' => strtoupper(trim($_REQUEST['uom_code'])),
 			':created_by' => $_SESSION['_user_id'],
 			':created_dtm' => date('Y-m-d H:i:s')
 		);
@@ -68,18 +65,14 @@ if (isset($_POST['UPDATE']))
 		csrf_fail('mst_uom.php');
 	}
 	
-	$update_id = $_REQUEST['txtHid'];		
+	$update_id = (int)$_REQUEST['txtHid'];		
 	
 	try
 	{
 		db_begin($conn);
-		$mst_exist = $dbconn->GetSingleReconrd("mst_uom","uom_id","uom_id <> ".$update_id." AND 
-					 uom_name ='".$_REQUEST['uom_name']."' AND uom_status", 1);
-	
-		if($mst_exist != ""){
-			$_SESSION['_msg_err'] = "Unit of Measurement Name Already Exist..!";
-			header("location:mst_uom.php");	
-			die();
+		$bad = fnMasterError($conn, 'mst_uom', 'uom_id', 'uom_status', $update_id, array('uom_name' => array('Unit Name', $_REQUEST['uom_name']), 'uom_code' => array('Unit Code', $_REQUEST['uom_code'])));
+		if ($bad != '') {
+			fnMasterRefuse($conn, $bad, 'mst_uom.php');
 		}
 	
 		$stmt = null;				
@@ -89,14 +82,13 @@ if (isset($_POST['UPDATE']))
 				WHERE uom_id = :uom_id");		
 		$data = array(				
 			':uom_id' => $update_id,
-			':uom_name' => ucwords($_REQUEST['uom_name']),
-			':uom_code' => strtoupper($_REQUEST['uom_code']),
+			':uom_name' => ucwords(trim($_REQUEST['uom_name'])),
+			':uom_code' => strtoupper(trim($_REQUEST['uom_code'])),
 			':modify_by' => $_SESSION['_user_id'],
 			':modify_dtm' => date('Y-m-d H:i:s')			
 		);
 		
 		$stmt->execute($data);
-		echo $stmt->fullQuery;
 		
 		$_SESSION['_msg'] = "Unit of Measurement succesfully Updated..!";
 		db_commit($conn);
@@ -294,14 +286,14 @@ if (isset($_REQUEST['uom_id']) && $_REQUEST['uom_id'] != "")
 													<label class="col-lg-3 col-form-label">UOM Name <span class="text-mandatory">*</span></label>
 													<div class="col-lg-9">
 														<input type="text" class="form-control text-capitalize alpha_only" id="uom_name" name="uom_name" maxlength="75"  
-														value="<?php echo $uom_name; ?>">
+														value="<?php echo fnV($uom_name); ?>">
 													</div>
 												</div>
 												<div class="form-group row">
 													<label class="col-lg-3 col-form-label">UOM Code <span class="text-mandatory">*</span></label>
 													<div class="col-lg-9">
 														<input type="text" class="form-control text-uppercase" id="uom_code" name="uom_code" maxlength="4"
-														value="<?php echo $uom_code; ?>">
+														value="<?php echo fnV($uom_code); ?>">
 													</div>
 												</div>														
 											</fieldset>
@@ -312,7 +304,7 @@ if (isset($_REQUEST['uom_id']) && $_REQUEST['uom_id'] != "")
 									<?php if(isset($_REQUEST["id"]) && $_REQUEST["uom_id"]!='')  { ?>
 										  <INPUT class="btn btn-custom" type="submit" name="UPDATE" value="Update">
 										  <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">
-										  <input type="hidden" name="txtHid" id="txtHid" value="<?php echo $_REQUEST['uom_id'];?>">
+										  <input type="hidden" name="txtHid" id="txtHid" value="<?php echo fnV($_REQUEST['uom_id']); ?>">
 									<?php }else{ ?>
 										  <INPUT class="btn btn-custom" type="submit" name="SAVE" value="Save">
 										  <INPUT class="btn btn-light" type="button" name="cancel" value="Cancel" onClick="javascript:history.go(-1);">

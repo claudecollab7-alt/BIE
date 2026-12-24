@@ -293,14 +293,7 @@ $dbconn = new dbhandler();
                 beforeSend: function() {
                     //launchpreloader();
                 },
-                complete: function() {
-                    $.jGrowl('GSM deleted..!', {
-                        sticky: false,
-                        theme: 'growl-success',
-                        shutdown: '0.5',
-                        header: 'Success!'
-                    });
-                },
+                complete: function() {},
                 success: function(result) {
                     // alert(result);
                     window.location.href = "lst_labour.php";

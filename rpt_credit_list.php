@@ -20,9 +20,9 @@ if ($_REQUEST['to_dt'] == '')
 else
     $rpt_to_dt = $_REQUEST['to_dt'];
 
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
 
 ?>
 
@@ -186,7 +186,7 @@ error_reporting(E_ALL);
                                             ?>
                                         </select>
                                         <script>
-                                            document.getElementById('supp_id').value = "<?php echo $_REQUEST['supp_id']; ?>";
+                                            document.getElementById('supp_id').value = "<?php echo fnV($_REQUEST['supp_id']); ?>";
 
                                         </script>
                                     </div>
@@ -255,17 +255,14 @@ error_reporting(E_ALL);
 
                                    
 
-                                    $SQL = "SELECT *,b.supp_id as suppid  FROM tbl_invoice_details as a 
-                                            LEFT JOIN tbl_invoice as b ON a.inv_id = b.inv_id
-                                            LEFT JOIN mst_supplier_new as d ON b.supp_id = d.supp_id
-                                          
-                                            WHERE 1 = 1 AND b.pay_id = 7";
+                                    // 2026-12-25 invoice amount = the invoice total (it was the amount of its first line, so the balance was wrong)
+                                    $SQL = "SELECT b.*, b.supp_id as suppid, b.inv_tot_value as net_value FROM tbl_invoice as b WHERE b.inv_status = 1 AND b.pay_id = 7";
 
 	                                    if ($_REQUEST['supp_id'] != '') {
-	                                        $SQL .= " AND d.supp_id=" . $_REQUEST['supp_id'];
+	                                        $SQL .= " AND b.supp_id=" . $_REQUEST['supp_id'];
 	                                    }
                                     
-                                    $SQL .= " AND b.inv_date between '" . $from_dt . "' AND '" . $to_dt . "' group by b.inv_refno order by b.supp_id asc";
+                                    $SQL .= " AND b.inv_date between '" . $from_dt . "' AND '" . $to_dt . "' order by b.supp_id asc, b.inv_id";
 
 
                                     //echo $SQL;
@@ -316,6 +313,7 @@ error_reporting(E_ALL);
 		                                                     if ($subresult->rowCount() > 0) {
 		                                                     	$subrefno='';
 		                                                     	while ($subobj = $subresult->fetch()) {
+                                    $subrefno = '';	// 2026-12-25 each payment its own number
 		                                                     		$subpayname = $dbconn->GetSingleReconrd("mst_pay_method","pay_name","pay_id",$subobj->payid);
 		                                                     		if($subobj->payid == 2){
 						                                            $subrefno .= $subobj->pay_chq_no;

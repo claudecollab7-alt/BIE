@@ -170,12 +170,12 @@ else
                                                 ?>
                                             </select>
                                             <script>
-                                                document.getElementById('supp_id').value = "<?php echo $_REQUEST['supp_id']; ?>";
+                                                document.getElementById('supp_id').value = "<?php echo fnV($_REQUEST['supp_id']); ?>";
                                             </script>
                                         </div>
                                         <div class="form-group col-md-1">
                                             <label>Invoice No</label>
-                                            <input type="text" class="form-control" name='keyword' id='keyword' placeholder="Invoice No" value="<?php echo $_REQUEST['keyword']; ?>" autocomplete="off">
+                                            <input type="text" class="form-control" name='keyword' id='keyword' placeholder="Invoice No" value="<?php echo fnV($_REQUEST['keyword']); ?>" autocomplete="off">
                                         </div>
                                         <div class="form-group col-md-2">
                                             <label>All Branches</label>
@@ -205,12 +205,12 @@ else
 
 
                                         if ($_REQUEST['supp_id'] != '')
-                                            $customer = "<span style='color:green;'> | " . $dbconn->GetSingleReconrd("mst_supplier_new", "supp_name", "supp_id", fnSqlText($_REQUEST['supp_id'])) . '</span>';
+                                            $customer = "<span style='color:green;'> | " . $dbconn->GetSingleReconrd("mst_supplier_new", "supp_name", "supp_id", $_REQUEST['supp_id']) . '</span>';
 
                                         else
                                             $customer = '';
                                         if ($_REQUEST['keyword'] != '')
-                                            $keyword = " | " . $_REQUEST['keyword'];
+                                            $keyword = " | " . fnV($_REQUEST['keyword']);
                                         else
                                             $keyword = '';
 
@@ -259,7 +259,7 @@ else
                                         $SQL = "SELECT *,a.supp_id as supp_id, b.supp_name FROM tbl_invoice AS a LEFT JOIN mst_supplier_new AS b ON b.supp_id = a.supp_id  WHERE a.inv_status = '1'";
 
                                         if ($_REQUEST['keyword'] != "") {
-                                            $SQL .= " AND (a.inv_slno = '" . fnSqlText($_REQUEST['keyword']) . "' )";
+                                            $SQL .= " AND (a.inv_slno = '" . fnSqlText($_REQUEST['keyword']) . "' OR a.inv_refno = '" . fnSqlText($_REQUEST['keyword']) . "')";	// 2026-12-25 the full number can be typed too
                                         }
 
                                         if ($_REQUEST['supp_id'] != "") {

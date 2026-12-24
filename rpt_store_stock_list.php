@@ -22,9 +22,9 @@ if ($_REQUEST['to_dt'] == '')
 else
     $rpt_to_dt = $_REQUEST['to_dt'];
 
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
+// ini_set('display_errors', '1');
+// ini_set('display_startup_errors', '1');
+// error_reporting(E_ALL);
 
 ?>
 
@@ -202,7 +202,7 @@ error_reporting(E_ALL);
                                             <option value="2">Trading</option>
                                         </select>
                                         <script>
-                                            document.getElementById('item_type_id').value = "<?php echo $_REQUEST['item_type_id']; ?>";
+                                            document.getElementById('item_type_id').value = "<?php echo fnV($_REQUEST['item_type_id']); ?>";
 
                                         </script>
                                     </div>
@@ -215,7 +215,7 @@ error_reporting(E_ALL);
                                             ?>
                                         </select>
                                         <script>
-                                            document.getElementById('item_id').value = "<?php echo $_REQUEST['item_id']; ?>";
+                                            document.getElementById('item_id').value = "<?php echo fnV($_REQUEST['item_id']); ?>";
 
                                         </script>
                                     </div>

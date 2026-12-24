@@ -6,6 +6,7 @@ session_start();
 require_once("../common/dbconnect.php");
 require_once("../common/functions.php");
 require_once("../common/dbhandler.php");
+require_once("../common/csrf.php");
 
 $conn = new dbconnect();
 $dbconn = new dbhandler();
@@ -48,7 +49,10 @@ $header = '<div class="row">
 			</div>
         </div>';
 
-$body .= '<form name="thisForm" class="form-horizontal" method="POST" action="checkattendance.php" onSubmit="fnValidate();" enctype="multipart/form-data">
+ob_start();
+csrf_fields('checkattendance');	// 2026-12-25 the form had no token, so every save was refused as "already submitted"
+$token = ob_get_clean();
+$body .= '<form name="thisForm" class="form-horizontal" method="POST" action="checkattendance.php" enctype="multipart/form-data">' . $token . '
 <fieldset class="p-2">
 	<div class="card">
 		<div class = "row  ml-0 mr-0  pl-2 pr-2" style="background-color:#E0E0E0">

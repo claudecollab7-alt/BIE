@@ -1,79 +1,23 @@
 <?php
-// 2026-11-24 item name / code / HSN read by id for a deleted item too - a document holding an item deleted later showed it blank
+// 2026-12-25 rewritten: login and token, price / GST / unit of the item master (they came from the page), row in inc/common/repair.php
+session_start();
 require_once("../common/dbconnect.php");
 require_once("../common/functions.php");
 require_once("../common/dbhandler.php");
+require_once("../common/csrf.php");
+require_once("../common/access.php");
+require_once("../common/repair.php");
 
-$conn   = new dbconnect();
-$dbconn = new dbhandler();
+$conn = new dbconnect();
+fnAjaxGuard();
 
-if ($_POST['mode'] == 'save' && isset($_POST['item_id'])) {
-
-	$repair_item_id       = $_POST['repair_item_id'];
-	$item_id              = $_POST['item_id'];
-	$repair_qty           = $_POST['repair_qty'];
-	$repair_selling_price = $_POST['repair_selling_price'];
-	$repair_tax           = $_POST['repair_tax'];
-	$repair_unit          = $_POST['repair_unit'];
-
-	if ($repair_tax > 0) {
-		$repair_value   = $repair_selling_price * $repair_qty;
-		$repair_tax_val = ($repair_value * $repair_tax) / 100;
-		$repair_net_val = $repair_value + $repair_tax_val;
-	} else {
-		$repair_value   = $repair_selling_price * $repair_qty;
-		$repair_tax_val = 0;
-		$repair_net_val = $repair_value;
-	}
-
-	$repair_item_name = $dbconn->GetSingleReconrd(
-		"tbl_item_details",
-		"CONCAT(item_desciption,' - ',item_code)",
-		"item_id",
-		$repair_item_id
-	);
-
-	$spare_item_name = $dbconn->GetSingleReconrd(
-		"tbl_item_details",
-		"CONCAT(item_desciption,' - ',item_code)",
-		"item_id",
-		$item_id
-	);
-
-	$row  = '<tr id="RI_' . $item_id . '">';
-	$row .= '<td>' . $repair_item_name . '
-				<input type="hidden" class="temp_repair_item_id" name="temp_repair_item_id[]" value="' . $repair_item_id . '" />
-			</td>';
-	// $row .= '<td>' . $spare_item_name . '
-	// 			<input type="hidden" class="temp_spare_item_id" name="temp_spare_item_id[]" value="' . $item_id . '" />
-	// 		</td>';
-	$row .= '<td class="text-right">' . $repair_qty . '
-				<input type="hidden" class="temp_repair_qty" name="temp_repair_qty[]" value="' . $repair_qty . '" />
-			</td>';
-	$row .= '<td class="text-center">' . $repair_unit . '
-				<input type="hidden" class="temp_repair_unit" name="temp_repair_unit[]" value="' . $repair_unit . '" />
-			</td>';
-	$row .= '<td class="text-right">' . number_format($repair_selling_price, 2, '.', '') . '
-				<input type="hidden" class="temp_repair_selling_price" name="temp_repair_selling_price[]" value="' . $repair_selling_price . '" />
-			</td>';
-	$row .= '<td class="text-right">' . number_format($repair_value, 2, '.', '') . '
-				<input type="hidden" class="temp_repair_value" name="temp_repair_value[]" value="' . $repair_value . '" />
-			</td>';
-	$row .= '<td class="text-right">' . $repair_tax . ' %
-				<input type="hidden" class="temp_repair_tax" name="temp_repair_tax[]" value="' . $repair_tax . '" />
-				<input type="hidden" class="temp_repair_tax_val" name="temp_repair_tax_val[]" value="' . $repair_tax_val . '" />
-			</td>';
-	$row .= '<td class="text-right">' . number_format($repair_net_val, 2, '.', '') . '
-				<input type="hidden" class="temp_repair_net_val" name="temp_repair_net_val[]" value="' . $repair_net_val . '" />
-			</td>';
-	$row .= '<td class="text-center">
-				<a href="javascript:remove_item(' . $item_id . ');" rel="' . $item_id . '" title="Remove">
-					<i class="icon-bin bg-delete mr-2"></i>
-				</a>
-			</td>';
-	$row .= '</tr>';
-
-	echo $row;
+$i = fnRepairItem($conn, isset($_POST['repair_item_id']) ? $_POST['repair_item_id'] : 0);
+$qty = fnRepairQty(isset($_POST['repair_qty']) ? $_POST['repair_qty'] : '');
+if (!$i) {
+	die("ERR:Please pick the Item from the list..!");
 }
-die;
-?>
+if ($qty <= 0) {
+	die("ERR:Qty must be a whole number above 0..!");
+}
+$l = fnRepairLine($i->item_id, $qty, $i->unit, $i->price, $i->vat);
+echo isset($_POST['mode']) && $_POST['mode'] == 'total' ? number_format($l['repair_net_val'], 2, '.', '') : fnRepairRow($i->name, $l);

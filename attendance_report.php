@@ -3,6 +3,7 @@ ob_start();
 session_start();
 
 require_once("inc/common/userclass.php");
+require_once("inc/common/attendance.php");
 require_once("inc/common/css-js.php");
 
 // ini_set('display_errors', '1');
@@ -13,6 +14,7 @@ isAdmin();
 
 $conn = new dbconnect();
 $dbconn = new dbhandler();
+fnAttnMonth($conn);	// 2026-12-25
 
 if (isset($_POST['GET_ATTN'])) {
     header("location:attendance_report.php?month_id=" . $_REQUEST['month_id'] . "&atten_year=" . $_REQUEST['atten_year'] . "&emp_id=" . $_REQUEST['emp_id']);
@@ -112,7 +114,7 @@ $tot_days = "SELECT * FROM tbl_month_master WHERE month_master_status = 1 AND mo
                 <div class="row">
                     <div class="col-md-12">
 
-                        <form name="thisform" class="form-horizontal" method='POST' action="attendance_report.php" onSubmit="return fnValidate();" enctype="multipart/form-data">
+                        <form name="thisform" class="form-horizontal" method='POST' action="attendance_report.php" enctype="multipart/form-data">
 
                         <?php
                         	$dateObj   = DateTime::createFromFormat('m', $month_id);
@@ -159,7 +161,7 @@ $tot_days = "SELECT * FROM tbl_month_master WHERE month_master_status = 1 AND mo
 
                                                         </div>
                                                         <script>
-                                                            document.thisform.month_id.value = "<?php echo $_REQUEST['month_id']; ?>";
+                                                            document.thisform.month_id.value = "<?php echo fnV($_REQUEST['month_id']); ?>";
                                                         </script>
 
                                                         <div class="col-lg-4">
@@ -170,7 +172,7 @@ $tot_days = "SELECT * FROM tbl_month_master WHERE month_master_status = 1 AND mo
                                                                 echo $dbconn->fnFillComboFromTable_Where("emp_id", "emp_name", "mst_employee", "bio_id", " WHERE bio_id > 0 ") ?>
                                                             </select>
                                                             <script>
-                                                                document.thisform.emp_id.value = "<?php echo $_REQUEST['emp_id']; ?>";
+                                                                document.thisform.emp_id.value = "<?php echo fnV($_REQUEST['emp_id']); ?>";
                                                             </script>
                                                         </div>
 
