@@ -8,6 +8,39 @@ dated one-liner near the top, just above the commented-out `ini_set` lines. Deta
 
 ---
 
+## 2026-12-24 - Receipt checked
+
+Ninth and last round of the everyday-forms bug check. No database script.
+
+**Receipt form** (`pay_receipt.php`, rules in the new `inc/common/receipt.php`)
+- Checked on the server: ledger, pay mode, reference no., dates (not after today, a cheque may be dated later) and the cash details, which must add up to the amount.
+- The same payment (mode, reference and amount) is refused a second time on one sales order. On another sales order it is saved and the user is told.
+- No receipt on a cancelled sales order, one not sent to accounts, or one paid in full. Save is not shown there.
+- Only for users with the menu Sales Order in Accounts or the Verifier role, in their branch.
+- The customer comes from the sales order, not from the page. Who entered it is saved. Two receipts at the same moment get two numbers. Same-time edit warning.
+- A credit sales order that was paid in full before its despatch lost its approval, so no DC could be made. It stays approved.
+- The real sales order number, the exceeded amount and the credit due date are shown. Amounts keep their paise.
+
+**Confirm payment and Mark as Credit Sales** (`so_verify.php`, `inc/cis_ajax/jquery_so_pay_status.php`)
+- Only for a sales order that waits in accounts. An approved or cancelled one could be set back by it.
+- Confirm needs a receipt, credit needs remarks. Who and when is saved also for Confirm payment and for a full payment.
+- A payment confirm that was revoked on a fully paid order can be confirmed again. It was stuck.
+
+**Credit approval** (`modal_so_det.php`, `lst_so_approval.php`, `app_api`)
+- Not for a rejected or cancelled sales order. A rejected one became approved by it.
+- An order that the sales order approver approved already stays approved.
+- Goes back to the credit list with a message. Credit days up to 365 can be typed (it stopped at 99). An order paid in full is not revoked.
+
+**Sales Order report** (`rpt_sales_order.php`): orders approved as credit sales are listed too. 11 orders of Rs 7,26,353 were missing.
+**Invoice and proforma print**: sales order no. and date of such an order are printed. They were blank.
+**List of receipts** (`inc/datatable/ajaxReceiptlist.php`): credit due date (red when it is over), credit waiting for approval, row numbers go on over the pages, search by date as shown, right sorting.
+**Payment of a credit invoice** (`mng_credit.php`): checked on the server, not more than the balance; it said "updated" also when nothing was saved.
+**Daily Check**: two new checks, received more than the sales order, and credit sales past the due date.
+
+Tests: `tests/receipt_test.php` new.
+
+---
+
 ## 2026-12-24 - Sales Order checked
 
 Eighth round of the everyday-forms bug check. No database script.

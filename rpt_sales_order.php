@@ -7,6 +7,7 @@ isAdmin();
 $conn = new dbconnect();
 $dbconn = new dbhandler();
 
+// 2026-12-24 orders approved as credit sales are listed too (11 orders of Rs 7.26 lakh were missing)
 // 2026-10-22 dispatched qty from dc_dispatch_qty - dc_qty repeats the ordered qty on every DC, so an SO sent in 2+ DCs never showed Completed
 // 2026-10-22 Partial opens a popup with the SO's items and their stage (pending items, Show all for every item) - it linked to a page that does not exist
 
@@ -246,7 +247,7 @@ else
                                     $SQL = "SELECT *,a.supp_id as supp_id, b.supp_name,a.so_id as so_id_new
                                                                     FROM tbl_sales_order AS a 
                                                                     LEFT JOIN mst_supplier_new AS b ON b.supp_id = a.supp_id 
-                                                                    WHERE a.so_approve_status = 1 AND a.so_status = 5 AND a.so_slno > 0 ";
+                                                                    WHERE (a.so_status = 5 OR (a.so_approve_status = 3 AND a.pay_status = 4 AND a.so_status = 1)) AND a.so_cancel_status = 0 AND a.so_slno > 0 ";
 
                                         if ($_REQUEST['keyword'] != "") {
                                             $SQL .= " AND (a.so_refno LIKE '%" . fnSqlText($_REQUEST['keyword']) . "%' OR a.item_net_val LIKE '%" . fnSqlText($_REQUEST['keyword']) . "%'  OR b.supp_name LIKE '%" . fnSqlText($_REQUEST['keyword']) . "%' )";

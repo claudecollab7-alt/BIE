@@ -54,7 +54,7 @@ function app_queues()
 
 		'CREDIT_APPROVE' => array('label' => 'Credit Sales Order', 'module' => 'Sales', 'icon' => 'credit',
 			'from' => "tbl_sales_order a LEFT JOIN mst_supplier_new s ON s.supp_id = a.supp_id LEFT JOIN mst_branch b ON b.branch_id = a.bie_branch_id",
-			'where' => "a.pay_status = 3", 'fy' => 'a.so_finyr',
+			'where' => "a.pay_status = 3 AND a.so_status IN (1, 5) AND a.so_cancel_status = 0", 'fy' => 'a.so_finyr',
 			'id' => 'a.so_id', 'ref' => 'a.so_refno', 'date' => 'a.so_date', 'party' => 's.supp_name', 'party_label' => 'Customer',
 			'value' => 'a.item_net_val', 'branch' => 'b.branch_name', 'detail' => 'bie_detail_so',
 			'actions' => array(

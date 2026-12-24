@@ -1,4 +1,5 @@
 <?php
+// 2026-12-24 credit approval of an order paid in full is not revoked
 // 2026-10-15 new - revoke a wrong approve / verify
 // 2026-12-09 GRN payment debit note (GDN_A / GDN_V) and PO transfer sent for approval (PT_V)
 // 2026-11-16 service call (SC_V / SC_A) (Task Settings role R, admin only until users are given it)
@@ -80,6 +81,7 @@ function fnRevokeDocs()
 			'blocks' => array(
 				array("SELECT COUNT(*) FROM tbl_dc WHERE so_id = :id AND dc_status = 1", "A DC is made for this sales order - it cannot be revoked..!"),
 				array("SELECT COUNT(*) FROM tbl_invoice WHERE so_id = :id", "An invoice is made for this sales order - it cannot be revoked..!"),
+				array("SELECT COUNT(*) FROM tbl_sales_order WHERE so_id = :id AND bal_value <= 0", "This sales order is paid in full - nothing to revoke..!"),	// 2026-12-24
 			),
 			'wrong_state' => array(
 				array("SELECT COUNT(*) FROM tbl_sales_order WHERE so_id = :id AND so_status = 5", "The sales order is approved - revoke the sales order approval first..!"),

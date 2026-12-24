@@ -7,6 +7,7 @@ isAdmin();
 $conn = new dbconnect();
 $dbconn = new dbhandler();
 
+// 2026-12-24 after Confirm payment back to this list, with the message
 // 2026-10-13 branch filter for viewers in Task Settings (SALES_RECEIPT W) - was head office
 // ini_set('display_errors', '1');
 // ini_set('display_startup_errors', '1');
@@ -80,7 +81,7 @@ $searchByYear=$dbconn->GetSingleReconrd("mst_finyear","finyr","finyr_active",1);
                                     <div class="col-md-4">
                                         <div class="form-group">
                                             <label>Search</label>
-                                            <input type='text' class="form-control" id='searchByCode' name="searchByCode" placeholder='SO No. / Dealer Name / SO Date ( Y-m-d )'>
+                                            <input type='text' class="form-control" id='searchByCode' name="searchByCode" placeholder='SO No. / Dealer Name / SO Date (dd-mm-yyyy)'>
                                         </div>
                                     </div>
                                     <?php if (fnTaskCan('SALES_RECEIPT', 'W')) { ?>
@@ -266,7 +267,7 @@ $searchByYear=$dbconn->GetSingleReconrd("mst_finyear","finyr","finyr_active",1);
             },
             success: function(result) {
 
-                window.location.href = "lst_sales_order.php";
+                window.location.href = "lst_sales_receipt.php";
             }
         });
         return false;

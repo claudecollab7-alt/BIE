@@ -6,6 +6,7 @@ isAdmin();
 
 $conn = new dbconnect();
 $dbconn = new dbhandler();
+// 2026-12-24 sales order no. and date of a credit sales order printed too - they were blank until it had the second approval
 // 2026-11-03 part qty (0.5, 1.25 - up to 3 decimals) shown without trailing zeros (fnQty); qty columns are decimal (db/post_upload_031126.sql)
 // 2026-11-11 Created by / on from created_by / created_dtm (modify_by is now the last change); no date shown when the row has none
 // 2026-11-24 item name / code / HSN read by id for a deleted item too - a document holding an item deleted later showed it blank
@@ -23,8 +24,8 @@ if ($_REQUEST['pro_id'] != "") {
         $supp_name = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_name", "supp_status = 1 AND supp_id", $obj->supp_id);
         $supp_gst  = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_gst",  "supp_status = 1 AND supp_id", $obj->supp_id);
         $supp_pan  = $dbconn->GetSingleReconrd("mst_supplier_new", "supp_pan",  "supp_status = 1 AND supp_id", $obj->supp_id);
-        $so_refno  = $dbconn->GetSingleReconrd("tbl_sales_order", "so_refno", "so_status = 5 AND so_id", $obj->so_id);
-        $so_date   = $dbconn->GetSingleReconrd("tbl_sales_order", "so_date",  "so_status = 5 AND so_id", $obj->so_id);
+        $so_refno  = $dbconn->GetSingleReconrd("tbl_sales_order", "so_refno", "so_id", $obj->so_id);
+        $so_date   = $dbconn->GetSingleReconrd("tbl_sales_order", "so_date",  "so_id", $obj->so_id);
 
         if ($obj->pro_date != "0000-00-00" && $obj->pro_date != "") {
             $pro_date = date("d-m-Y", strtotime($obj->pro_date));

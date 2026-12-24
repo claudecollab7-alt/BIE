@@ -6,74 +6,39 @@ session_start();
 require_once("../common/dbconnect.php");
 require_once("../common/functions.php");
 require_once("../common/dbhandler.php");
+require_once("../common/access.php");
+require_once("../common/receipt.php");
 
 $conn = new dbconnect();
 $dbconn = new dbhandler();
 
+// 2026-12-24 customer and sales order number from the receipt, not from the page; not for a receipt the user cannot open
 // ini_set('display_errors', '1');
 // ini_set('display_startup_errors', '1');
 // error_reporting(E_ALL);
 
-$cus_name = $_POST['cus_name'];
-$inv_no = $_POST['inv_no'];
-// $pay_remarks = $_POST['pay_remarks'];
-if (isset($_REQUEST['id'])) {
-
-	$result = $conn->query("SELECT * FROM tbl_receipt as a LEFT JOIN tbl_receipt_details as b ON a.receipt_id = b.receipt_id WHERE b.receipt_id='" . $_REQUEST['id'] . "'");
-	// $name = $result->fetch();
-	$cash_amount = $dbconn->GetSingleReconrd("tbl_receipt", "pay_amount", "receipt_id", $_REQUEST['id']);
-	$pay_date = $dbconn->GetSingleReconrd("tbl_receipt", "pay_date", "receipt_id", $_REQUEST['id']);
-	$cash = "";
-	$cash .= '<div class=" pb-2 pt-2" style="">
-				
-							<div class=" row" id="">
-							<label class=" col-lg-4 " style="text-align: left;"><h6>Pay Date - <b>'.MyFormatDate($pay_date).'</b></h6></label>
-
-							<label class=" col-lg-3 "><h6>Pay Mode - <b>Cash</b></h6></label>
-							
-							<label  class=" col-lg-5" style="text-align: right;" ><h6> Received Amount :<b>'  . number_format($cash_amount, 2) . '</b></h6>   </label>
-							
-						</div>	
-				
-	
-			<div class=" pb-3 pt-2">
-				<table class=" table table-xs table-bordered" style="font-size: small !important;" >	
-
-					<thead style="width:10%;">
-					<tr class="bg-teal">
-						<th > Cash Denomination </th>
-						<th> Cash Count </th>
-						<th> Cash Value </th>
-						<th> Remark </th>
-						</tr>
-					</thead>';
-	if ($result->rowCount() > 0) {
-
-		$total_amt = 0;
-		$cash .= "<tbody>";
-		while ($obj = $result->fetch()) {
-			$cash_name = $dbconn->GetSingleReconrd("tbl_cash_details", "cash_name", "cash_id", $obj->cash_id);
-
-			$cash .= '<tr class="align-left" >					
-																	<td >' . $cash_name . '</td>
-																	<td >' . $obj->cash_count . '</td>
-																	<td >' . number_format($obj->cash_value, 2) . '</td>
-																	<td >'.$obj->pay_remarks.'</td>										
-																</tr>';
-			$total_amt = $total_amt + $obj->cash_value;
-		}
-		$cash .= "</tbody>";
-	}
-	$cash .= '<tr style="font-weight:bold">								
-													<td align="right"></td>	
-													<td align="right"> Total </td>
-													<td align="right">' . number_format($total_amt, 2) . '</td>
-												</tr>';
-
-	$cash .= '</table>
-			
-
-        </div>       
-    </div>';
-	echo $cus_name . '~' . $cash . '~' . $inv_no;
+$id = isset($_POST['id']) ? (int)$_POST['id'] : 0;
+$r = $conn->query("SELECT r.*, o.so_refno, o.bie_branch_id, s.supp_name FROM tbl_receipt r JOIN tbl_sales_order o ON o.so_id = r.so_id LEFT JOIN mst_supplier_new s ON s.supp_id = r.supp_id WHERE r.receipt_id = " . $id)->fetch(PDO::FETCH_OBJ);
+if (!$r || empty($_SESSION['_user_id']) || fnReceiptRefused($r) != '') {
+	die('Receipt not found~~');
 }
+$rows = '';
+$total = 0;
+foreach ($conn->query("SELECT d.*, c.cash_name FROM tbl_receipt_details d LEFT JOIN tbl_cash_details c ON c.cash_id = d.cash_id WHERE d.receipt_id = " . $id . " ORDER BY c.cash_name DESC")->fetchAll() as $d) {
+	$rows .= '<tr><td align="right">' . $d->cash_name . '</td><td align="right">' . $d->cash_count . '</td><td align="right">' . number_format($d->cash_value, 2) . '</td></tr>';
+	$total += $d->cash_value;
+}
+$cash = '<div class="pb-2 pt-2">
+	<div class="row">
+		<label class="col-lg-4"><h6>Pay Date - <b>' . MyFormatDate($r->pay_date) . '</b></h6></label>
+		<label class="col-lg-3"><h6>Pay Mode - <b>Cash</b></h6></label>
+		<label class="col-lg-5" style="text-align: right;"><h6>Received Amount : <b>' . number_format($r->pay_amount, 2) . '</b></h6></label>
+	</div>
+	<table class="table table-xs table-bordered" style="font-size: small !important;">
+		<thead><tr class="bg-teal"><th>Cash Denomination</th><th>Cash Count</th><th>Cash Value</th></tr></thead>
+		<tbody>' . $rows . '</tbody>
+		<tr style="font-weight:bold"><td></td><td align="right">Total</td><td align="right">' . number_format($total, 2) . '</td></tr>
+	</table>
+	' . ($r->pay_remarks != '' ? '<div class="pt-2">Remarks : ' . htmlspecialchars(str_replace('~', '-', $r->pay_remarks)) . '</div>' : '') . '
+</div>';
+echo htmlspecialchars(str_replace('~', '-', (string)$r->supp_name)) . '~' . $cash . '~' . $r->so_refno;

@@ -22,6 +22,7 @@ does not contain `test`. Do not upload this folder to the live server.
 | `php grn_pay_test.php` | GRN Payment: bill, bill copy, wrong payments, balance, one bill on several GRNs, branches, two users at once, list |
 | `php dc_test.php` | Delivery Challan: qty and stock limits, sales order, edit, packing, branches, two users at once, print, package list, list |
 | `php so_test.php` | Sales Order: values from the quotation, number, edit, accounts, approve, reject, cancel, branches, two users at once, print, list |
+| `php receipt_test.php` | Receipt: amounts, cash, references, dates, branches, two users at once, confirm, credit sales, list, payment of a credit invoice |
 | `php admin_pages_test.php` | Error Log and Daily Check pages, changed ids in the address |
 
 Every line says `ok` or `FAIL`; the last line gives the count.

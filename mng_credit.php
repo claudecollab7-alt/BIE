@@ -2,11 +2,14 @@
 ob_start();
 session_start();
 require_once("inc/common/userclass.php");
+require_once("inc/common/save_guard.php");
+require_once("inc/common/receipt.php");
 // require_once ("inc/common/dbrowiterator.php");	
 
 isAdmin();
 
 
+// 2026-12-24 the save is in inc/common/receipt.php (fnCreditPaySave): not more than the balance, own branch, cash details, same-time edit warning; it said saved also when it failed
 // 2026-09-25 cash denomination list ordered by value, 2000 retired, 1/2/5 added
 
 // 2026-10-01 csrf + form token guard, transaction rollback, errors logged
@@ -19,108 +22,16 @@ $dbconn = new dbhandler();
 $inv_no = '001';
 
 $inv_date = date("Y-m-d");
+$inv_dc_date = '';
+$tot_total = 0;
 
-
-
-
-if (isset($_POST['UPDATE'])) {
-	if (!csrf_check('mng_credit')) {
-		csrf_fail('invoice_list.php');
-	}
-    //echo "<pre>";print_r($_POST);
-
-    $update_id = $_REQUEST['txtHid'];
-    // echo "<pre>";print_r($update_id);exit;
-    try {
-    	db_begin($conn);
-        $_REQUEST['inv_date'] = date("Y-m-d", strtotime($_REQUEST['inv_date']));
-        $_REQUEST['modify_date_time'] = date('Y-m-d H:i:s');
-        $_REQUEST['modify_by'] = $_SESSION['_user_id'];
-        if (isset($_REQUEST['branch_id'])) {
-            $_REQUEST['branch_id'] = $_REQUEST['branch_id'];
-        } else {
-            $_REQUEST['branch_id'] = 0;
-        }
-
-        $stmtcred = null;
-        $stmtcred = $conn->prepare("INSERT INTO tbl_invoice_credit_details (inv_id,pay_id,cash_id,paid_amount,paid_date,remarks,pay_refno,pay_chq_no,pay_cardno) VALUES(:inv_id, :pay_id, :cash_id, :paid_amount, :paid_date, :remarks, :pay_refno, :pay_chq_no, :pay_cardno)");
-        //echo $stmtcred;exit;
-
-        $datacred = array(
-            ':inv_id' => $update_id,
-            ':pay_id' => $_REQUEST['pay_id'],
-            ':cash_id' => $_REQUEST['temp_cash_id'][$x],
-            ':paid_amount' => $_REQUEST['amount'],
-            ':paid_date' => date("Y-m-d", strtotime($_REQUEST['pay_chq_dt'])),
-            ':remarks' => $_REQUEST['inv_remarks'],
-            ':pay_refno' => $_REQUEST['pay_refno'],
-            ':pay_chq_no' => $_REQUEST['pay_chq_no'],
-            ':pay_cardno' => $_REQUEST['pay_cardno']
-        );
-        //echo "<pre>";print_r($datacred);exit;
-        $stmtcred->execute($datacred);
-        $last_id = $conn->lastInsertId();
-
-        $bal_amt = $dbconn->GetSingleReconrd("tbl_invoice", "inv_bal_value", "inv_id", $update_id);
-        $update_bal_amt = ((float)$bal_amt - (float)$_REQUEST['amount']);
-        $conn->query("UPDATE tbl_invoice SET inv_bal_value = '" . $update_bal_amt . "' WHERE inv_id=" . $update_id);
-
-        /* details */
-        //    $delete_details =  "DELETE FROM  tbl_invoice_denomination_details WHERE inv_id = '" . $update_id . "'";
-        //    $result = $conn->prepare($delete_details);
-        //    $result->execute();
-
-
-        /* details */
-        if (isset($_REQUEST['temp_cash_id'])) {
-            for ($x = 0; $x < fnRowCount('temp_cash_id'); $x++) {
-
-                //echo fnRowCount('temp_cash_id');
-                $stmt1 = null;
-                $stmt1 = $conn->prepare("INSERT INTO tbl_invoice_denomination_details (inv_id, crd_id, cash_id, den_name, den_count, den_total) 
-                 VALUES (:inv_id, :crd_id, :cash_id, :den_name, :den_count, :den_total)");
-                $data = array(
-                    ':inv_id' => $update_id,
-                    ':crd_id' =>   $last_id,
-                    ':cash_id' => $_REQUEST['temp_cash_id'][$x],
-                    ':den_name' => $_REQUEST['temp_cash_name'][$x],
-                    ':den_count' => $_REQUEST['temp_cash_count'][$x],
-                    ':den_total' => $_REQUEST['temp_total'][$x]
-                );
-
-                //print_r($data);
-                $stmt1->execute($data);
-            }
-        }
-
-        /* details */
-    	db_commit($conn);
-    } catch (Exception $e) {
-    	db_rollback($conn);
-    	fnLogError($e);
-        $str = filter_var($e->getMessage(), FILTER_SANITIZE_STRING);
-        $_SESSION['_msg_err'] = $str;
-    }
-    $_SESSION['_msg'] = "Direct Invoice succesfully Updated..!";
-    header("location:invoice_list.php");
-    die();
+$get = fnCreditPayOpen($conn);
+$_REQUEST['inv_id'] = (int)$get->inv_id;
+if ($get->inv_date != "0000-00-00" && $get->inv_date != "") {
+    $inv_date = date("Y-m-d", strtotime($get->inv_date));
 }
-
-
-if (isset($_REQUEST['inv_id']) && $_REQUEST['inv_id'] != "") {
-
-    $result = $conn->query("SELECT * FROM tbl_invoice WHERE inv_id = " . $_REQUEST['inv_id']);
-    if ($result->rowCount() > 0) {
-        $inv_dc_date = '';
-        $get = $result->fetch(PDO::FETCH_OBJ);
-
-        if ($get->inv_date != "0000-00-00" && $get->inv_date != "") {
-            $inv_date = date("Y-m-d", strtotime($get->inv_date));
-        }
-        if ($get->inv_dc_date != "0000-00-00" && $get->inv_dc_date != "") {
-            $inv_dc_date = date("Y-m-d", strtotime($get->inv_dc_date));
-        }
-    }
+if ($get->inv_dc_date != "0000-00-00" && $get->inv_dc_date != "") {
+    $inv_dc_date = date("Y-m-d", strtotime($get->inv_dc_date));
 }
 
 ?>
@@ -169,7 +80,7 @@ if (isset($_REQUEST['inv_id']) && $_REQUEST['inv_id'] != "") {
         //check the condition for payment type is cash 
         if (paytype == 1) {
 
-            if (total_val < amount) {
+            if (Math.abs(total_val - parseFloat(amount)) > 0.005) {
                 alert("Kindly check the Cash amount and total amount");
                 return false;
             }
@@ -234,7 +145,7 @@ if (isset($_REQUEST['inv_id']) && $_REQUEST['inv_id'] != "") {
 
 
 
-        document.thisForm.submit();
+        return true;
     }
 
 
@@ -361,8 +272,8 @@ if (isset($_REQUEST['inv_id']) && $_REQUEST['inv_id'] != "") {
             $("#show_table2 tr").each(function() {
                 arr.push(this.id);
             });
-            if (jQuery.inArray(cash_id, arr) != -1) {
-                $('#' + cash_id).remove();
+            if (jQuery.inArray('tbl' + cash_id, arr) != -1) {
+                $('#tbl' + cash_id).remove();
             }
 
             $.ajax({
@@ -482,6 +393,7 @@ if (isset($_REQUEST['inv_id']) && $_REQUEST['inv_id'] != "") {
                             </div>
                             <form name='thisForm' class="form-horizontal" method='POST' action="">
                             	<?php csrf_fields('mng_credit'); ?>
+                            	<?php fnEditStampField($conn, 'CREDIT_PAY', $get->inv_id); ?>
                                 <input type="hidden" name="inv_items" id="inv_items" value="-1">
                                 <input type="hidden" name="gst" id="gst" value="">
                                 <input type="hidden" name="item_hsn" id="item_hsn" value="">

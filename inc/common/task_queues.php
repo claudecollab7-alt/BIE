@@ -19,7 +19,7 @@ function fnTaskQueues()
 			'table' => 'tbl_sales_order', 'where' => "so_verify_status = 1 AND so_status = 1 AND so_approve_status = 0", 'branch' => 'bie_branch_id', 'page' => 'lst_pending.php?q=SO_APPROVE',
 			'id' => 'so_id', 'ref' => 'so_refno', 'date' => 'so_date', 'value' => 'item_net_val', 'open' => 'print_sales_order.php?so_id='),
 		'CREDIT_APPROVE' => array('task' => 'CREDIT_SALES', 'role' => 'A', 'label' => 'Credit Sales Order InApproval', 'icon' => 'icon-file-text2 icon-3x',
-			'table' => 'tbl_sales_order', 'where' => "pay_status = 3", 'branch' => 'bie_branch_id', 'page' => 'lst_so_approval.php'),
+			'table' => 'tbl_sales_order', 'where' => "pay_status = 3 AND so_status IN (1, 5) AND so_cancel_status = 0", 'branch' => 'bie_branch_id', 'page' => 'lst_so_approval.php'),
 		'PAY_CONFIRM' => array('task' => 'SALES_RECEIPT', 'role' => 'V', 'label' => 'Sales Order Payment to Confirm', 'icon' => 'fa fa-rupee', 'icon_size' => '36px',
 			'table' => 'tbl_sales_order', 'where' => "accounts_status = 1 AND pay_status = 0 AND so_status = 1 AND so_cancel_status = 0", 'branch' => 'bie_branch_id', 'page' => 'lst_pending.php?q=PAY_CONFIRM',
 			'id' => 'so_id', 'ref' => 'so_refno', 'date' => 'so_date', 'value' => 'item_net_val', 'open' => 'pay_receipt.php?so_id='),

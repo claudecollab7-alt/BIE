@@ -65,6 +65,22 @@ function fnDailyChecks()
 					  WHERE o.so_cancel_status = 0 AND o.so_status IN (1, 4) AND NOT (o.so_approve_status = 3 AND o.pay_status = 4) AND o.so_date < DATE_SUB(CURDATE(), INTERVAL 7 DAY) ORDER BY o.so_date DESC",
 		),
 		array(
+			'title' => 'Received more than the sales order',
+			'note' => 'The receipts are more than Rs. 10 above the value of the sales order. The same payment may be entered twice.',
+			'sql' => "SELECT o.so_refno AS `Sales order`, s.supp_name AS `Customer`, o.item_net_val AS `Value`, SUM(r.pay_amount) AS `Received`, DATE_FORMAT(MAX(r.pay_date), '%d-%m-%Y') AS `Last receipt`,
+						CONCAT('pay_receipt.php?so_id=', o.so_id) AS url
+					  FROM tbl_sales_order o JOIN tbl_receipt r ON r.so_id = o.so_id AND r.pay_status = 0 LEFT JOIN mst_supplier_new s ON s.supp_id = o.supp_id
+					  GROUP BY o.so_id HAVING `Received` > `Value` + 10 AND MAX(r.pay_date) BETWEEN :from AND :to ORDER BY MAX(r.pay_date) DESC",
+		),
+		array(
+			'title' => 'Credit sales past the due date',
+			'note' => 'The credit days are over and no full receipt is entered. Ask for the money, or enter the receipt when it is paid. As of now, for every date.',
+			'sql' => "SELECT o.so_refno AS `Sales order`, s.supp_name AS `Customer`, o.item_net_val AS `Value`, o.bal_value AS `Balance`, DATE_FORMAT(o.so_credit_due_date, '%d-%m-%Y') AS `Due date`,
+						CONCAT('pay_receipt.php?so_id=', o.so_id) AS url
+					  FROM tbl_sales_order o LEFT JOIN mst_supplier_new s ON s.supp_id = o.supp_id
+					  WHERE o.so_cancel_status = 0 AND o.pay_status = 4 AND o.bal_value > 10 AND o.so_credit_due_date BETWEEN '2000-01-01' AND DATE_SUB(CURDATE(), INTERVAL 1 DAY) ORDER BY o.so_credit_due_date DESC",
+		),
+		array(
 			'title' => 'Delivery challan not invoiced',
 			'note' => 'Not invoiced for more than 3 days. The goods are still in stock here, they go out when the invoice is saved.',
 			'sql' => "SELECT c.dc_refno AS `DC`, DATE_FORMAT(c.dc_date, '%d-%m-%Y') AS `Date`, s.supp_name AS `Customer`,

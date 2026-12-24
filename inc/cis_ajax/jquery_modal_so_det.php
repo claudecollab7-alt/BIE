@@ -57,7 +57,7 @@ $Credit = '
 		<label class="row col-lg-12 "><strong>Credit days  </strong></label><br>
 		<input type="hidden" name="so_id" value="'.$so_id.'">
 		
-		<input class=" col-lg-12 " type="text" name="so_credit_days" onkeypress="return isNumberKey(event)" required id="so_credit_days" maxlength="2" />
+		<input class=" col-lg-12 " type="text" name="so_credit_days" onkeypress="return isNumberKey(event)" required id="so_credit_days" maxlength="3" />
 		</div><hr>
 		<div class="row col-lg-12 ">
 		<label ><span><strong>Remarks <span style="color: #e82828;font-weight:800;">(Please specify service engineer)</span></strong></span><br></label>

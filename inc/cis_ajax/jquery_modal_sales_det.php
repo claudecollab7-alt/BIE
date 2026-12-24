@@ -6,6 +6,7 @@ session_start();
 require_once("../common/dbconnect.php");
 require_once("../common/functions.php");
 require_once("../common/dbhandler.php");
+require_once("../common/receipt.php");
 
 // ini_set('display_errors', '1');
 // ini_set('display_startup_errors', '1');
@@ -67,28 +68,13 @@ $sales .= '<div class=" pb-2 pt-2" style="">
 					$sales .= '<tbody>';
 					while ($obj = $result->fetch()) {
 						
-						$remarks = '';
-						if ($obj->pay_type == "C") {
-							$pmode = "Cash";
-						} elseif ($obj->pay_type == 'Q') {
-							$pmode = "Cheque dt. " . MyFormatDate($obj->pay_chq_dt) . " No. " . $obj->pay_chq_no;
-						} elseif ($obj->pay_type == 'B') {
-							$pmode = "Card";
-						} elseif ($obj->pay_type == 'N') {
-							$pmode = "Net Banking";
-						} elseif ($obj->pay_type == 'A') {
-							$pmode = "Account Transfer";
-						} else {
-
-							$pmode = "Credit note againt invoice";
-							$remarks = 'Invoice ' . $invoice_no;
-						}
+						$pmode = fnReceiptMode($obj);
 
 						$sales .= '<tr class="align-left">						
 								<td>' . MyFormatDate($obj->pay_date) . '</td>
 								<td align="right">' . number_format($obj->pay_amount, 2) . '</td>
 								<td>' . $pmode . '</td>									
-								<td>' . $obj->pay_remarks  .'</td>									
+								<td>' . htmlspecialchars(str_replace('~', '-', $obj->pay_remarks)) .'</td>									
 							</tr>';
 						$total_amt = $total_amt + $obj->pay_amount;
 						$Sno++;
